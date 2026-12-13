@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { Language } from '../data/i18n';
 import { INITIAL_NOTIFICATIONS, type AppNotification } from '../data/news';
 import { deriveStudentIdentity } from './umakLogic';
@@ -12,6 +12,13 @@ export interface NotificationPrefs {
   enrollmentAlerts: boolean;
   scanToPayReminders: boolean;
   campusAdvisories: boolean;
+}
+
+export interface VirtualIdVaultPayload {
+  customIdFrontImage: string | null;
+  customQrPayload: string | null;
+  customQrSourceLabel: string | null;
+  usePhotoIdAsFront: boolean;
 }
 
 export interface UmakState {
@@ -27,6 +34,13 @@ export interface UmakState {
   college: string;
   program: string;
   yearLevel: string;
+
+  // Local-only Private Virtual School ID Vault (NEVER synced to cloud)
+  customIdFrontImage: string | null;
+  customQrPayload: string | null;
+  customQrSourceLabel: string | null;
+  customIdUpdatedAt: string | null;
+  usePhotoIdAsFront: boolean;
 
   // Preferences
   theme: ThemeMode;
@@ -66,6 +80,9 @@ export interface UmakState {
     program: string;
     yearLevel: string;
   }) => void;
+  saveVirtualIdVault: (payload: VirtualIdVaultPayload) => void;
+  setUsePhotoIdAsFront: (enabled: boolean) => void;
+  clearVirtualIdVault: () => void;
   signOut: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (language: Language) => void;
@@ -78,6 +95,30 @@ export interface UmakState {
 }
 
 const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
+
+const safeLocalStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return window.localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      window.localStorage.setItem(name, value);
+    } catch (err) {
+      console.warn('Local storage write skipped (quota or restricted mode):', err);
+    }
+  },
+  removeItem: (name) => {
+    try {
+      window.localStorage.removeItem(name);
+    } catch {
+      // ignore
+    }
+  },
+};
 
 export const useUmakStore = create<UmakState>()(
   persist(
@@ -93,6 +134,11 @@ export const useUmakStore = create<UmakState>()(
       college: 'College of Computer Science',
       program: 'BS Computer Science',
       yearLevel: '3rd Year',
+      customIdFrontImage: null,
+      customQrPayload: null,
+      customQrSourceLabel: null,
+      customIdUpdatedAt: null,
+      usePhotoIdAsFront: true,
       theme: 'system',
       language: 'en',
       notificationPrefs: {
@@ -157,6 +203,26 @@ export const useUmakStore = create<UmakState>()(
           yearLevel: details.yearLevel.trim() || '1st Year',
         }),
 
+      saveVirtualIdVault: (payload) =>
+        set({
+          customIdFrontImage: payload.customIdFrontImage,
+          customQrPayload: payload.customQrPayload,
+          customQrSourceLabel: payload.customQrSourceLabel,
+          usePhotoIdAsFront: payload.usePhotoIdAsFront,
+          customIdUpdatedAt: new Date().toISOString(),
+        }),
+
+      setUsePhotoIdAsFront: (enabled) => set({ usePhotoIdAsFront: enabled }),
+
+      clearVirtualIdVault: () =>
+        set({
+          customIdFrontImage: null,
+          customQrPayload: null,
+          customQrSourceLabel: null,
+          customIdUpdatedAt: null,
+          usePhotoIdAsFront: true,
+        }),
+
       signOut: () =>
         set({
           authMode: null,
@@ -165,6 +231,11 @@ export const useUmakStore = create<UmakState>()(
           photoURL: '',
           isUmakAccount: false,
           studentNumber: null,
+          customIdFrontImage: null,
+          customQrPayload: null,
+          customQrSourceLabel: null,
+          customIdUpdatedAt: null,
+          usePhotoIdAsFront: true,
         }),
 
       setTheme: (theme) => set({ theme }),
@@ -213,6 +284,7 @@ export const useUmakStore = create<UmakState>()(
     }),
     {
       name: 'umak-one-storage-v2',
+      storage: createJSONStorage(() => safeLocalStorage),
     }
   )
 );

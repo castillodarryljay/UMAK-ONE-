@@ -1,0 +1,204 @@
+====================================================================
+UMAK ONE — APP DETAILS & WALKTHROUGH AD BRIEF
+Created by SHIRO | Aim High, UMak
+====================================================================
+
+1. APP IDENTITY & BRAND KIT
+--------------------------------------------------------------------
+App Name:        UMak One
+Tagline / Motto: Aim High, UMak
+Creator:         SHIRO (Unofficial student companion project for
+                 University of Makati Herons)
+Platform:        Installable Progressive Web App (PWA) — feels like
+                 a native mobile app on Android, iOS, tablet, and
+                 desktop web.
+Mascot & Emblem: Sculpted Royal Blue & Gold Heron Crest
+Brand Colors:
+  - Royal Blue (Primary):     #1D4ED8
+  - Deep Navy (Dark / Hero):  #0B1F4B / #060E21
+  - UMak Gold (Accent):       #FACC15 / #FEF08A
+Typography:      Inter (clean sans-serif + monospace student IDs)
+Design Style:    Glassmorphic floating bottom tab bar, layered soft
+                 shadows, spring animations, duotone icons in tinted
+                 rounded tiles, full Light & Dark Mode (system-aware
+                 with manual toggle).
+
+
+2. CORE VALUE PROPOSITION (AD HOOKS)
+--------------------------------------------------------------------
+One-Liner:
+  "Every UMak portal, your Virtual School ID, campus directory, and
+  an offline AI student guide — all in one fast app."
+
+Problem It Solves:
+  Students no longer have to hunt through browser tabs for OLEA,
+  OLROG, Scan to Pay, TBL Hub, downloadable PDF forms, or office
+  emails — and everything stays usable even with weak campus signal
+  or zero Wi-Fi.
+
+Target Audience:
+  University of Makati college students, incoming freshmen and
+  transferees, and Higher School ng UMak (HSU) Senior High students.
+
+
+3. COMPLETE SCREEN-BY-SCREEN WALKTHROUGH
+--------------------------------------------------------------------
+
+A. LAUNCH, ONBOARDING & SIGN-IN
+- Native Splash Screen matching manifest brand colors (#0B1F4B / #1D4ED8).
+- 3-Slide Onboarding ("Everything UMak", "Search anything", "Ask Heron")
+  with Skip button and SHIRO creator credit.
+- Dual Sign-In Options:
+  1. Sign in with UMak Google (@umak.edu.ph recommended): Powered by
+     Firebase Authentication + Cloud Firestore to sync favorites,
+     Digital ID details, theme, and language across phone and laptop,
+     plus 1-tap helpers for TBL Hub and UMak Gmail.
+  2. Continue Offline (Student Number): Instant device-only access
+     using just a student number — no internet required.
+- Built-in Legal & Trust:
+  Interactive Terms & Conditions and Privacy Policy aligned with the
+  Philippine Data Privacy Act of 2012 (RA 10173). Never asks for or
+  stores OLROG, OLEA, TBL Hub, or Gmail passwords.
+
+B. HOME SCREEN (HERON DASHBOARD)
+- Wallet-Style Flipping Digital ID Card:
+  Tap to flip smoothly between the front student pass and a real
+  ISO-scannable QR code on the back.
+- Virtual School ID Studio (Camera Capture / Upload + QR Replacement):
+  * Capture your physical UMak School ID with your camera or upload
+    a photo from your gallery.
+  * Automatic On-Device QR Extractor detects the QR code on the
+    front or back of your physical School ID and replaces your
+    account QR with a real scannable copy (and can auto-detect your
+    student number).
+  * Toggle anytime between Photo ID View and UMak Digital Pass View.
+  * 100% Private On-Device Guarantee: School ID photos and scanned
+    QR codes are processed locally in the browser, NEVER uploaded to
+    any server or cloud database, deletable in 1 tap, and cleared
+    automatically on sign-out.
+- Live "Scan to Pay" Status Pill:
+  Automatically evaluates Philippine Standard Time (Asia/Manila) to
+  show live Open/Closed status (Mon-Fri, 8:00 AM-3:00 PM) with a
+  real-time countdown.
+- 8-Tile Quick Actions Grid:
+  Enrollment (OLEA), Grades (OLROG), Scan to Pay, Virtual ID,
+  TBL Hub, Handbook, Academic Calendar, and Directory.
+- Announcements Carousel, Favorites Row, Recently Viewed, and
+  Notification Center.
+
+C. SERVICES HUB (41 OFFICIAL UMAK LINKS IN 5 CATEGORIES)
+1. Student Portals (14):
+   OLEA, UMak Scan to Pay, OLCMAT (Change of Matriculation), OLTRA
+   (Appointments & School Records), OLCA (Admissions), Student
+   Handbook, OLROG (Grades), OLF (Faculty Evaluation), OLFP (Final
+   Permit), O.B.E. Resources, Departmental Examination, Virtual ID,
+   HSU COR Printing, HSU Entrance Exam.
+2. Admissions (11):
+   Admissions Overview, Admission Requirements, Freshmen Application,
+   Transferee / 2nd Courser, SHS Application (HSU), SHS Portal Home,
+   Admissions Results, Fees & Tuition FAQ, Enrollment Procedure,
+   Scholarships & Tuition Exemption, FilPass Document Verification.
+3. Offices (9):
+   Registrar, Accounting Office, VP for Academic Affairs (OVPAA),
+   Center for Admission & Scholarship (CAS), Information Technology
+   Center (ITC), Facilities Management (UFMO), Visit UMak & Campus
+   Directory, Office of the President, General University Inquiries.
+4. Learning (4):
+   TBL Hub (LMS & e-Library), UMak Student Handbook, Academic
+   Calendar, UMak Email (Gmail).
+5. Forms (3):
+   Medical Condition Disclosure Form (PDF), Residency Verification
+   Form / RVF (PDF), Promissory Note Guide.
+
+- Smart Service Detail Sheet:
+  Shows Verified / Verify badges, step-by-step usage guides, login
+  help, 1-tap Copy Email / Student Number for account-gated portals,
+  Open Link, Copy Link, Native Share, Favorite star, and Student
+  Portals Hub fallback.
+
+D. CAMPUS DIRECTORY
+- 11 Colleges, Institutes & Senior High:
+  COAHS, CAL, CBFS, CCS, SCOPE, IoA, IoN, IoP, IIHS, ITEST, and
+  Higher School ng UMak (HSU) — complete with programs, buildings,
+  and official emails/links.
+- 8 University Offices:
+  1-tap Call, Email, office hours, and Google Maps Get Directions to
+  UMak Main Campus (J. P. Rizal Extension, West Rembo, Taguig).
+
+E. NEWS & ADVISORIES
+- Curated UMak announcements, enrollment schedules, admissions
+  advisories, and faculty evaluation reminders.
+- Pull-to-refresh with automatic offline caching so saved advisories
+  stay readable without Wi-Fi.
+
+F. ASK HERON — BUILT-IN OFFLINE AI ASSISTANT
+- 100% Offline Trained Assistant (zero API lag, works without internet).
+- Understands English, Filipino, and Taglish with typo tolerance and
+  follow-up conversation memory.
+- Covers OLEA/OLROG login help, Scan to Pay hours, TOR/COR/Good Moral
+  requests, Medical & RVF forms, TBL Hub & ITC password resets,
+  shifting/transferring, GWA & Latin honors, scholarships, lost IDs,
+  NSTP, campus commute directions, and class suspension advisories —
+  complete with direct tappable links and office contacts.
+
+G. GLOBAL INSTANT SEARCH (CMD/CTRL + K)
+- Searches across all 41 services/forms, 11 colleges/institutes,
+  8 university offices, and news advisories instantly.
+
+H. PROFILE, PERSONALIZATION & PWA SUPERPOWERS
+- Edit Digital ID details, manage Saved Favorites, toggle
+  Notification Preferences, switch Appearance (System / Light / Dark),
+  switch Language (English / Filipino), submit Help & Feedback, view
+  About UMak One (App Creator: SHIRO), Terms & Conditions, and
+  Privacy Policy.
+- Installable App Experience:
+  Custom Install banner (Android/Desktop), iOS "Add to Home Screen"
+  guide, automatic Offline Banner, new-version Refresh toast, and 4
+  Home Screen App Shortcuts (Enrollment, Scan to Pay, Grades, TBL Hub).
+
+
+4. READY-TO-USE 30-SECOND WALKTHROUGH AD SCRIPT
+--------------------------------------------------------------------
+
+[0:00 - 0:04] HOOK
+Visual: Cluttered browser with 10+ UMak tabs fading into the sleek
+        UMak One Splash Screen.
+Text/VO: "Tired of hunting for UMak links every enrollment?
+          Meet UMak One."
+
+[0:04 - 0:09] VIRTUAL SCHOOL ID & PRIVACY
+Visual: Home Screen (Dark Mode) -> Tap Digital ID Card to flip to QR
+        -> Open Virtual School ID Studio -> Capture/Upload School ID.
+Text/VO: "Upload or capture your real UMak School ID — it auto-scans
+          your ID's QR code and stays 100% private on your phone."
+
+[0:09 - 0:15] LIVE SCAN TO PAY & 40+ PORTALS
+Visual: Tap live Scan to Pay Open/Closed status pill -> Swipe across
+        Services (OLEA, OLROG, TBL Hub, Medical & RVF PDF Forms).
+Text/VO: "Live Scan to Pay hours plus 40+ official portals, forms,
+          and step-by-step login guides in one tap."
+
+[0:15 - 0:21] ASK HERON OFFLINE AI
+Visual: Tap floating Ask Heron button -> Show Offline Mode -> Ask
+        "How do I log in to OLEA?" -> Instant answer + direct link.
+Text/VO: "Got questions? Ask Heron answers in English or Filipino —
+          even completely offline."
+
+[0:21 - 0:26] CAMPUS DIRECTORY, CLOUD SYNC & INSTALL
+Visual: Quick cuts of Campus Directory (Colleges + 1-tap Call/Email),
+        Light/Dark toggle, and Install to Home Screen card.
+Text/VO: "Full campus directory, @umak.edu.ph cloud sync, and
+          installable just like a native app."
+
+[0:26 - 0:30] OUTRO & CTA
+Visual: UMak One Heron Crest + "Aim High, UMak" + "Created by SHIRO"
+        + QR / App Link CTA.
+Text/VO: "Everything UMak, in your pocket. UMak One — Created by
+          SHIRO. Try it free today."
+
+
+5. RECOMMENDED AD DISCLAIMER
+--------------------------------------------------------------------
+"UMak One is an unofficial student companion project created by
+SHIRO. All external links open official University of Makati pages."
+====================================================================

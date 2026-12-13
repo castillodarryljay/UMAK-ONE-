@@ -89,6 +89,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: '4. Local Device Storage & Cloud Sync',
     body: 'UMak One is built offline-first so it remains fast and reliable anywhere on campus:',
     bullets: [
+      'Virtual School ID Vault (On-Device Only): any physical school ID photo you upload or capture—and any QR code extracted from it—is processed strictly inside your browser and saved only on your device. It is NEVER uploaded to Firebase, cloud storage, or any external server.',
       'Offline / Guest Mode: all data (Digital ID details, favorites, theme, and cached advisories) stays exclusively on your device using browser local storage and PWA caches.',
       'Google Sign-In Mode: your profile and preferences are securely synced to Google Cloud Firestore under strict owner-only security rules so only your authenticated account can read or update your record.',
     ],

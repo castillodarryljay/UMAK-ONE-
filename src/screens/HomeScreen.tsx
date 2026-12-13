@@ -14,6 +14,7 @@ import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
+import { VirtualIdScannerSheet } from '../components/VirtualIdScannerSheet';
 import { COPY } from '../data/i18n';
 import { getLinkById, type UmakLink } from '../data/links';
 import type { AppNotification, NewsItem } from '../data/news';
@@ -30,6 +31,7 @@ interface HomeScreenProps {
   onGoogleSignIn?: () => void;
   isSigningIn?: boolean;
   onClearRecents?: () => void;
+  onIdentityChanged?: () => void | Promise<void>;
 }
 
 const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string }> = [
@@ -52,6 +54,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onGoogleSignIn,
   isSigningIn = false,
   onClearRecents,
+  onIdentityChanged,
 }) => {
   const {
     studentNumber,
@@ -63,16 +66,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     photoURL,
     isUmakAccount,
     authMode,
+    customIdFrontImage,
+    customQrPayload,
+    usePhotoIdAsFront,
     language,
     favorites,
     recents,
     notifications,
+    setUsePhotoIdAsFront,
+    updateStudentProfileLocal,
     markAllNotificationsRead,
     markNotificationRead,
     clearRecents,
   } = useUmakStore();
 
   const [notifOpen, setNotifOpen] = useState(false);
+  const [idStudioOpen, setIdStudioOpen] = useState(false);
 
   const t = COPY[language].home;
   const greeting = getTimeGreeting(new Date().getHours(), language);
@@ -172,6 +181,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               email={email}
               photoURL={photoURL}
               isUmakAccount={isUmakAccount}
+              customIdFrontImage={customIdFrontImage}
+              customQrPayload={customQrPayload}
+              usePhotoIdAsFront={usePhotoIdAsFront}
+              onTogglePhotoMode={() => setUsePhotoIdAsFront(!usePhotoIdAsFront)}
+              onOpenIdStudio={() => setIdStudioOpen(true)}
               tapToFlipLabel={t.tapToFlip}
               tapToFrontLabel={t.tapToFront}
             />
@@ -470,6 +484,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         notifications={notifications}
         onMarkAllRead={markAllNotificationsRead}
         onSelectNotification={handleSelectNotification}
+      />
+
+      <VirtualIdScannerSheet
+        open={idStudioOpen}
+        onClose={() => setIdStudioOpen(false)}
+        onToast={onToast}
+        onStudentNumberDetected={(detectedNum) => {
+          updateStudentProfileLocal({
+            studentNumber: detectedNum,
+            studentName,
+            college,
+            program,
+            yearLevel,
+          });
+          void onIdentityChanged?.();
+        }}
       />
     </div>
   );

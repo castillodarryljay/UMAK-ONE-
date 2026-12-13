@@ -25,6 +25,7 @@ import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InstallCard } from '../components/InstallCard';
 import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
+import { VirtualIdScannerSheet } from '../components/VirtualIdScannerSheet';
 import { CAMPUS_UNITS } from '../data/campus';
 import { COPY, type Language } from '../data/i18n';
 import { APP_CREATOR, type LegalDocTab } from '../data/legal';
@@ -82,12 +83,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     college,
     program,
     yearLevel,
+    customIdFrontImage,
+    customQrPayload,
+    usePhotoIdAsFront,
     theme,
     language,
     favorites,
     notificationPrefs,
     setTheme,
     setLanguage,
+    setUsePhotoIdAsFront,
     toggleFavorite,
     toggleNotificationPref,
     updateStudentProfileLocal,
@@ -97,6 +102,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [editIdOpen, setEditIdOpen] = useState(false);
+  const [idStudioOpen, setIdStudioOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
   // Edit Digital ID form state
@@ -235,6 +241,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               email={email}
               photoURL={photoURL}
               isUmakAccount={isUmakAccount}
+              customIdFrontImage={customIdFrontImage}
+              customQrPayload={customQrPayload}
+              usePhotoIdAsFront={usePhotoIdAsFront}
+              onTogglePhotoMode={() => setUsePhotoIdAsFront(!usePhotoIdAsFront)}
+              onOpenIdStudio={() => setIdStudioOpen(true)}
               tapToFlipLabel={homeCopy.tapToFlip}
               tapToFrontLabel={homeCopy.tapToFront}
               compact
@@ -873,6 +884,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         open={!!legalTab}
         initialTab={legalTab ?? 'terms'}
         onClose={() => setLegalTab(null)}
+      />
+
+      {/* Virtual School ID Upload / Camera Capture & QR Studio */}
+      <VirtualIdScannerSheet
+        open={idStudioOpen}
+        onClose={() => setIdStudioOpen(false)}
+        onToast={onToast}
+        onStudentNumberDetected={(detectedNum) => {
+          updateStudentProfileLocal({
+            studentNumber: detectedNum,
+            studentName,
+            college,
+            program,
+            yearLevel,
+          });
+          void onIdentityChanged?.();
+        }}
       />
     </div>
   );

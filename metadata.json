@@ -1,6 +1,6 @@
 {
   "name": "UMak One",
   "description": "The unofficial mobile-first student companion PWA for University of Makati — portals, digital ID, campus directory, advisories, and Ask Heron AI.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

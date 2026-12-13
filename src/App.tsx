@@ -345,6 +345,7 @@ function AppContent() {
                   onGoogleSignIn={() => void handleGoogleSignIn(true)}
                   isSigningIn={isSigningIn}
                   onClearRecents={handleClearRecents}
+                  onIdentityChanged={syncStudentIdentity}
                 />
               )}
               {activeTab === 'services' && (
