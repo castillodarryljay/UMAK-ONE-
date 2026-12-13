@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, RotateCw, ShieldCheck } from 'lucide-react';
+import { ArrowsClockwise, SealCheck, ShieldCheck } from '@phosphor-icons/react';
 import { deriveStudentIdentity, generateDeterministicQrMatrix } from '../lib/umakLogic';
 import { HeronBadgeSvg } from './ServiceIcon';
 
@@ -18,7 +18,7 @@ interface DigitalIdCardProps {
   compact?: boolean;
 }
 
-export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
+export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(({
   studentNumber,
   studentName,
   college,
@@ -44,14 +44,22 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
     };
   }, [studentNumber, studentName, college, program, yearLevel, email]);
 
-  const qrMatrix = useMemo(
-    () =>
-      generateDeterministicQrMatrix(
-        `UMAK-ONE:${identity.studentNumber}:${identity.email}`,
-        21
-      ),
-    [identity.studentNumber, identity.email]
-  );
+  const qrPath = useMemo(() => {
+    const matrix = generateDeterministicQrMatrix(
+      `UMAK-ONE:${identity.studentNumber}:${identity.email}`,
+      21
+    );
+    const cmds: string[] = [];
+    for (let r = 0; r < matrix.length; r++) {
+      const row = matrix[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c]) {
+          cmds.push(`M${c},${r}h1v1h-1z`);
+        }
+      }
+    }
+    return cmds.join('');
+  }, [identity.studentNumber, identity.email]);
 
   const heightClass = compact ? 'h-[218px]' : 'h-[232px] sm:h-[244px]';
 
@@ -70,8 +78,8 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
       >
         <motion.div
           animate={{ rotateY: flipped ? 180 : 0 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-          className="preserve-3d relative h-full w-full"
+          transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+          className="preserve-3d relative h-full w-full transform-gpu"
         >
           {/* FRONT FACE */}
           <div
@@ -95,7 +103,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
                 </div>
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-100/90 shrink-0">
-                <RotateCw className="h-3.5 w-3.5 text-[#FACC15]" aria-hidden="true" />
+                <ArrowsClockwise className="h-3.5 w-3.5 text-[#FACC15]" weight="bold" aria-hidden="true" />
                 QR
               </span>
             </div>
@@ -108,8 +116,9 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
                     {identity.displayName}
                   </p>
                   {isUmakAccount && (
-                    <CheckCircle2
-                      className="h-4 w-4 shrink-0 text-[#FACC15]"
+                    <SealCheck
+                      className="h-4.5 w-4.5 shrink-0 text-[#FACC15]"
+                      weight="fill"
                       aria-label="Verified @umak.edu.ph Google account"
                     />
                   )}
@@ -158,7 +167,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] text-slate-300 shrink-0">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#FACC15]" aria-hidden="true" />
+                <ShieldCheck className="h-3.5 w-3.5 text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 Offline Ready
               </span>
             </div>
@@ -172,20 +181,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
                   aria-label={`QR code for student number ${identity.studentNumber}`}
                 >
                   <rect width="21" height="21" fill="#FFFFFF" />
-                  {qrMatrix.map((row, r) =>
-                    row.map((cell, c) =>
-                      cell ? (
-                        <rect
-                          key={`${r}-${c}`}
-                          x={c}
-                          y={r}
-                          width={1}
-                          height={1}
-                          fill="#0B1F4B"
-                        />
-                      ) : null
-                    )
-                  )}
+                  <path d={qrPath} fill="#0B1F4B" />
                 </svg>
               </div>
               <div className="min-w-0 space-y-1 text-xs">
@@ -208,4 +204,6 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
       </button>
     </div>
   );
-};
+});
+
+DigitalIdCard.displayName = 'DigitalIdCard';

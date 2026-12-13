@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="mbg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B1F4B"/>
-      <stop offset="55%" stop-color="#1D4ED8"/>
-      <stop offset="100%" stop-color="#172554"/>
+    <linearGradient id="mbg" x1="32" y1="16" x2="480" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#08163A"/>
+      <stop offset="52%" stop-color="#173E9B"/>
+      <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
-    <radialGradient id="mglow" cx="75%" cy="22%" r="50%">
-      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.34"/>
+    <radialGradient id="mglow" cx="76%" cy="22%" r="54%">
+      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.40"/>
       <stop offset="100%" stop-color="#FACC15" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="mgold" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="mgold" x1="144" y1="120" x2="368" y2="384" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FEF08A"/>
       <stop offset="50%" stop-color="#FACC15"/>
       <stop offset="100%" stop-color="#EAB308"/>
@@ -18,13 +18,12 @@
   <!-- Full-bleed background for maskable safe-zone cropping -->
   <rect width="512" height="512" fill="url(#mbg)"/>
   <rect width="512" height="512" fill="url(#mglow)"/>
-  <!-- Centered inside 80% safe zone (15% padding around all sides) -->
-  <g transform="translate(256, 256) scale(0.74) translate(-256, -256)">
-    <path d="M256 64 L394 114 V246 C394 342 332 414 256 448 C180 414 118 342 118 246 V114 Z" fill="#0B1F4B" fill-opacity="0.58" stroke="url(#mgold)" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M168 294 C188 232 232 184 294 156 C276 184 266 206 270 228 C294 202 328 188 358 186 C332 214 316 244 314 274 C290 264 264 268 242 284 C272 286 300 296 322 314 C278 326 220 326 168 294 Z" fill="url(#mgold)"/>
-    <path d="M230 166 C238 140 260 126 286 128 C298 129 312 135 326 132 C310 144 294 150 278 152 C264 154 256 164 250 180 C240 176 234 172 230 166 Z" fill="#FFFFFF"/>
-    <circle cx="272" cy="140" r="4.5" fill="#0B1F4B"/>
-    <text x="256" y="382" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="48" letter-spacing="2" fill="#FFFFFF">UMAK</text>
-    <rect x="218" y="396" width="76" height="8" rx="4" fill="url(#mgold)"/>
+  <!-- Centered inside 80% safe zone -->
+  <g transform="translate(256, 256) scale(0.76) translate(-256, -256)">
+    <path d="M256 68 L408 122 V251 C408 347 342 417 256 450 C170 417 104 347 104 251 V122 Z" fill="#071535" fill-opacity="0.65" stroke="url(#mgold)" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M256 98 L380 142 V249 C380 329 327 388 256 417 C185 388 132 329 132 249 V142 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M162 302 C179 234 227 182 294 154 C275 182 267 206 274 227 C299 200 333 186 365 183 C337 214 318 246 316 278 C291 267 265 271 242 287 C274 289 302 299 325 318 C282 336 218 334 162 302 Z" fill="url(#mgold)"/>
+    <path d="M227 166 C236 138 260 123 289 126 C301 126 317 132 333 129 C315 142 298 150 281 152 C265 154 255 165 249 181 C238 177 231 173 227 166 Z" fill="#FFFFFF"/>
+    <path d="M256 346 L266 368 L290 370 L271 386 L277 409 L256 396 L235 409 L241 386 L222 370 L246 368 Z" fill="#FEF08A" fill-opacity="0.95"/>
   </g>
 </svg>

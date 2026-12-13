@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Building2,
+  ArrowSquareOut,
+  Buildings,
   Clock,
-  ExternalLink,
+  EnvelopeSimple,
   GraduationCap,
-  Mail,
+  MagnifyingGlass,
   MapPin,
-  Navigation,
-  Phone,
-  Search,
-} from 'lucide-react';
+  NavigationArrow,
+  PhoneCall,
+} from '@phosphor-icons/react';
 import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import {
@@ -69,7 +69,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
             aria-label="Global search"
             className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs active:scale-[0.97] transition cursor-pointer"
           >
-            <Search className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+            <MagnifyingGlass className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
           </button>
         }
       />
@@ -93,11 +93,11 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 {CAMPUS_INFO.name}
               </h2>
               <p className="flex items-start gap-2 text-sm text-blue-100">
-                <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-[#FACC15]" aria-hidden="true" />
+                <MapPin className="h-4.5 w-4.5 shrink-0 mt-0.5 text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span>{CAMPUS_INFO.address}</span>
               </p>
               <p className="flex items-center gap-2 text-xs text-blue-100/85">
-                <Clock className="h-3.5 w-3.5 shrink-0 text-[#FACC15]" aria-hidden="true" />
+                <Clock className="h-4 w-4 shrink-0 text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span>Office Hours: {CAMPUS_INFO.hours}</span>
               </p>
             </div>
@@ -109,7 +109,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#FACC15] px-5 py-2.5 text-sm font-bold text-[#0B1F4B] shadow hover:bg-[#FEF08A] active:scale-[0.97] transition whitespace-nowrap"
               >
-                <Navigation className="h-4 w-4" aria-hidden="true" />
+                <NavigationArrow className="h-4.5 w-4.5" weight="fill" aria-hidden="true" />
                 <span>{t.getDirections}</span>
               </a>
               <a
@@ -119,7 +119,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-white/14 px-4 py-2.5 text-sm font-semibold text-white border border-white/15 hover:bg-white/20 active:scale-[0.97] transition whitespace-nowrap"
               >
                 <span>Visit UMak</span>
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -167,7 +167,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 key={unit.id}
                 type="button"
                 onClick={() => setLocalUnit(unit)}
-                className="flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
+                className="content-auto flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100/90 dark:bg-blue-500/20 text-xs font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
@@ -202,11 +202,11 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
             {CAMPUS_OFFICES.map((office) => (
               <div
                 key={office.id}
-                className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 shadow-xs space-y-3 min-w-0"
+                className="content-auto rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 shadow-xs space-y-3 min-w-0"
               >
                 <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-100/90 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300">
-                    <Building2 className="h-5 w-5" aria-hidden="true" />
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-violet-50 dark:from-indigo-500/25 dark:to-violet-600/15 ring-1 ring-inset ring-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                    <Buildings className="h-5 w-5" weight="duotone" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -228,7 +228,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                       aria-label={`Call ${office.name} at ${office.phone}`}
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition"
                     >
-                      <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <PhoneCall className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
                       <span className="tabular-nums">{office.phone}</span>
                     </a>
                   )}
@@ -239,7 +239,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                       aria-label={`Email ${office.name} at ${email}`}
                       className="inline-flex min-h-[42px] max-w-full items-center gap-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 px-3.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition"
                     >
-                      <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <EnvelopeSimple className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
                       <span className="truncate">{email}</span>
                     </a>
                   ))}
@@ -251,7 +251,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/15 transition"
                   >
                     <span>{t.visitSite}</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
                   </a>
                 </div>
               </div>
@@ -277,7 +277,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                   className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
                 >
                   <span>{t.visitSite}</span>
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
                 </a>
               ) : (
                 <a
@@ -287,7 +287,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                   className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
                 >
                   <span>Explore on umak.edu.ph</span>
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
                 </a>
               )}
               {activeUnit.email && (
@@ -295,7 +295,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                   href={`mailto:${activeUnit.email}`}
                   className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 text-sm font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 transition"
                 >
-                  <Mail className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <EnvelopeSimple className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{t.email}</span>
                 </a>
               )}
@@ -311,12 +311,12 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
 
             <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-4 space-y-2 text-xs">
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-                <MapPin className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                <MapPin className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span>Location: {activeUnit.building}</span>
               </div>
               {activeUnit.email && (
                 <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-                  <Mail className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <EnvelopeSimple className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span className="break-all">{activeUnit.email}</span>
                 </div>
               )}
@@ -333,7 +333,8 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                     className="flex items-center gap-2.5 rounded-2xl bg-blue-50/60 dark:bg-blue-500/10 px-3.5 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100"
                   >
                     <GraduationCap
-                      className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]"
+                      className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]"
+                      weight="duotone"
                       aria-hidden="true"
                     />
                     <span>{program}</span>

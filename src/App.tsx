@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { Sparkles, WifiOff } from 'lucide-react';
+import { Sparkle, WifiSlash } from '@phosphor-icons/react';
 import { AskHeronSheet } from './components/AskHeronSheet';
 import { BottomTabBar } from './components/BottomTabBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
@@ -228,7 +228,7 @@ function AppContent() {
 
   const handleSelectTab = useCallback((tab: TabKey) => {
     setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }, []);
 
   const copy = COPY[language];
@@ -321,22 +321,15 @@ function AppContent() {
               role="status"
               className="bg-amber-500 text-[#0B1F4B] px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2 pt-safe"
             >
-              <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
               <span>{copy.offlineBanner}</span>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Active Screen (eagerly bundled so all tabs work instantaneously offline) */}
+        {/* Active Screen (eagerly bundled + CSS GPU fade for instant 0-wait tab switching) */}
         <div className="flex-1 min-w-0">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18 }}
-            >
+          <div key={activeTab} className="animate-tab-enter">
               {activeTab === 'home' && (
                 <HomeScreen
                   newsItems={newsItems}
@@ -384,8 +377,7 @@ function AppContent() {
                   onSignOut={handleSignOutAll}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </div>
       </div>
 
@@ -394,10 +386,10 @@ function AppContent() {
         type="button"
         onClick={() => setHeronOpen(true)}
         aria-label="Open Ask Heron AI assistant"
-        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[46px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2.5 pr-3.5 sm:pl-3.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/40 hover:brightness-110 active:scale-[0.95] transition cursor-pointer"
+        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[46px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2.5 pr-3.5 sm:pl-3.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/40 hover:brightness-110 active:scale-[0.95] transition transform-gpu cursor-pointer"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FACC15] text-[#0B1F4B]">
-          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+          <Sparkle className="h-4 w-4" weight="fill" aria-hidden="true" />
         </span>
         <span className="text-xs font-bold tracking-tight whitespace-nowrap">
           {copy.heron.title}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { ArrowCounterClockwise, Warning } from '@phosphor-icons/react';
 
 interface Props {
   children: React.ReactNode;
@@ -38,7 +38,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
         <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-[#060E21] px-6 py-10">
           <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0B1F4B]/90 border border-slate-200 dark:border-white/10 p-8 shadow-xl text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-[#FACC15]">
-              <AlertTriangle className="h-7 w-7" aria-hidden="true" />
+              <Warning className="h-7 w-7" weight="duotone" aria-hidden="true" />
             </div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">
               Something went wrong
@@ -56,7 +56,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               onClick={this.handleReset}
               className="mt-6 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-5 py-3 text-sm font-semibold text-white shadow-md hover:bg-[#1E40AF] active:scale-[0.97] transition"
             >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <ArrowCounterClockwise className="h-4 w-4" weight="bold" aria-hidden="true" />
               Reload UMak One
             </button>
           </div>

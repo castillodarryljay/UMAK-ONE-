@@ -1,101 +1,99 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
-  ArrowLeftRight,
-  Award,
-  BadgeCheck,
-  BookMarked,
-  BookOpen,
-  Building2,
+  ArrowsClockwise,
+  ArrowsLeftRight,
+  Bank,
+  BookBookmark,
+  BookOpenText,
+  Buildings,
   Calculator,
-  CalendarDays,
-  CheckCircle2,
-  ClipboardCheck,
+  CalendarCheck,
+  CheckCircle,
+  ClipboardText,
   Compass,
   Cpu,
-  FileCheck2,
-  FileSpreadsheet,
+  EnvelopeSimple,
   FileText,
   GraduationCap,
-  HeartPulse,
-  HelpCircle,
-  Home,
-  IdCard,
-  Inbox,
-  Landmark,
-  Layers,
+  Heartbeat,
+  House,
+  IdentificationCard,
   ListChecks,
-  Mail,
   MapPin,
   Medal,
-  PenTool,
+  Path,
+  PenNib,
   Printer,
   QrCode,
-  Repeat,
-  Route,
-  School,
-  ScrollText,
+  Question,
+  Scroll,
+  SealCheck,
   Shield,
   ShieldCheck,
-  Sparkles,
+  Sparkle,
+  Stack,
+  Student,
   Ticket,
+  Tray,
+  Trophy,
   UserPlus,
-  type LucideProps,
-} from 'lucide-react';
+  type IconProps,
+} from '@phosphor-icons/react';
 import type { ServiceCategory } from '../data/links';
 
-const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
+const ICON_MAP: Record<string, React.ComponentType<IconProps>> = {
   GraduationCap,
   QrCode,
-  ArrowLeftRight,
-  FileCheck2,
+  ArrowLeftRight: ArrowsLeftRight,
+  FileCheck2: SealCheck,
   UserPlus,
-  BookOpen,
-  Award,
-  ClipboardCheck,
+  BookOpen: BookOpenText,
+  Award: Trophy,
+  ClipboardCheck: ClipboardText,
   Ticket,
-  Layers,
-  FileSpreadsheet,
-  IdCard,
+  Layers: Stack,
+  FileSpreadsheet: FileText,
+  IdCard: IdentificationCard,
   Printer,
-  PenTool,
+  PenTool: PenNib,
   Compass,
   ListChecks,
-  Sparkles,
-  Repeat,
-  School,
-  Home,
-  CheckCircle2,
-  HelpCircle,
-  Route,
+  Sparkles: Sparkle,
+  Repeat: ArrowsClockwise,
+  School: Student,
+  Home: House,
+  CheckCircle2: CheckCircle,
+  HelpCircle: Question,
+  Route: Path,
   Medal,
   ShieldCheck,
   FileText,
   Calculator,
-  Building2,
-  BadgeCheck,
+  Building2: Buildings,
+  BadgeCheck: SealCheck,
   Cpu,
-  Landmark,
+  Landmark: Bank,
   MapPin,
   Shield,
-  Mail,
-  BookMarked,
-  CalendarDays,
-  Inbox,
-  HeartPulse,
-  ScrollText,
+  Mail: EnvelopeSimple,
+  BookMarked: BookBookmark,
+  CalendarDays: CalendarCheck,
+  Inbox: Tray,
+  HeartPulse: Heartbeat,
+  ScrollText: Scroll,
 };
 
 const CATEGORY_TILE_STYLES: Record<ServiceCategory, string> = {
   'Student Portals':
-    'bg-blue-100/90 text-[#1D4ED8] dark:bg-blue-500/20 dark:text-blue-300',
+    'bg-gradient-to-br from-blue-100 to-blue-50 text-[#1D4ED8] ring-1 ring-inset ring-blue-200/70 dark:from-blue-500/25 dark:to-blue-600/10 dark:text-blue-300 dark:ring-blue-400/25',
   Admissions:
-    'bg-amber-100/90 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]',
+    'bg-gradient-to-br from-amber-100 to-yellow-50 text-amber-800 ring-1 ring-inset ring-amber-200/80 dark:from-amber-400/25 dark:to-amber-500/10 dark:text-[#FACC15] dark:ring-amber-300/25',
   Offices:
-    'bg-indigo-100/90 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
+    'bg-gradient-to-br from-indigo-100 to-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/70 dark:from-indigo-500/25 dark:to-indigo-600/10 dark:text-indigo-300 dark:ring-indigo-400/25',
   Learning:
-    'bg-emerald-100/90 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+    'bg-gradient-to-br from-emerald-100 to-teal-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:from-emerald-500/25 dark:to-teal-500/10 dark:text-emerald-300 dark:ring-emerald-400/25',
   Forms:
-    'bg-sky-100/90 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
+    'bg-gradient-to-br from-sky-100 to-cyan-50 text-sky-700 ring-1 ring-inset ring-sky-200/70 dark:from-sky-500/25 dark:to-cyan-500/10 dark:text-sky-300 dark:ring-sky-400/25',
 };
 
 interface ServiceIconTileProps {
@@ -104,64 +102,108 @@ interface ServiceIconTileProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
-export const ServiceIconTile: React.FC<ServiceIconTileProps> = ({
-  name,
-  category,
-  size = 'md',
-}) => {
-  const Icon = ICON_MAP[name] ?? GraduationCap;
-  const tileSize =
-    size === 'sm'
-      ? 'h-10 w-10 rounded-xl'
-      : size === 'lg'
-      ? 'h-14 w-14 rounded-2xl'
-      : 'h-12 w-12 rounded-2xl';
-  const iconSize =
-    size === 'sm' ? 'h-5 w-5' : size === 'lg' ? 'h-7 w-7' : 'h-5.5 w-5.5';
+export const ServiceIconTile: React.FC<ServiceIconTileProps> = React.memo(
+  ({ name, category, size = 'md' }) => {
+    const Icon = ICON_MAP[name] ?? GraduationCap;
+    const tileSize =
+      size === 'sm'
+        ? 'h-10 w-10 rounded-xl'
+        : size === 'lg'
+        ? 'h-14 w-14 rounded-2xl'
+        : 'h-12 w-12 rounded-2xl';
+    const iconSize =
+      size === 'sm' ? 21 : size === 'lg' ? 28 : 24;
 
-  return (
-    <div
-      className={`shrink-0 flex items-center justify-center ${tileSize} ${CATEGORY_TILE_STYLES[category]}`}
-      aria-hidden="true"
-    >
-      <Icon className={iconSize} strokeWidth={2} />
-    </div>
-  );
-};
-
-export const HeronBadgeSvg: React.FC<{ className?: string }> = ({
-  className = 'h-10 w-10',
-}) => (
-  <svg
-    viewBox="0 0 64 64"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <rect width="64" height="64" rx="16" fill="url(#heron-grad)" />
-    <path
-      d="M32 9L50 15.5V31.5C50 43.2 42.1 51.8 32 56C21.9 51.8 14 43.2 14 31.5V15.5L32 9Z"
-      fill="#0B1F4B"
-      fillOpacity="0.58"
-      stroke="#FACC15"
-      strokeWidth="2.2"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M21 37C23.5 29 29 23 36.8 19.5C34.5 23 33.2 25.8 33.8 28.5C36.8 25.3 41 23.5 44.8 23.2C41.5 26.8 39.5 30.5 39.2 34.3C36.2 33 33 33.5 30.2 35.5C34 35.8 37.5 37 40.2 39.2C34.8 40.8 27.5 40.8 21 37Z"
-      fill="#FACC15"
-    />
-    <path
-      d="M28.8 20.8C29.8 17.5 32.5 15.8 35.8 16C37.2 16.1 39 16.8 40.8 16.5C38.8 18 36.8 18.8 34.8 19C33 19.2 32 20.5 31.2 22.5C30 22 29.2 21.5 28.8 20.8Z"
-      fill="#FFFFFF"
-    />
-    <defs>
-      <linearGradient id="heron-grad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#0B1F4B" />
-        <stop offset="0.6" stopColor="#1D4ED8" />
-        <stop offset="1" stopColor="#1E3A8A" />
-      </linearGradient>
-    </defs>
-  </svg>
+    return (
+      <div
+        className={`shrink-0 flex items-center justify-center ${tileSize} ${CATEGORY_TILE_STYLES[category]}`}
+        aria-hidden="true"
+      >
+        <Icon size={iconSize} weight="duotone" />
+      </div>
+    );
+  }
 );
+
+ServiceIconTile.displayName = 'ServiceIconTile';
+
+export const HeronBadgeSvg: React.FC<{ className?: string }> = React.memo(
+  ({ className = 'h-10 w-10' }) => {
+    const uid = useId().replace(/:/g, '');
+    const bgId = `heron-bg-${uid}`;
+    const glowId = `heron-glow-${uid}`;
+    const goldId = `heron-gold-${uid}`;
+
+    return (
+      <svg
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={className}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={bgId} x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#08163A" />
+            <stop offset="0.52" stopColor="#173E9B" />
+            <stop offset="1" stopColor="#2563EB" />
+          </linearGradient>
+          <radialGradient id={glowId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(49 14) rotate(130) scale(36)">
+            <stop offset="0" stopColor="#FACC15" stopOpacity="0.42" />
+            <stop offset="1" stopColor="#FACC15" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={goldId} x1="18" y1="15" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#FEF08A" />
+            <stop offset="0.5" stopColor="#FACC15" />
+            <stop offset="1" stopColor="#EAB308" />
+          </linearGradient>
+        </defs>
+
+        {/* Rounded Crest Container */}
+        <rect width="64" height="64" rx="16" fill={`url(#${bgId})`} />
+        <rect width="64" height="64" rx="16" fill={`url(#${glowId})`} />
+        <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.75" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="1.5" />
+
+        {/* Heraldic UMak Shield */}
+        <path
+          d="M32 8.5L51 15.2V31.4C51 43.4 42.8 52.1 32 56.2C21.2 52.1 13 43.4 13 31.4V15.2L32 8.5Z"
+          fill="#071535"
+          fillOpacity="0.62"
+          stroke={`url(#${goldId})`}
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+
+        {/* Inner Shield Hairline */}
+        <path
+          d="M32 12.2L47.5 17.7V31.1C47.5 41.1 40.9 48.5 32 52.1C23.1 48.5 16.5 41.1 16.5 31.1V17.7L32 12.2Z"
+          stroke="#FFFFFF"
+          strokeOpacity="0.14"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+
+        {/* Sculpted Golden Heron Wings */}
+        <path
+          d="M20.2 37.8C22.4 29.2 28.4 22.8 36.8 19.2C34.4 22.8 33.4 25.8 34.2 28.4C37.4 25 41.6 23.2 45.6 22.9C42.1 26.8 39.8 30.8 39.5 34.8C36.4 33.4 33.1 33.9 30.2 35.9C34.2 36.1 37.8 37.4 40.6 39.8C35.2 42 27.2 41.8 20.2 37.8Z"
+          fill={`url(#${goldId})`}
+        />
+
+        {/* Ivory Heron Head & Beak */}
+        <path
+          d="M28.4 20.8C29.5 17.3 32.5 15.4 36.1 15.7C37.6 15.8 39.6 16.5 41.6 16.1C39.4 17.8 37.3 18.8 35.1 19C33.1 19.2 31.9 20.6 31.1 22.6C29.8 22.1 28.9 21.6 28.4 20.8Z"
+          fill="#FFFFFF"
+        />
+
+        {/* Crown Star Accent */}
+        <path
+          d="M32 43.2L33.2 46L36.2 46.3L33.9 48.2L34.6 51.1L32 49.5L29.4 51.1L30.1 48.2L27.8 46.3L30.8 46L32 43.2Z"
+          fill="#FEF08A"
+          fillOpacity="0.95"
+        />
+      </svg>
+    );
+  }
+);
+
+HeronBadgeSvg.displayName = 'HeronBadgeSvg';

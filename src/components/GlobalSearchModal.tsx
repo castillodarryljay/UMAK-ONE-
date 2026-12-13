@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
-  Building2,
+  Buildings,
   FileText,
   GraduationCap,
+  MagnifyingGlass,
   Newspaper,
-  Search,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { CAMPUS_OFFICES, CAMPUS_UNITS, type CampusUnit } from '../data/campus';
 import { UMAK_LINKS, type UmakLink } from '../data/links';
 import type { NewsItem } from '../data/news';
@@ -32,6 +32,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onOpenOffice,
 }) => {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -55,13 +56,13 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   }, [open, onClose]);
 
   const results = useMemo(() => {
-    return searchGlobalResources(query, {
+    return searchGlobalResources(deferredQuery, {
       links: UMAK_LINKS,
       units: CAMPUS_UNITS,
       offices: CAMPUS_OFFICES,
       news: newsItems,
     }).slice(0, 18);
-  }, [query, newsItems]);
+  }, [deferredQuery, newsItems]);
 
   const handleSelect = (item: GlobalSearchResult) => {
     if (item.type === 'service') {
@@ -90,13 +91,13 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const renderIcon = (type: GlobalSearchResult['type']) => {
     switch (type) {
       case 'service':
-        return <FileText className="h-4 w-4 text-[#1D4ED8] dark:text-blue-300" aria-hidden="true" />;
+        return <FileText className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-blue-300" weight="duotone" aria-hidden="true" />;
       case 'college':
-        return <GraduationCap className="h-4 w-4 text-amber-700 dark:text-[#FACC15]" aria-hidden="true" />;
+        return <GraduationCap className="h-4.5 w-4.5 text-amber-700 dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />;
       case 'office':
-        return <Building2 className="h-4 w-4 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />;
+        return <Buildings className="h-4.5 w-4.5 text-indigo-600 dark:text-indigo-300" weight="duotone" aria-hidden="true" />;
       case 'news':
-        return <Newspaper className="h-4 w-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />;
+        return <Newspaper className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-300" weight="duotone" aria-hidden="true" />;
     }
   };
 
@@ -114,19 +115,19 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#060E21]/65 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#060E21]/65 backdrop-blur-[2px]"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.98 }}
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.98 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 360 }}
-            className="relative z-10 flex w-full max-w-2xl max-h-[82dvh] flex-col overflow-hidden rounded-3xl bg-white/95 dark:bg-[#0B1733]/95 backdrop-blur-xl border border-slate-200 dark:border-white/12 shadow-2xl"
+            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 420 }}
+            className="relative z-10 flex w-full max-w-2xl max-h-[82dvh] flex-col overflow-hidden rounded-3xl bg-white/97 dark:bg-[#0B1733]/97 backdrop-blur-md border border-slate-200 dark:border-white/12 shadow-2xl transform-gpu"
           >
             {/* Input Row */}
             <div className="flex items-center gap-3 border-b border-slate-100 dark:border-white/10 px-4 py-3">
-              <Search className="h-5 w-5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+              <MagnifyingGlass className="h-5 w-5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
               <label htmlFor="umak-global-search-input" className="sr-only">
                 Search UMak services, colleges, offices, forms, and news
               </label>
@@ -145,7 +146,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 aria-label="Close search"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/15"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4" weight="bold" aria-hidden="true" />
               </button>
             </div>
 

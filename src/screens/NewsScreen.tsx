@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ExternalLink, RefreshCw, WifiOff } from 'lucide-react';
+import { ArrowSquareOut, ArrowsClockwise, WifiSlash } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { COPY } from '../data/i18n';
 import { NEWS_SOURCES, type NewsCategory, type NewsItem } from '../data/news';
@@ -83,10 +83,11 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
             aria-label="Refresh news and advisories"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-100 shadow-xs active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw
+            <ArrowsClockwise
               className={`h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15] ${
                 isRefreshing ? 'animate-spin' : ''
               }`}
+              weight="bold"
               aria-hidden="true"
             />
             <span>{t.refresh}</span>
@@ -100,7 +101,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
           className="mx-auto max-w-7xl px-4 pb-2 flex items-center justify-center gap-2 text-xs font-medium text-[#1D4ED8] dark:text-[#FACC15]"
           style={{ opacity: Math.min(1, pullDistance / 64) }}
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
           <span>{pullDistance >= 58 ? 'Release to refresh' : 'Pull down to refresh'}</span>
         </div>
       )}
@@ -108,7 +109,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-5">
         {!isOnline && (
           <div className="flex items-center gap-2.5 rounded-2xl bg-amber-50 dark:bg-amber-400/15 border border-amber-200 dark:border-amber-400/25 px-4 py-3 text-xs font-medium text-amber-900 dark:text-[#FEF08A]">
-            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <WifiSlash className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
             <span>{t.cachedNotice}</span>
           </div>
         )}
@@ -191,7 +192,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                 </p>
                 <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#FACC15]">
                   <span>{t.readOfficial}</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                 </div>
               </a>
             )}
@@ -219,8 +220,9 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                   </div>
                   <div className="mt-4 flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/8 text-xs font-semibold text-slate-600 dark:text-slate-300">
                     <span>{item.sourceLabel}</span>
-                    <ExternalLink
+                    <ArrowSquareOut
                       className="h-4 w-4 text-[#1D4ED8] dark:text-blue-300"
+                      weight="bold"
                       aria-hidden="true"
                     />
                   </div>
@@ -248,7 +250,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 px-3.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 transition"
             >
               <span>Announcements</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
             </a>
             <a
               href={NEWS_SOURCES.admissionsAdvisories}
@@ -257,7 +259,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-50 dark:bg-amber-400/15 px-3.5 text-xs font-semibold text-amber-800 dark:text-[#FACC15] hover:bg-amber-100 transition"
             >
               <span>Admissions Advisories</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
             </a>
           </div>
         </section>

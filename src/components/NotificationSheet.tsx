@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, CheckCheck, ChevronRight } from 'lucide-react';
+import { Bell, CaretRight, Checks } from '@phosphor-icons/react';
 import type { AppNotification } from '../data/news';
 import { BottomSheet } from './BottomSheet';
 
@@ -35,7 +35,7 @@ export const NotificationSheet: React.FC<NotificationSheetProps> = ({
               onClick={onMarkAllRead}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 px-3 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition cursor-pointer"
             >
-              <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <Checks className="h-4 w-4" weight="bold" aria-hidden="true" />
               Mark all read
             </button>
           </div>
@@ -43,7 +43,7 @@ export const NotificationSheet: React.FC<NotificationSheetProps> = ({
 
         {notifications.length === 0 ? (
           <div className="py-10 text-center">
-            <Bell className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+            <Bell className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" weight="duotone" aria-hidden="true" />
             <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-300">
               No campus alerts right now
             </p>
@@ -79,7 +79,7 @@ export const NotificationSheet: React.FC<NotificationSheetProps> = ({
                       {notif.timeAgo}
                     </p>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 mt-1" aria-hidden="true" />
+                  <CaretRight className="h-4 w-4 shrink-0 text-slate-400 mt-1" weight="bold" aria-hidden="true" />
                 </button>
               </li>
             ))}

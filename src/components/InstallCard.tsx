@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, PlusSquare, Share, Smartphone } from 'lucide-react';
+import { DeviceMobile, DownloadSimple, Export, PlusSquare } from '@phosphor-icons/react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BottomSheet } from './BottomSheet';
 import { HeronBadgeSvg } from './ServiceIcon';
@@ -22,7 +22,7 @@ export const InstallCard: React.FC<InstallCardProps> = ({
         <div className="flex items-center justify-between gap-3 py-1">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-              <Smartphone className="h-5 w-5" aria-hidden="true" />
+              <DeviceMobile className="h-5 w-5" weight="duotone" aria-hidden="true" />
             </div>
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -74,7 +74,7 @@ export const InstallCard: React.FC<InstallCardProps> = ({
               onClick={handleAction}
               className="shrink-0 inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#FACC15] px-4 py-2 text-xs font-bold text-[#0B1F4B] shadow hover:bg-[#FEF08A] active:scale-[0.97] transition whitespace-nowrap cursor-pointer"
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
+              <DownloadSimple className="h-4 w-4" weight="bold" aria-hidden="true" />
               <span>Install</span>
             </button>
           </div>
@@ -87,7 +87,7 @@ export const InstallCard: React.FC<InstallCardProps> = ({
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] text-white">
-              <Download className="h-5 w-5" aria-hidden="true" />
+              <DownloadSimple className="h-5 w-5" weight="duotone" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -136,7 +136,7 @@ export const InstallCard: React.FC<InstallCardProps> = ({
             <div className="space-y-2.5">
               <div className="flex items-start gap-3 rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-500/20 text-[#1D4ED8] dark:text-blue-300">
-                  <Share className="h-4 w-4" aria-hidden="true" />
+                  <Export className="h-4.5 w-4.5" weight="duotone" aria-hidden="true" />
                 </div>
                 <p className="text-sm text-slate-700 dark:text-slate-200 leading-snug">
                   1. Tap the <strong>Share</strong> icon in Safari&apos;s bottom toolbar.
@@ -144,7 +144,7 @@ export const InstallCard: React.FC<InstallCardProps> = ({
               </div>
               <div className="flex items-start gap-3 rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-400/20 text-amber-800 dark:text-[#FACC15]">
-                  <PlusSquare className="h-4 w-4" aria-hidden="true" />
+                  <PlusSquare className="h-4.5 w-4.5" weight="duotone" aria-hidden="true" />
                 </div>
                 <p className="text-sm text-slate-700 dark:text-slate-200 leading-snug">
                   2. Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.

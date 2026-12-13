@@ -1,21 +1,21 @@
 import React from 'react';
 import {
-  AlertCircle,
-  CheckCircle2,
+  ArrowSquareOut,
   Clock,
   Copy,
-  ExternalLink,
-  KeyRound,
-  LogIn,
-  Mail,
-  Phone,
-  Share2,
+  EnvelopeSimple,
+  Key,
+  PhoneCall,
+  SealCheck,
+  ShareNetwork,
   ShieldCheck,
+  SignIn,
   Star,
-} from 'lucide-react';
+  WarningCircle,
+} from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
 import { STUDENT_PORTALS_HUB_URL, type UmakLink } from '../data/links';
-import { getScanToPayStatus } from '../lib/umakLogic';
+import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
 import { BottomSheet } from './BottomSheet';
 import { ServiceIconTile } from './ServiceIcon';
 
@@ -62,7 +62,8 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
   isSigningIn = false,
 }) => {
   const t = COPY[language].services;
-  const scanStatus = link?.id === 'scantopay' ? getScanToPayStatus() : null;
+  const liveScanStatus = useScanToPayStatus();
+  const scanStatus = link?.id === 'scantopay' ? liveScanStatus : null;
   const resolvedUrl = link ? buildSmartServiceUrl(link, studentEmail, isUmakAccount) : '';
 
   const copyText = async (value: string, label: string) => {
@@ -107,7 +108,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               className="flex-1 min-w-[140px] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap"
             >
               <span>{t.openExternal}</span>
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <ArrowSquareOut className="h-4.5 w-4.5" weight="bold" aria-hidden="true" />
             </a>
             <button
               type="button"
@@ -115,7 +116,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               aria-label={`Copy link for ${link.title}`}
               className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-sm font-semibold text-slate-700 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
             >
-              <Copy className="h-4 w-4" aria-hidden="true" />
+              <Copy className="h-4.5 w-4.5" weight="duotone" aria-hidden="true" />
               <span className="hidden sm:inline">{t.copyLink}</span>
             </button>
             <button
@@ -124,7 +125,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               aria-label={`Share ${link.title}`}
               className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-sm font-semibold text-slate-700 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
             >
-              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <ShareNetwork className="h-4.5 w-4.5" weight="duotone" aria-hidden="true" />
               <span className="hidden sm:inline">{t.share}</span>
             </button>
           </div>
@@ -147,9 +148,9 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     }`}
                   >
                     {link.verified ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <SealCheck className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
                     ) : (
-                      <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <WarningCircle className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
                     )}
                     {link.verified ? t.verified : t.verify}
                   </span>
@@ -186,7 +187,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
             >
               <Star
                 className="h-5 w-5"
-                fill={isFavorite ? 'currentColor' : 'none'}
+                weight={isFavorite ? 'fill' : 'regular'}
                 aria-hidden="true"
               />
             </button>
@@ -204,11 +205,12 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <ShieldCheck
-                    className={`h-4.5 w-4.5 shrink-0 mt-0.5 ${
+                    className={`h-5 w-5 shrink-0 mt-0.5 ${
                       isUmakAccount
                         ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-[#1D4ED8] dark:text-[#FACC15]'
                     }`}
+                    weight="duotone"
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
@@ -236,7 +238,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     onClick={() => void copyText(studentEmail, 'UMak email')}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-50 active:scale-[0.97] transition cursor-pointer"
                   >
-                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                     <span className="truncate max-w-[180px]">{studentEmail}</span>
                   </button>
                 )}
@@ -246,7 +248,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     onClick={() => void copyText(studentNumber, 'Student number')}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/15 px-3 text-xs font-mono font-semibold text-slate-800 dark:text-white hover:bg-slate-50 active:scale-[0.97] transition cursor-pointer"
                   >
-                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                     <span>{studentNumber}</span>
                   </button>
                 )}
@@ -257,7 +259,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     onClick={onGoogleSignIn}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
                   >
-                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    <SignIn className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                     <span>
                       {isSigningIn ? 'Signing in...' : 'Sign in with @umak.edu.ph'}
                     </span>
@@ -272,7 +274,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
             <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                  <Clock className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <Clock className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{link.hours}</span>
                 </div>
                 {scanStatus && (
@@ -311,7 +313,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                 className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500/15 dark:bg-[#FACC15]/20 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-[#FACC15] hover:bg-amber-500/25 transition"
               >
                 <span>{t.hubFallbackAction}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
               </a>
             </div>
           )}
@@ -339,7 +341,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
           {link.loginHelp && (
             <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-400/20 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
-                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                <Key className="h-4 w-4" weight="duotone" aria-hidden="true" />
                 <span>{t.loginHelpHeading}</span>
               </div>
               <p className="mt-1.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -356,7 +358,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                   href={`tel:${link.contactPhone}`}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 transition"
                 >
-                  <Phone className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <PhoneCall className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span className="tabular-nums">{link.contactPhone}</span>
                 </a>
               )}
@@ -365,7 +367,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                   href={`mailto:${link.contactEmail}`}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 transition"
                 >
-                  <Mail className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <EnvelopeSimple className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{link.contactEmail}</span>
                 </a>
               )}
@@ -388,7 +390,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-white/10 transition"
                   >
                     <span>{extra.label}</span>
-                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                   </a>
                 ))}
               </div>

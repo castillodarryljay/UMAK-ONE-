@@ -152,7 +152,7 @@ const SYNONYM_MAP: Record<string, string[]> = {
   cs: ['ccs', 'computer', 'science'],
   it: ['ccs', 'information', 'technology'],
   nursing: ['ion', 'nursing'],
-  nurse: ['ion', 'nursing'],
+  nurse: ['ion', 'nursing', 'clinic'],
   pharmacy: ['iop', 'coahs', 'pharmacy'],
   pharma: ['iop', 'coahs', 'pharmacy'],
   accountancy: ['ioa', 'accountancy', 'cpa'],
@@ -188,16 +188,93 @@ const SYNONYM_MAP: Record<string, string[]> = {
   contacts: ['contact', 'phone', 'email', 'offices'],
   directory: ['office-visit', 'offices', 'contact'],
   paano: ['how', 'steps'],
+  pano: ['how', 'steps'],
   ano: ['what'],
+  anong: ['what'],
   kailan: ['when', 'schedule', 'hours'],
+  kelan: ['when', 'schedule', 'hours'],
+  san: ['location', 'address', 'where', 'directions'],
   tulong: ['help'],
+  shift: ['shifting', 'transfer', 'course'],
+  shifting: ['shifting', 'course', 'registrar'],
+  lipat: ['shifting', 'transferee', 'transfer'],
+  rf: ['cor', 'registration', 'olea'],
+  schedule: ['cor', 'calendar', 'hours'],
+  gmc: ['good-moral', 'moral', 'csfd'],
+  moral: ['good-moral', 'csfd', 'clearance'],
+  dismissal: ['good-moral', 'oltra', 'clearance'],
+  loa: ['loa', 'leave', 'returnee'],
+  returnee: ['loa', 'returning', 'registrar'],
+  returning: ['loa', 'returnee', 'registrar'],
+  awol: ['loa', 'returnee'],
+  uniform: ['uniform', 'dresscode', 'handbook'],
+  dresscode: ['uniform', 'dresscode', 'handbook'],
+  civilian: ['uniform', 'dresscode'],
+  lost: ['lost-id', 'replacement'],
+  nawala: ['lost-id', 'replacement', 'forgot'],
+  wifi: ['wifi', 'internet', 'itc', 'library'],
+  internet: ['wifi', 'itc', 'offline'],
+  commute: ['commute', 'directions', 'jeep', 'mrt'],
+  jeep: ['commute', 'directions', 'guadalupe'],
+  jeepney: ['commute', 'directions', 'guadalupe'],
+  bus: ['commute', 'directions', 'bgc'],
+  mrt: ['commute', 'directions', 'guadalupe'],
+  guadalupe: ['commute', 'directions'],
+  bgc: ['commute', 'directions'],
+  pateros: ['commute', 'directions'],
+  sakay: ['commute', 'directions'],
+  bagyo: ['suspension', 'weather', 'announcements'],
+  typhoon: ['suspension', 'weather', 'announcements'],
+  weather: ['suspension', 'announcements'],
+  suspended: ['suspension', 'announcements'],
+  suspension: ['suspension', 'announcements'],
+  pasok: ['suspension', 'calendar', 'schedule'],
+  nstp: ['nstp', 'cwts', 'rotc', 'lts'],
+  cwts: ['nstp', 'cwts'],
+  rotc: ['nstp', 'rotc'],
+  lts: ['nstp', 'lts'],
+  ojt: ['ojt', 'internship', 'practicum'],
+  internship: ['ojt', 'internship', 'practicum'],
+  practicum: ['ojt', 'internship'],
+  guidance: ['guidance', 'counseling', 'mental'],
+  counseling: ['guidance', 'counseling'],
+  dental: ['clinic', 'medical', 'health'],
+  doctor: ['clinic', 'medical'],
+  deans: ['deans-list', 'honors', 'gwa'],
+  magna: ['honors', 'cumlaude', 'gwa'],
+  summa: ['honors', 'cumlaude', 'gwa'],
+  inc: ['inc', 'incomplete', 'grades', 'olrog'],
+  incomplete: ['inc', 'grades', 'olrog'],
+  failed: ['grades', 'olrog', 'retention'],
+  graduation: ['graduation', 'diploma', 'oltra', 'honors'],
+  grad: ['graduation', 'diploma'],
+  usg: ['orgs', 'usg', 'student-council'],
+  council: ['orgs', 'usg'],
+  orgs: ['orgs', 'clubs', 'varsity'],
+  clubs: ['orgs', 'clubs'],
+  varsity: ['orgs', 'varsity', 'sports', 'chk'],
+  sports: ['orgs', 'varsity', 'chk'],
+  psych: ['psychology', 'cgpp', 'cs'],
+  psychology: ['psychology', 'cgpp', 'colleges'],
+  criminology: ['criminology', 'colleges'],
+  hospitality: ['cthm', 'hospitality', 'tourism'],
+  tourism: ['cthm', 'tourism', 'hospitality'],
+  law: ['sol', 'law'],
+  educ: ['education', 'ctm', 'cite', 'colleges'],
+  education: ['education', 'ctm', 'cite', 'colleges'],
+  engr: ['engineering', 'cite', 'colleges'],
+  engineering: ['engineering', 'cite', 'colleges'],
+  archi: ['architecture', 'colleges'],
+  polsci: ['political', 'cgpp', 'colleges'],
 };
 
 const FILIPINO_MARKERS = [
-  'paano', 'saan', 'ano', 'anong', 'kailan', 'sino', 'magkano', 'pwede', 'puwede',
-  'bakit', 'kumusta', 'kamusta', 'salamat', 'po', 'naman', 'lang', 'yung', 'ung',
-  'magbayad', 'bayad', 'grado', 'oras', 'bukas', 'sarado', 'tulong', 'pumunta',
-  'balita', 'anunsyo', 'ipapasa', 'kailangan', 'meron', 'mayroon',
+  'paano', 'pano', 'saan', 'san', 'ano', 'anong', 'kailan', 'kelan', 'sino',
+  'magkano', 'pwede', 'puwede', 'bawal', 'bakit', 'kumusta', 'kamusta', 'salamat',
+  'po', 'naman', 'lang', 'yung', 'ung', 'magbayad', 'bayad', 'grado', 'oras',
+  'bukas', 'sarado', 'tulong', 'pumunta', 'balita', 'anunsyo', 'ipapasa',
+  'kailangan', 'meron', 'mayroon', 'nawala', 'lipat', 'sakay', 'walang', 'pasok',
+  'bagyo', 'galing', 'nakalimutan', 'taga', 'hindi',
 ];
 
 export function detectFilipino(text: string, appLanguage: Language): boolean {
@@ -219,9 +296,19 @@ function normalizeText(input: string): string {
 }
 
 function tokenize(input: string): string[] {
-  return normalizeText(input)
+  const base = normalizeText(input)
     .split(' ')
     .filter((t) => t.length > 0);
+  const result: string[] = [];
+  for (const tok of base) {
+    result.push(tok);
+    if (tok.includes('-')) {
+      for (const part of tok.split('-')) {
+        if (part.length >= 2) result.push(part);
+      }
+    }
+  }
+  return result;
 }
 
 function expandTokens(rawTokens: string[]): Set<string> {
@@ -616,11 +703,10 @@ const TRAINED_INTENTS: TrainedIntent[] = [
   {
     id: 'handbook',
     phrases: [
-      'student handbook', 'umak handbook', 'grading system', 'latin honors',
-      'cum laude', 'retention policy', 'code of conduct', 'dress code', 'rules',
+      'student handbook', 'umak handbook', 'code of conduct', 'retention policy', 'school rules',
     ],
-    keywords: ['handbook', 'policies', 'policy', 'rules', 'honors', 'cumlaude', 'retention'],
-    requiredAny: ['handbook', 'policies', 'policy', 'rules', 'honors', 'cumlaude', 'retention'],
+    keywords: ['handbook', 'policies', 'policy', 'rules', 'retention', 'conduct'],
+    requiredAny: ['handbook', 'policies', 'policy', 'rules', 'retention', 'conduct'],
     respond: ({ isFil }) => {
       const link = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
       return {
@@ -838,7 +924,250 @@ const TRAINED_INTENTS: TrainedIntent[] = [
       };
     },
   },
+  {
+    id: 'shifting-course',
+    phrases: [
+      'how to shift course', 'shifting course', 'change program', 'shift to another college',
+      'paano mag shift', 'paano mag-shift', 'lipat ng course', 'shifting requirements', 'change major',
+    ],
+    keywords: ['shift', 'shifting', 'lipat', 'change', 'course', 'program'],
+    requiredAny: ['shift', 'shifting', 'lipat'],
+    respond: ({ isFil }) => {
+      const reg = UMAK_LINKS.find((l) => l.id === 'oltra')!;
+      const olrog = UMAK_LINKS.find((l) => l.id === 'olrog')!;
+      return {
+        text: isFil
+          ? `**Paano Mag-shift ng Kurso sa UMak:**\n- 1. I-check muna ang iyong mga grado at GWA sa ${formatLink(olrog)} — kailangang pasok sa retention/shifting grade ng lilipatang kolehiyo.\n- 2. Kumuha ng **Shifting Form / Endorsement** mula sa iyong kasalukuyang College Dean at sa Dean ng target na kolehiyo.\n- 3. I-submit ang aprubadong form at clearance sa **Office of the University Registrar** via ${formatLink(reg)} bago magsimula ang enrollment (OLEA).\n- *Note:* Ang ilang board programs (hal. Nursing, Accountancy, Pharmacy) ay may dagdag na interview o qualifying exam.`
+          : `**How to Shift to Another Course / College at UMak:**\n- 1. Check your completed grades and GWA on ${formatLink(olrog)} to confirm you meet the target college's shifting criteria.\n- 2. Request a **Shifting Form** and secure approval/endorsement from both your current College Dean and the receiving College Dean.\n- 3. Submit the signed approval to the **University Registrar** (book via ${formatLink(reg)}) before the OLEA enrollment period.\n- *Note:* Board programs (such as Nursing, Accountancy, and Pharmacy) may require an interview or qualifying assessment.`,
+        followUps: ['How do I check my grades (OLROG)?', 'List all UMak colleges', 'Registrar OLTRA'],
+      };
+    },
+  },
+  {
+    id: 'add-drop-subjects',
+    phrases: [
+      'how to add or drop subjects', 'add drop', 'change subjects', 'change section',
+      'overload units', 'dropping a subject', 'paano mag drop ng subject', 'paano mag add ng subject',
+    ],
+    keywords: ['add', 'drop', 'dropping', 'overload', 'underload', 'section', 'subjects', 'olcmat'],
+    requiredAny: ['dropping', 'overload', 'underload', 'olcmat', 'drop'],
+    respond: ({ isFil }) => {
+      const olcmat = UMAK_LINKS.find((l) => l.id === 'olcmat')!;
+      return {
+        text: isFil
+          ? `**Pag-Add, Pag-Drop, o Pagpalit ng Subjects (OLCMAT)**\n- **Portal:** ${formatLink(olcmat)}\n- 1. Mag-request ng pagbabago ng subject o section sa loob ng itinakdang **Adding/Dropping Period** (tingnan ang Academic Calendar).\n- 2. Mag-login gamit ang iyong student credentials at hintayin ang approval ng iyong College Department / Dean.\n- 3. Kung mag-o-overload o mag-a-adjust ng assessment, makipag-ugnayan sa **Accounting Office** (\`accounting@umak.edu.ph\`).`
+          : `**Adding, Dropping, or Changing Subjects (OLCMAT)**\n- **Portal:** ${formatLink(olcmat)}\n- 1. File subject additions, drops, or section changes strictly within the official **Adding/Dropping Period** on the Academic Calendar.\n- 2. Sign in with your student credentials and await your College Department / Dean approval.\n- 3. For fee re-assessment after changing units, coordinate with **Accounting** (\`accounting@umak.edu.ph\`).`,
+        followUps: ['Academic Calendar', 'How do I log in to OLEA?', 'Accounting Office'],
+      };
+    },
+  },
+  {
+    id: 'cor-schedule',
+    phrases: [
+      'certificate of registration', 'where to get cor', 'download cor', 'my class schedule',
+      'registration form', 'proof of enrollment', 'paano kumuha ng cor', 'saan makikita ang schedule',
+    ],
+    keywords: ['cor', 'rf', 'registration', 'schedule', 'enrolled'],
+    requiredAny: ['cor', 'rf', 'registration'],
+    respond: ({ isFil }) => {
+      const olea = UMAK_LINKS.find((l) => l.id === 'olea')!;
+      const hsuCor = UMAK_LINKS.find((l) => l.id === 'hsu-cor')!;
+      return {
+        text: isFil
+          ? `**Certificate of Registration (COR) & Class Schedule:**\n- **College Students:** Mag-login sa ${formatLink(olea)} gamit ang iyong OLROG credentials. Kapag na-validate na ang assessment/bayad mo, maaari mong i-view at i-print ang opisyal na **COR** (kasama ang listahan ng subjects, schedule, at room assignments).\n- **Senior High School (HSU):** Buksan ang ${formatLink(hsuCor)}.\n- *Tip:* Kung kailangan ng certified true copy ng COR, mag-book sa Registrar via [OLTRA](https://umak.edu.ph/appointment).`
+          : `**Certificate of Registration (COR) & Class Schedule:**\n- **College Students:** Sign in to ${formatLink(olea)} using your OLROG credentials. Once your assessment and payment/exemption are validated, download or print your official **COR** showing your subjects, schedules, and rooms.\n- **Senior High School (HSU):** Use the ${formatLink(hsuCor)}.\n- *Tip:* Need a certified copy? Request it from the Registrar via [OLTRA](https://umak.edu.ph/appointment).`,
+        followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?', 'Registrar OLTRA'],
+      };
+    },
+  },
+  {
+    id: 'good-moral-clearance',
+    phrases: [
+      'good moral certificate', 'how to get good moral', 'gmc', 'honorable dismissal',
+      'transfer credentials', 'student clearance', 'paano kumuha ng good moral',
+    ],
+    keywords: ['good-moral', 'moral', 'gmc', 'dismissal', 'clearance', 'csfd'],
+    requiredAny: ['good-moral', 'moral', 'gmc', 'dismissal', 'clearance'],
+    respond: ({ isFil }) => {
+      const oltra = UMAK_LINKS.find((l) => l.id === 'oltra')!;
+      return {
+        text: isFil
+          ? `**Good Moral Certificate (GMC), Clearance & Honorable Dismissal:**\n- **Good Moral Certificate:** Nirerequest ito sa **Center for Student Formation and Discipline (CSFD)** / Office of Student Affairs. Magdala ng Student ID/COR at walang pending na disciplinary record.\n- **Honorable Dismissal / Transfer Credentials / TOR:** Mag-book ng appointment sa **University Registrar** gamit ang ${formatLink(oltra)}.\n- **Contact / Inquiries:** \`registrar@umak.edu.ph\` o \`info@umak.edu.ph\` ([Visit UMak](${CAMPUS_INFO.directoryUrl})).`
+          : `**Good Moral Certificate (GMC), Clearance & Honorable Dismissal:**\n- **Good Moral Certificate:** Requested through the **Center for Student Formation and Discipline (CSFD)** / Student Affairs. Bring your Student ID or latest COR and ensure no pending clearance holds.\n- **Honorable Dismissal / Transfer Credentials / TOR:** Book an appointment with the **University Registrar** via ${formatLink(oltra)}.\n- **Contact:** \`registrar@umak.edu.ph\` or \`info@umak.edu.ph\` ([Visit UMak](${CAMPUS_INFO.directoryUrl})).`,
+        followUps: ['How do I request a TOR?', 'All UMak offices', 'Student Handbook'],
+      };
+    },
+  },
+  {
+    id: 'grades-gwa-honors',
+    phrases: [
+      'how to compute gwa', 'compute gwa', 'deans list', 'latin honors', 'cum laude',
+      'cum laude requirements', 'grading system', 'incomplete grade', 'inc grade',
+      'passing grade', 'graduation requirements', 'paano ang grading system',
+      'paano maging deans lister', 'paano ma-clear ang inc',
+    ],
+    keywords: ['gwa', 'deans-list', 'honors', 'cum', 'laude', 'cumlaude', 'magna', 'summa', 'inc', 'incomplete', 'graduation', 'diploma', 'passing', 'compute'],
+    requiredAny: ['gwa', 'deans-list', 'laude', 'cumlaude', 'magna', 'summa', 'inc', 'incomplete', 'graduation'],
+    respond: ({ isFil }) => {
+      const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      const olrog = UMAK_LINKS.find((l) => l.id === 'olrog')!;
+      return {
+        text: isFil
+          ? `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **Tingnan ang mga Grado:** Buksan ang ${formatLink(olrog)} para makita ang official grades mo bawat semestre.\n- **GWA Formula:** I-multiply ang grade ng bawat subject sa units nito, i-add lahat, at i-divide sa total academic units.\n- **Incomplete (INC):** Kailangang makumpleto sa loob ng itinakdang completion period kasama ang iyong professor at College Dean bago ito mag-lapse.\n- **Dean's List, Latin Honors (Cum Laude / Magna / Summa) & Graduation:** Basahin ang opisyal na academic standards sa ${formatLink(handbook)} at makipag-ugnayan sa iyong College Dean at Registrar.`
+          : `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **View Grades:** Open ${formatLink(olrog)} for your official semester grades.\n- **GWA Computation:** Multiply each course's numeric grade by its credit units, sum all weighted grades, and divide by total credit units.\n- **Incomplete (INC) Grades:** Coordinate with your instructor and College Dean to submit missing requirements within the official completion window.\n- **Dean's List, Latin Honors (Cum Laude / Magna / Summa) & Graduation:** Review exact residency and grade thresholds in the ${formatLink(handbook)} and confirm candidacy with the Registrar.`,
+        followUps: ['How do I check my grades (OLROG)?', 'Student Handbook', 'How do I request a TOR?'],
+      };
+    },
+  },
+  {
+    id: 'loa-returnee',
+    phrases: [
+      'leave of absence', 'how to file loa', 'returning student', 'returnee', 're-admission',
+      'stop schooling temporarily', 'awol student', 'paano mag file ng loa', 'paano bumalik sa umak',
+    ],
+    keywords: ['loa', 'leave', 'returnee', 'returning', 'awol', 'readmission'],
+    requiredAny: ['loa', 'returnee', 'returning', 'awol', 'readmission'],
+    respond: ({ isFil }) => {
+      const oltra = UMAK_LINKS.find((l) => l.id === 'oltra')!;
+      return {
+        text: isFil
+          ? `**Leave of Absence (LOA) at Returning Students (Returnee):**\n- **Filing ng LOA:** Kung pansamantalang hihinto ng 1–2 semestre, mag-submit ng formal LOA letter na pirmado ng iyong magulang/guardian at College Dean sa **Registrar** bago mag-drop deadline para hindi ma-tag bilang AWOL.\n- **Returning Student / Re-admission:** Mag-book ng appointment sa Registrar via ${formatLink(oltra)} at makipag-ugnayan sa iyong College Dean para sa curriculum evaluation at clearance bago mag-enroll sa OLEA.`
+          : `**Leave of Absence (LOA) & Returning Students:**\n- **Filing an LOA:** Submit a formal Leave of Absence application endorsed by your College Dean to the **University Registrar** before the term deadline to preserve your active student standing.\n- **Returning / Re-admission:** Book an appointment via ${formatLink(oltra)} and visit your College Dean for curriculum evaluation and clearance prior to OLEA enrollment.`,
+        followUps: ['Registrar OLTRA', 'How do I log in to OLEA?', 'Student Handbook'],
+      };
+    },
+  },
+  {
+    id: 'uniform-id-policy',
+    phrases: [
+      'school uniform', 'dress code', 'lost student id', 'lost my student id', 'lost my id',
+      'replacement id', 'no id no entry', 'hair color policy', 'civilian attire',
+      'nawala ang id ko', 'ano ang uniform',
+    ],
+    keywords: ['uniform', 'dresscode', 'lost-id', 'lost', 'replacement', 'nawala', 'civilian', 'gate', 'entry'],
+    requiredAny: ['uniform', 'dresscode', 'lost-id', 'civilian'],
+    respond: ({ isFil }) => {
+      const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      const vid = UMAK_LINKS.find((l) => l.id === 'virtual-id')!;
+      return {
+        text: isFil
+          ? `**Uniform, Dress Code at Lost Student ID Policy:**\n- **No ID, No Entry:** Palaging isuot ang iyong opisyal na UMak Student ID sa campus. Habang inaayos o pansamantala, maaari mong ipakita ang **COR** o ang official [Student Virtual ID](${vid.url}) sa gate kung pinahihintulutan ng guard/CSFD.\n- **Nawala ang ID?** Kumuha ng Affidavit of Loss / Student Affairs clearance at mag-apply ng replacement ID sa Registrar / ID section.\n- **Uniform & Dress Code:** Sundin ang prescribed college uniform at proper attire rules sa ${formatLink(handbook)}.`
+          : `**Uniform, Dress Code & Lost Student ID Policy:**\n- **Campus Entry:** Always wear your official UMak Student ID on campus. If newly enrolled or awaiting replacement, bring your printed **COR** and check your official [Student Virtual ID](${vid.url}).\n- **Lost ID Replacement:** Secure a clearance / Affidavit of Loss as required by Student Affairs (CSFD) and request ID replacement through the Registrar/ID section.\n- **Dress Code & Uniform:** Review prescribed college uniforms and wash-day attire guidelines in the ${formatLink(handbook)}.`,
+        followUps: ['Student Virtual ID & Digital ID', 'Student Handbook', 'All UMak offices'],
+      };
+    },
+  },
+  {
+    id: 'commute-directions',
+    phrases: [
+      'how to commute to umak', 'how to go to umak', 'paano pumunta sa umak',
+      'paano pumunta sa umak galing', 'jeep to umak', 'from guadalupe to umak',
+      'from bgc to umak', 'from pateros to umak', 'mrt to umak', 'sasakyan papuntang umak',
+    ],
+    keywords: ['commute', 'jeep', 'jeepney', 'bus', 'mrt', 'guadalupe', 'bgc', 'pateros', 'sakay', 'galing', 'pumunta', 'directions'],
+    requiredAny: ['commute', 'jeep', 'jeepney', 'mrt', 'guadalupe', 'bgc', 'pateros', 'sakay'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Paano Pumunta sa University of Makati (Commute Guide):**\n- **Address:** ${CAMPUS_INFO.address}\n- **Galing MRT Guadalupe:** Bumaba sa **Guadalupe Station**, lumabas sa southbound/Guadalupe Commercial Complex, at sumakay ng jeep na biyaheng **Pateros / Buting / C5-Housing / FTI via J.P. Rizal** — sabihin sa driver na ibaba ka sa **UMak** (sa kanan ito sa West Rembo, malapit sa Makati Park & Garden).\n- **Galing Pateros / Pasig / Buting:** Sumakay ng jeep papuntang **Guadalupe** at bumaba mismo sa harap ng UMak gate.\n- **Galing BGC / Market! Market!:** Maglakad o sumakay ng jeep/tricycle palabas ng C5 / Kalayaan / J.P. Rizal patungong West Rembo.\n- **Google Maps:** [Open Live Directions](${CAMPUS_INFO.mapsUrl})`
+        : `**How to Commute to University of Makati:**\n- **Address:** ${CAMPUS_INFO.address}\n- **From MRT-3 Guadalupe:** Exit toward Guadalupe Commercial Complex and ride a jeepney bound for **Pateros / Buting / FTI via J.P. Rizal Ext.** — alight directly at the **UMak Main Gate** in West Rembo.\n- **From Pateros / Pasig / Buting:** Ride a jeepney bound for **Guadalupe** along J.P. Rizal Ext. and get off right in front of UMak.\n- **From BGC / Market! Market!:** Head out via C5 / Kalayaan / 32nd St. toward West Rembo / J.P. Rizal Ext.\n- **Google Maps:** [Get Live Directions](${CAMPUS_INFO.mapsUrl})`,
+      followUps: ['UMak campus address', 'All UMak offices', 'List all UMak colleges'],
+    }),
+  },
+  {
+    id: 'wifi-library',
+    phrases: [
+      'campus wifi', 'umak wifi', 'how to connect to wifi', 'university library',
+      'library hours', 'e-library', 'study hub', 'computer lab', 'may wifi ba sa umak',
+    ],
+    keywords: ['wifi', 'internet', 'library', 'elibrary', 'study', 'lab'],
+    requiredAny: ['wifi', 'library', 'elibrary'],
+    respond: ({ isFil }) => {
+      const tbl = UMAK_LINKS.find((l) => l.id === 'tbl-hub')!;
+      return {
+        text: isFil
+          ? `**UMak Wi-Fi, University Library & e-Library:**\n- **Digital e-Library & Courses:** Buksan ang ${formatLink(tbl)} gamit ang iyong \`@umak.edu.ph\` Google account para sa online journals, e-books, at course modules.\n- **Campus Wi-Fi & Account Support:** Gamitin ang iyong official UMak student credentials. Kung hindi makakonekta, mag-email sa **ITC** (\`itc_support@umak.edu.ph\`).\n- **Physical Library:** Bukas tuwing regular campus hours (Mon–Fri, 8:00 AM–5:00 PM) — dalhin ang iyong Student ID o COR.`
+          : `**UMak Campus Wi-Fi, Library & e-Library:**\n- **Online e-Library & LMS:** Access e-books, journals, and modules anytime via ${formatLink(tbl)} using your \`@umak.edu.ph\` Google account.\n- **Campus Wi-Fi Support:** Sign in with your official UMak credentials; if your account cannot connect, contact **ITC Support** at \`itc_support@umak.edu.ph\`.\n- **University Library:** Open during regular campus hours (Mon–Fri, 8:00 AM–5:00 PM) — bring your Student ID or COR.`,
+        followUps: ['How do I access TBL Hub?', 'Forgot UMak email password (ITC)', 'UMak campus address'],
+      };
+    },
+  },
+  {
+    id: 'clinic-guidance',
+    phrases: [
+      'campus clinic', 'medical clinic', 'dental clinic', 'guidance office',
+      'guidance counseling', 'mental health', 'need someone to talk to', 'school doctor',
+      'saan ang clinic', 'guidance counselor',
+    ],
+    keywords: ['clinic', 'dental', 'doctor', 'guidance', 'counseling', 'mental'],
+    requiredAny: ['clinic', 'dental', 'guidance', 'counseling', 'mental'],
+    respond: ({ isFil }) => {
+      const medForm = UMAK_LINKS.find((l) => l.id === 'form-medical')!;
+      return {
+        text: isFil
+          ? `**UMak Medical/Dental Clinic & Guidance Services:**\n- **Medical & Dental Services:** Nagbibigay ng first-aid, consultation, at student health clearance sa loob ng campus (Mon–Fri, 8:00 AM–5:00 PM). Para sa Medical Disclosure Form, i-download ang ${formatLink(medForm)} at i-email sa \`medical.requirements@umak.edu.ph\`.\n- **Center for Guidance Services:** Bukas para sa confidential academic, career, at mental wellness counseling ng mga Herons.\n- **Directory:** [Visit UMak & Campus Offices](${CAMPUS_INFO.directoryUrl})`
+          : `**UMak Medical/Dental Clinic & Center for Guidance Services:**\n- **Medical & Dental Clinic:** Offers on-campus first aid, medical consultations, and health clearances (Mon–Fri, 8:00 AM–5:00 PM). For medical admission requirements, submit ${formatLink(medForm)} to \`medical.requirements@umak.edu.ph\`.\n- **Center for Guidance Services:** Provides confidential academic, career, and mental health counseling for UMak students.\n- **Directory:** [Visit UMak & Campus Offices](${CAMPUS_INFO.directoryUrl})`,
+        followUps: ['Where do I send the Medical Form?', 'All UMak offices'],
+      };
+    },
+  },
+  {
+    id: 'nstp-ojt',
+    phrases: [
+      'nstp', 'rotc', 'cwts', 'lts', 'ojt', 'internship', 'practicum',
+      'how to enroll nstp', 'ojt requirements', 'paano ang nstp', 'paano ang ojt',
+    ],
+    keywords: ['nstp', 'cwts', 'rotc', 'lts', 'ojt', 'internship', 'practicum'],
+    requiredAny: ['nstp', 'cwts', 'rotc', 'lts', 'ojt', 'internship', 'practicum'],
+    respond: ({ isFil }) => {
+      const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      return {
+        text: isFil
+          ? `**NSTP (CWTS / ROTC / LTS) at OJT / Practicum:**\n- **NSTP:** Required sa 1st Year students (NSTP 1 at NSTP 2). Piliin ang component (CWTS, ROTC, o LTS) sa enrollment via [OLEA](https://umak.edu.ph/olea) at sundin ang orientation ng NSTP Office.\n- **OJT / Internship / Practicum:** Makipag-ugnayan sa iyong College OJT Coordinator para sa MOA, endorsement letter, medical clearance, at required hours.\n- **Policies:** Basahin ang detalye sa ${formatLink(handbook)}.`
+          : `**NSTP (CWTS / ROTC / LTS) & OJT / Internship:**\n- **NSTP:** Mandatory 2-semester program (NSTP 1 & 2) for freshmen. Choose CWTS, ROTC, or LTS during [OLEA](https://umak.edu.ph/olea) enlistment and attend NSTP orientation.\n- **OJT / Practicum:** Coordinate with your College OJT Adviser for partner MOA processing, endorsement letters, and medical clearance.\n- **Guidelines:** Check full credit and completion rules in the ${formatLink(handbook)}.`,
+        followUps: ['Student Handbook', 'How do I log in to OLEA?', 'Where do I send the Medical Form?'],
+      };
+    },
+  },
+  {
+    id: 'student-orgs-varsity',
+    phrases: [
+      'student organizations', 'how to join orgs', 'student council', 'usg',
+      'umak herons varsity', 'athletics', 'sports tryouts', 'clubs in umak',
+      'paano sumali sa org', 'varsity scholarship',
+    ],
+    keywords: ['orgs', 'usg', 'council', 'clubs', 'varsity', 'sports', 'tryouts', 'athletics'],
+    requiredAny: ['orgs', 'usg', 'clubs', 'varsity', 'tryouts', 'athletics'],
+    respond: ({ isFil }) => {
+      const scholarships = UMAK_LINKS.find((l) => l.id === 'scholarships')!;
+      return {
+        text: isFil
+          ? `**Student Organizations, USG & UMak Herons Varsity:**\n- **University Student Government (USG) & Accredited Orgs:** Bukas ang recruitment tuwing simula ng academic year (Org Fair) — i-follow ang iyong college council at accredited interest/academic orgs.\n- **UMak Herons Varsity & Athletics:** Coordinate with the **College of Human Kinetics (CHK)** at Athletics Office para sa sports tryouts at athletic scholarship grants.\n- **Scholarships & Grants:** Tingnan ang ${formatLink(scholarships)} at [UMak Announcements](${NEWS_SOURCES.announcements}).`
+          : `**Student Organizations, USG & UMak Herons Varsity:**\n- **USG & Accredited Organizations:** Watch for the annual Student Org Fair and college council recruitment drives at the start of the semester.\n- **UMak Herons Varsity & Sports:** Coordinate with the **College of Human Kinetics (CHK)** and Athletics Office for varsity tryouts and athletic grants.\n- **Scholarship Info:** Explore ${formatLink(scholarships)} and [UMak Announcements](${NEWS_SOURCES.announcements}).`,
+        followUps: ['Scholarships & Grants', 'Latest UMak announcements', 'List all UMak colleges'],
+      };
+    },
+  },
+  {
+    id: 'class-suspension',
+    phrases: [
+      'walang pasok', 'is there class today', 'class suspension', 'suspended ba',
+      'typhoon advisory', 'bagyo walang pasok', 'weather update', 'may pasok ba',
+    ],
+    keywords: ['suspension', 'suspended', 'typhoon', 'bagyo', 'weather', 'pasok'],
+    requiredAny: ['suspension', 'suspended', 'typhoon', 'bagyo', 'weather'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Class Suspension / Weather Advisories:**\n- Palaging i-verify ang opisyal na anunsyo ng **University of Makati** at ng **City Government** bago mag-assume na walang pasok.\n- **Opisyal na Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **Tip:** I-check din ang **News** tab sa UMak One at i-tap ang **Refresh** kapag may internet para sa pinakabagong advisories.`
+        : `**Class Suspension & Weather Advisories:**\n- Always verify official announcements from the **University of Makati** and **LGU advisories** regarding face-to-face suspensions or shift to asynchronous TBL Hub classes.\n- **Official Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **LMS Backup:** Check your courses on [TBL Hub](https://tbl.umak.edu.ph/) for asynchronous instructions.`,
+      followUps: ['Latest UMak announcements', 'How do I access TBL Hub?', 'Academic Calendar'],
+    }),
+  },
 ];
+
+// Pre-normalize intent phrases once at module load for sub-millisecond inference
+const NORMALIZED_INTENT_PHRASES = new Map<string, string[]>(
+  TRAINED_INTENTS.map((intent) => [intent.id, intent.phrases.map((p) => normalizeText(p))])
+);
 
 function scoreIntent(
   intent: TrainedIntent,
@@ -848,9 +1177,9 @@ function scoreIntent(
 ): number {
   let score = 0;
 
-  // Exact or substring phrase boost
-  for (const phrase of intent.phrases) {
-    const p = normalizeText(phrase);
+  // Exact or substring phrase boost using pre-normalized phrases
+  const normPhrases = NORMALIZED_INTENT_PHRASES.get(intent.id) ?? [];
+  for (const p of normPhrases) {
     if (normalizedQuery === p) {
       score += 100;
     } else if (p.length >= 4 && normalizedQuery.includes(p)) {
@@ -909,24 +1238,97 @@ interface ScoredEntity {
   news?: NewsItem;
 }
 
-function scoreTextAgainstQuery(
-  haystack: string,
+interface PreindexedEntity {
+  kind: 'link' | 'unit' | 'office' | 'news';
+  hayTokens: string[];
+  hayTokenSet: Set<string>;
+  exactId?: string;
+  exactPhrase?: string;
+  acronymLower?: string;
+  minScore: number;
+  link?: UmakLink;
+  unit?: CampusUnit;
+  office?: CampusOffice;
+  news?: NewsItem;
+}
+
+// Pre-tokenize every UMak entity once at startup so inference runs in <0.5ms with zero GC lag
+const PREINDEXED_ENTITIES: PreindexedEntity[] = [
+  ...CAMPUS_UNITS.map((unit): PreindexedEntity => {
+    const hayTokens = tokenize(
+      `${unit.acronym} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary}`
+    );
+    return {
+      kind: 'unit',
+      hayTokens,
+      hayTokenSet: new Set(hayTokens),
+      exactId: unit.acronym.toLowerCase(),
+      exactPhrase: unit.name.toLowerCase(),
+      acronymLower: unit.acronym.toLowerCase(),
+      minScore: 16,
+      unit,
+    };
+  }),
+  ...CAMPUS_OFFICES.map((office): PreindexedEntity => {
+    const hayTokens = tokenize(
+      `${office.id} ${office.name} ${office.role} ${office.emails?.join(' ') ?? ''} ${office.phone ?? ''}`
+    );
+    return {
+      kind: 'office',
+      hayTokens,
+      hayTokenSet: new Set(hayTokens),
+      exactId: office.id.toLowerCase(),
+      exactPhrase: office.name.toLowerCase(),
+      minScore: 16,
+      office,
+    };
+  }),
+  ...UMAK_LINKS.map((link): PreindexedEntity => {
+    const hayTokens = tokenize(
+      `${link.id} ${link.title} ${link.category} ${link.description} ${link.contactEmail ?? ''} ${link.hours ?? ''}`
+    );
+    return {
+      kind: 'link',
+      hayTokens,
+      hayTokenSet: new Set(hayTokens),
+      exactId: link.id.toLowerCase(),
+      exactPhrase: link.title.toLowerCase(),
+      minScore: 16,
+      link,
+    };
+  }),
+  ...INITIAL_NEWS_ITEMS.map((news): PreindexedEntity => {
+    const hayTokens = tokenize(`${news.title} ${news.category} ${news.summary} ${news.sourceLabel}`);
+    return {
+      kind: 'news',
+      hayTokens,
+      hayTokenSet: new Set(hayTokens),
+      minScore: 22,
+      news,
+    };
+  }),
+];
+
+function scorePreindexedEntity(
+  entry: PreindexedEntity,
   queryTokens: string[],
   expanded: Set<string>,
-  exactId?: string
+  normalizedQuery: string
 ): number {
-  const normHay = normalizeText(haystack);
-  const hayTokens = normHay.split(' ').filter(Boolean);
   let score = 0;
 
-  if (exactId && expanded.has(exactId.toLowerCase())) {
+  if (entry.exactId && expanded.has(entry.exactId)) {
     score += 36;
   }
 
   for (const qt of queryTokens) {
     if (STOP_WORDS.has(qt) || qt.length < 2) continue;
+    if (entry.hayTokenSet.has(qt)) {
+      score += qt.length >= 4 ? 12 : 8;
+      continue;
+    }
     let best = 0;
-    for (const ht of hayTokens) {
+    for (const ht of entry.hayTokens) {
       best = Math.max(best, fuzzyMatchToken(qt, ht));
       if (best === 1) break;
     }
@@ -937,9 +1339,17 @@ function scoreTextAgainstQuery(
 
   for (const exp of expanded) {
     if (STOP_WORDS.has(exp) || exp.length < 3) continue;
-    if (hayTokens.includes(exp)) {
+    if (entry.hayTokenSet.has(exp)) {
       score += 6;
     }
+  }
+
+  if (entry.kind === 'unit' && entry.acronymLower && (queryTokens.includes(entry.acronymLower) || (entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)))) {
+    score += 45;
+  } else if (entry.kind === 'office' && entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)) {
+    score += 40;
+  } else if (entry.kind === 'link' && entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)) {
+    score += 45;
   }
 
   return score;
@@ -952,60 +1362,17 @@ function searchDynamicEntities(
 ): ScoredEntity[] {
   const matches: ScoredEntity[] = [];
 
-  for (const unit of CAMPUS_UNITS) {
-    const acronymLower = unit.acronym.toLowerCase();
-    let score = scoreTextAgainstQuery(
-      `${unit.acronym} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary}`,
-      rawTokens,
-      expanded,
-      acronymLower
-    );
-    if (rawTokens.includes(acronymLower) || normalizedQuery.includes(unit.name.toLowerCase())) {
-      score += 45;
-    }
-    if (score >= 16) {
-      matches.push({ kind: 'unit', score, unit });
-    }
-  }
-
-  for (const office of CAMPUS_OFFICES) {
-    let score = scoreTextAgainstQuery(
-      `${office.id} ${office.name} ${office.role} ${office.emails?.join(' ') ?? ''} ${office.phone ?? ''}`,
-      rawTokens,
-      expanded,
-      office.id
-    );
-    if (normalizedQuery.includes(office.name.toLowerCase())) {
-      score += 40;
-    }
-    if (score >= 16) {
-      matches.push({ kind: 'office', score, office });
-    }
-  }
-
-  for (const link of UMAK_LINKS) {
-    let score = scoreTextAgainstQuery(
-      `${link.id} ${link.title} ${link.category} ${link.description} ${link.contactEmail ?? ''} ${link.hours ?? ''}`,
-      rawTokens,
-      expanded,
-      link.id
-    );
-    if (normalizedQuery.includes(link.title.toLowerCase())) {
-      score += 45;
-    }
-    if (score >= 16) {
-      matches.push({ kind: 'link', score, link });
-    }
-  }
-
-  for (const item of INITIAL_NEWS_ITEMS) {
-    const score = scoreTextAgainstQuery(
-      `${item.title} ${item.category} ${item.summary} ${item.sourceLabel}`,
-      rawTokens,
-      expanded
-    );
-    if (score >= 22) {
-      matches.push({ kind: 'news', score, news: item });
+  for (const entry of PREINDEXED_ENTITIES) {
+    const score = scorePreindexedEntity(entry, rawTokens, expanded, normalizedQuery);
+    if (score >= entry.minScore) {
+      matches.push({
+        kind: entry.kind,
+        score,
+        link: entry.link,
+        unit: entry.unit,
+        office: entry.office,
+        news: entry.news,
+      });
     }
   }
 

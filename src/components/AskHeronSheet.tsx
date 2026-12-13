@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ExternalLink,
-  Send,
-  Sparkles,
-  Trash2,
-  WifiOff,
-} from 'lucide-react';
+  ArrowSquareOut,
+  PaperPlaneRight,
+  Sparkle,
+  Trash,
+  WifiSlash,
+} from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
 import { answerWithHeronBrain } from '../lib/heronBrain';
 import { BottomSheet } from './BottomSheet';
@@ -48,7 +48,7 @@ function renderSafeHeronMessage(text: string): React.ReactNode {
             className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline decoration-current/40 underline-offset-2 hover:opacity-80"
           >
             <span>{mdLink[1]}</span>
-            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
           </a>
         );
       }
@@ -81,7 +81,7 @@ function renderSafeHeronMessage(text: string): React.ReactNode {
             className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline break-all"
           >
             <span>{part}</span>
-            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
           </a>
         );
       }
@@ -190,7 +190,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     setIsStreaming(true);
 
     let cursor = 0;
-    const chunkSize = Math.max(2, Math.ceil(tokens.length / 26));
+    const chunkSize = Math.max(3, Math.ceil(tokens.length / 22));
 
     timerRef.current = window.setInterval(() => {
       cursor = Math.min(tokens.length, cursor + chunkSize);
@@ -213,7 +213,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
         stopStreamingTimer();
         setIsStreaming(false);
       }
-    }, 18);
+    }, 14);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -252,14 +252,14 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
             aria-label="Send question to Heron"
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#1D4ED8] text-white shadow-md hover:bg-[#1E40AF] disabled:opacity-45 active:scale-[0.95] transition cursor-pointer"
           >
-            <Send className="h-4.5 w-4.5" aria-hidden="true" />
+            <PaperPlaneRight className="h-5 w-5" weight="fill" aria-hidden="true" />
           </button>
         </form>
       }
     >
       {!isOnline && (
         <div className="mb-3 flex items-center gap-2 rounded-2xl bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-200 dark:border-emerald-400/25 px-3.5 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
           <span>Offline mode active — Heron&apos;s trained UMak knowledge base still works!</span>
         </div>
       )}
@@ -294,7 +294,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                     onClick={() => sendMessage(prompt)}
                     className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#1D4ED8] hover:text-[#1D4ED8] dark:hover:border-[#FACC15] dark:hover:text-[#FACC15] active:scale-[0.98] transition cursor-pointer"
                   >
-                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <Sparkle className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                     <span>{prompt}</span>
                   </button>
                 ))}
@@ -313,7 +313,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                 }}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer"
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Trash className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
                 Clear chat
               </button>
             </div>
@@ -354,7 +354,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                     onClick={() => sendMessage(chip)}
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200/90 dark:border-white/12 bg-white dark:bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#1D4ED8] hover:text-[#1D4ED8] dark:hover:border-[#FACC15] dark:hover:text-[#FACC15] active:scale-[0.97] transition cursor-pointer"
                   >
-                    <Sparkles className="h-3 w-3 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <Sparkle className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                     <span>{chip}</span>
                   </button>
                 ))}

@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
-  BookMarked,
-  Cloud,
-  IdCard,
+  BookBookmark,
+  CloudCheck,
+  IdentificationCard,
   ShieldCheck,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
 import { validateStudentNumber } from '../lib/umakLogic';
 
@@ -88,9 +88,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {/* Desktop Rich Hero Copy & Highlights */}
           <div className="hidden lg:block">
-            <h1 className="mt-9 text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight text-balance">
+            <h2 className="mt-9 text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight text-balance">
               Your University of Makati companion, synced everywhere
-            </h1>
+            </h2>
             <p className="mt-3 text-sm xl:text-base text-blue-100/90 leading-relaxed">
               Sign in with your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google Workspace account to connect TBL Hub, UMak Email, cloud-synced favorites, and your offline QR Digital ID.
             </p>
@@ -98,17 +98,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="grid grid-cols-1 gap-3 mt-8">
               {[
                 {
-                  icon: BookMarked,
+                  icon: BookBookmark,
                   title: 'Ready for TBL Hub & UMak Gmail',
                   desc: 'Connect your @umak.edu.ph Google account for 1-tap inbox routing and portal helpers.',
                 },
                 {
-                  icon: Cloud,
+                  icon: CloudCheck,
                   title: 'Cloud Synced via Firebase',
                   desc: 'Your Digital ID details, pinned portals, and preferences sync seamlessly across phone and laptop.',
                 },
                 {
-                  icon: IdCard,
+                  icon: IdentificationCard,
                   title: 'Offline-First Digital Pass',
                   desc: 'Keep your QR ID, campus directory, and saved links accessible even without Wi-Fi.',
                 },
@@ -118,7 +118,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   className="flex items-start gap-3.5 rounded-2xl bg-white/8 border border-white/12 p-3.5 backdrop-blur-md"
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-[#0B1F4B]">
-                    <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                    <Icon className="h-5 w-5" weight="duotone" aria-hidden="true" />
                   </div>
                   <div>
                     <p className="text-sm font-bold text-white">{title}</p>
@@ -252,12 +252,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               className="w-full inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-900 dark:bg-[#FACC15] px-5 text-sm font-bold text-white dark:text-[#0B1F4B] hover:opacity-90 active:scale-[0.97] transition cursor-pointer"
             >
               <span>Enter UMak One</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4" weight="bold" aria-hidden="true" />
             </button>
           </form>
 
           <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 dark:bg-white/5 p-3 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15] mt-0.5" aria-hidden="true" />
+            <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15] mt-0.5" weight="duotone" aria-hidden="true" />
             <span>
               UMak One is an unofficial student project. Sign-in uses Firebase Google Authentication and never stores your OLROG or OLEA password.
             </span>

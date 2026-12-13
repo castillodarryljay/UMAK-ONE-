@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowSquareOut,
   Bell,
-  CheckCircle2,
-  ChevronRight,
+  CaretRight,
   Clock,
-  ExternalLink,
-  LogIn,
-  Search,
+  MagnifyingGlass,
+  SealCheck,
   ShieldCheck,
+  SignIn,
   Star,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
@@ -17,8 +17,9 @@ import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
 import { COPY } from '../data/i18n';
 import { getLinkById, type UmakLink } from '../data/links';
 import type { AppNotification, NewsItem } from '../data/news';
+import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
 import { useUmakStore, type TabKey } from '../lib/store';
-import { getScanToPayStatus, getTimeGreeting } from '../lib/umakLogic';
+import { getTimeGreeting } from '../lib/umakLogic';
 
 interface HomeScreenProps {
   newsItems: NewsItem[];
@@ -75,7 +76,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const t = COPY[language].home;
   const greeting = getTimeGreeting(new Date().getHours(), language);
-  const scanStatus = useMemo(() => getScanToPayStatus(), []);
+  const scanStatus = useScanToPayStatus();
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const favoriteLinks = useMemo(
@@ -106,7 +107,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <div className="pb-32 lg:pb-12">
       {/* Sticky Top App Header */}
-      <header className="sticky top-0 z-30 pt-safe bg-slate-50/85 dark:bg-[#060E21]/85 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/8">
+      <header className="sticky top-0 z-30 pt-safe bg-slate-50/90 dark:bg-[#060E21]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/8 transform-gpu">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <HeronBadgeSvg className="h-9 w-9 shrink-0 rounded-xl shadow-xs lg:hidden" />
@@ -119,8 +120,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   {studentName || 'Makati Heron'}
                 </h1>
                 {isUmakAccount && (
-                  <CheckCircle2
-                    className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  <SealCheck
+                    className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    weight="fill"
                     aria-label="Verified @umak.edu.ph Google account"
                   />
                 )}
@@ -135,7 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               aria-label="Open global search"
               className="flex h-11 w-11 sm:w-auto sm:px-3.5 items-center justify-center gap-2 rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
             >
-              <Search className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+              <MagnifyingGlass className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
               <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-300">
                 Search
               </span>
@@ -146,7 +148,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               aria-label={`Open notification center (${unreadCount} unread)`}
               className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
             >
-              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+              <Bell className="h-5 w-5" weight="duotone" aria-hidden="true" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#1D4ED8] dark:bg-[#FACC15] px-1 text-[10px] font-bold text-white dark:text-[#0B1F4B] tabular-nums">
                   {unreadCount}
@@ -192,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]'
                   }`}
                 >
-                  <Clock className="h-5 w-5" aria-hidden="true" />
+                  <Clock className="h-5 w-5" weight="duotone" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +216,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <CaretRight className="h-4 w-4 shrink-0 text-slate-400" weight="bold" aria-hidden="true" />
             </button>
 
             {/* UMak Google Account Connect Card (shown when browsing offline/guest or non-UMak account) */}
@@ -222,7 +224,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <div className="rounded-2xl bg-blue-50/90 dark:bg-blue-500/12 border border-blue-200/80 dark:border-blue-400/25 p-4 flex flex-col sm:flex-row xl:flex-col 2xl:flex-row sm:items-center xl:items-stretch 2xl:items-center justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] text-white shadow-xs">
-                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                    <ShieldCheck className="h-5 w-5" weight="duotone" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-900 dark:text-white">
@@ -241,7 +243,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   onClick={onGoogleSignIn}
                   className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
                 >
-                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <SignIn className="h-4 w-4" weight="bold" aria-hidden="true" />
                   <span>{isSigningIn ? 'Connecting...' : 'Sign in'}</span>
                 </button>
               </div>
@@ -351,7 +353,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       }`}
                     >
                       <span>{item.sourceLabel}</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                     </div>
                   </a>
                 ))}
@@ -377,7 +379,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               {favoriteLinks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 p-5 text-center">
-                  <Star className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
+                  <Star className="mx-auto h-6 w-6 text-slate-400" weight="duotone" aria-hidden="true" />
                   <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
                     {t.emptyFavorites}
                   </p>
@@ -452,7 +454,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                      <CaretRight className="h-4 w-4 shrink-0 text-slate-400" weight="bold" aria-hidden="true" />
                     </button>
                   ))}
                 </div>

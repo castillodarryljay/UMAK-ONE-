@@ -1,21 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bell,
-  CheckCircle2,
-  ChevronRight,
-  Cloud,
-  Edit3,
-  Globe,
-  HelpCircle,
+  CaretRight,
+  CloudCheck,
+  GlobeHemisphereWest,
   Info,
-  LogIn,
-  LogOut,
   Monitor,
   Moon,
+  PencilSimple,
+  Question,
+  SealCheck,
+  SignIn,
+  SignOut,
   Star,
   Sun,
-  Trash2,
-} from 'lucide-react';
+  Trash,
+} from '@phosphor-icons/react';
 import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { DigitalIdCard } from '../components/DigitalIdCard';
@@ -259,8 +259,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         {authMode === 'firebase' ? studentName : 'Offline Guest Mode'}
                       </p>
                       {isUmakAccount && (
-                        <CheckCircle2
-                          className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        <SealCheck
+                          className="h-4.5 w-4.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                          weight="fill"
                           aria-label="UMak Google Verified"
                         />
                       )}
@@ -272,7 +273,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </div>
                 {authMode === 'firebase' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-                    <Cloud className="h-3 w-3" aria-hidden="true" />
+                    <CloudCheck className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
                     Synced
                   </span>
                 )}
@@ -286,7 +287,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     onClick={() => void onGoogleSignIn(true)}
                     className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
-                    <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <SignIn className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
                     <span>
                       {isSigningIn
                         ? 'Connecting...'
@@ -301,7 +302,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={openEditIdSheet}
                   className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition whitespace-nowrap cursor-pointer"
                 >
-                  <Edit3 className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <PencilSimple className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>Edit Digital ID</span>
                 </button>
               </div>
@@ -316,7 +317,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => setHelpOpen(true)}
                   className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/8 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
                 >
-                  <HelpCircle className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <Question className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{t.helpFeedback}</span>
                 </button>
                 <button
@@ -324,7 +325,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => setAboutOpen(true)}
                   className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/8 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
                 >
-                  <Info className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <Info className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{t.about}</span>
                 </button>
               </div>
@@ -341,7 +342,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 }}
                 className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 px-4 text-sm font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 active:scale-[0.97] transition cursor-pointer"
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <SignOut className="h-4.5 w-4.5" weight="bold" aria-hidden="true" />
                 <span>{t.signOut}</span>
               </button>
             </div>
@@ -373,7 +374,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     ] as Array<{
                       key: ThemeMode;
                       label: string;
-                      icon: React.ComponentType<{ className?: string }>;
+                      icon: React.ComponentType<{ className?: string; weight?: 'duotone' | 'fill' }>;
                     }>
                   ).map(({ key, label, icon: Icon }) => {
                     const active = theme === key;
@@ -394,7 +395,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                             : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#1D4ED8]/40'
                         }`}
                       >
-                        <Icon className="h-4 w-4" aria-hidden="true" />
+                        <Icon className="h-4.5 w-4.5" weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
                         <span>{label}</span>
                       </button>
                     );
@@ -405,7 +406,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <div className="pt-4 border-t border-slate-100 dark:border-white/10">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <Globe className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <GlobeHemisphereWest className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                     <span className="text-sm font-bold text-slate-900 dark:text-white">
                       {t.language}
                     </span>
@@ -451,7 +452,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {/* Notification Toggles */}
             <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs space-y-3">
               <div className="flex items-center gap-2">
-                <Bell className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                <Bell className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   {t.notifications}
                 </h2>
@@ -501,7 +502,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Star className="h-4.5 w-4.5 text-amber-500 dark:text-[#FACC15]" aria-hidden="true" />
+                  <Star className="h-5 w-5 text-amber-500 dark:text-[#FACC15]" weight="fill" aria-hidden="true" />
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                     {t.favoritesManager} ({favoriteLinks.length})
                   </h2>
@@ -533,7 +534,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                             {link.category}
                           </p>
                         </div>
-                        <ChevronRight className="ml-auto h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+                        <CaretRight className="ml-auto h-4 w-4 text-slate-400 shrink-0" weight="bold" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -544,7 +545,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         aria-label={`Remove ${link.title} from favorites`}
                         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 transition cursor-pointer"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash className="h-4.5 w-4.5" weight="duotone" aria-hidden="true" />
                       </button>
                     </li>
                   ))}

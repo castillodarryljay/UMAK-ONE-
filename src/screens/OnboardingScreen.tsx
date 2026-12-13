@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Compass, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Compass, MagnifyingGlass, Sparkle } from '@phosphor-icons/react';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
 
 interface OnboardingScreenProps {
@@ -17,14 +17,14 @@ const SLIDES = [
   },
   {
     id: 'search',
-    icon: Search,
+    icon: MagnifyingGlass,
     title: 'Search anything',
     body: 'Jump straight to any portal, college, Registrar office, or campus form in seconds — even when your connection drops.',
     accent: 'from-[#0B1F4B] via-[#1E3A8A] to-[#2563EB]',
   },
   {
     id: 'heron',
-    icon: Sparkles,
+    icon: Sparkle,
     title: 'Ask Heron',
     body: 'Have a question about enrollment credentials, Scan to Pay hours, or forms? Chat with Heron for grounded answers with direct links.',
     accent: 'from-[#0B1F4B] via-[#1D4ED8] to-[#1E40AF]',
@@ -71,9 +71,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             className="flex flex-col items-center"
           >
-            <div className="mb-8 flex h-28 w-28 items-center justify-center rounded-[30px] bg-white/12 backdrop-blur-xl border border-white/20 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.45)]">
+            <div className="mb-8 flex h-28 w-28 items-center justify-center rounded-[30px] bg-white/12 backdrop-blur-md border border-white/20 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.45)]">
               <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FACC15] text-[#0B1F4B] shadow-inner">
-                <Icon className="h-10 w-10" strokeWidth={2.2} aria-hidden="true" />
+                <Icon className="h-11 w-11" weight="duotone" aria-hidden="true" />
               </div>
             </div>
 
@@ -131,7 +131,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
             className="flex-1 inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FACC15] px-6 text-sm font-bold text-[#0B1F4B] shadow-lg shadow-black/20 hover:bg-[#FEF08A] active:scale-[0.97] transition cursor-pointer"
           >
             <span>{isLast ? 'Get Started' : 'Continue'}</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <ArrowRight className="h-4.5 w-4.5" weight="bold" aria-hidden="true" />
           </button>
         </div>
       </footer>

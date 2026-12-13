@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, Info, RefreshCw, X } from 'lucide-react';
+import { ArrowsClockwise, CheckCircle, Info, X } from '@phosphor-icons/react';
 
 export interface ToastMessage {
   id: number;
@@ -42,7 +42,7 @@ export const ToastHost: React.FC<ToastHostProps> = ({
             className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-[#0B1F4B] text-white px-4 py-3 shadow-xl border border-[#FACC15]/40"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <RefreshCw className="h-4 w-4 shrink-0 text-[#FACC15]" aria-hidden="true" />
+              <ArrowsClockwise className="h-4 w-4 shrink-0 text-[#FACC15]" weight="bold" aria-hidden="true" />
               <span className="text-sm font-medium truncate">{updateText}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -60,7 +60,7 @@ export const ToastHost: React.FC<ToastHostProps> = ({
                   aria-label="Dismiss update notification"
                   className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10"
                 >
-                  <X className="h-4 w-4" aria-hidden="true" />
+                  <X className="h-4 w-4" weight="bold" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -76,13 +76,15 @@ export const ToastHost: React.FC<ToastHostProps> = ({
             className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 shadow-lg border border-white/10 dark:border-slate-200 backdrop-blur-md"
           >
             {toast.tone === 'success' ? (
-              <CheckCircle2
-                className="h-4 w-4 shrink-0 text-[#FACC15] dark:text-[#1D4ED8]"
+              <CheckCircle
+                className="h-4.5 w-4.5 shrink-0 text-[#FACC15] dark:text-[#1D4ED8]"
+                weight="fill"
                 aria-hidden="true"
               />
             ) : (
               <Info
-                className="h-4 w-4 shrink-0 text-blue-300 dark:text-[#1D4ED8]"
+                className="h-4.5 w-4.5 shrink-0 text-blue-300 dark:text-[#1D4ED8]"
+                weight="duotone"
                 aria-hidden="true"
               />
             )}
@@ -93,7 +95,7 @@ export const ToastHost: React.FC<ToastHostProps> = ({
               aria-label="Dismiss toast"
               className="ml-1 flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/15 dark:hover:bg-slate-200"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
             </button>
           </motion.div>
         ))}

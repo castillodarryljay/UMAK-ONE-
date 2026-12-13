@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
-import { X } from 'lucide-react';
+import { X } from '@phosphor-icons/react';
 
 // Reference-counted body scroll lock prevents overlapping sheets from leaving body stuck hidden
 let activeScrollLocks = 0;
@@ -71,24 +71,24 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#060E21]/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#060E21]/55 backdrop-blur-[2px]"
           />
 
           {/* Sheet panel — dragListener={false} so inner content scrolls natively on touch & desktop */}
           <motion.div
-            initial={{ y: '100%', opacity: 0.9 }}
+            initial={{ y: '100%', opacity: 0.94 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.9 }}
-            transition={{ type: 'spring', damping: 30, stiffness: 340 }}
+            exit={{ y: '100%', opacity: 0.94 }}
+            transition={{ type: 'spring', damping: 34, stiffness: 420 }}
             drag="y"
             dragControls={dragControls}
             dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={handleDragEnd}
-            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[88dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/95 dark:bg-[#0B1733]/95 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden`}
+            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[88dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/98 dark:bg-[#0B1733]/98 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden transform-gpu`}
           >
             {/* Drag Handle (only handle initiates swipe-down dismiss so body always scrolls smoothly) */}
             <div
@@ -118,9 +118,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close sheet"
-                  className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.95] transition cursor-pointer"
+                  className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.95] transition-transform cursor-pointer"
                 >
-                  <X className="h-5 w-5" aria-hidden="true" />
+                  <X size={20} weight="bold" aria-hidden="true" />
                 </button>
               </div>
             )}

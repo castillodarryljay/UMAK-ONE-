@@ -1,13 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  AlertCircle,
-  CheckCircle2,
   Clock,
-  Search,
+  MagnifyingGlass,
+  SealCheck,
   ShieldCheck,
   Star,
-} from 'lucide-react';
+  WarningCircle,
+} from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { ServiceIconTile } from '../components/ServiceIcon';
 import { COPY } from '../data/i18n';
@@ -36,11 +36,12 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   const [selectedCategory, setSelectedCategory] =
     useState<ServiceCategory>('Student Portals');
   const [localFilter, setLocalFilter] = useState('');
+  const deferredFilter = useDeferredValue(localFilter);
 
   const t = COPY[language].services;
 
   const filteredLinks = useMemo(() => {
-    const q = localFilter.trim().toLowerCase();
+    const q = deferredFilter.trim().toLowerCase();
     return UMAK_LINKS.filter((item) => {
       if (item.category !== selectedCategory) return false;
       if (!q) return true;
@@ -49,7 +50,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
         item.description.toLowerCase().includes(q)
       );
     });
-  }, [selectedCategory, localFilter]);
+  }, [selectedCategory, deferredFilter]);
 
   return (
     <div className="pb-32 lg:pb-12">
@@ -63,7 +64,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
             aria-label="Global search"
             className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs active:scale-[0.97] transition cursor-pointer"
           >
-            <Search className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+            <MagnifyingGlass className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
           </button>
         }
       />
@@ -105,8 +106,9 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
 
         {/* Inline Category Filter */}
         <div className="relative">
-          <Search
+          <MagnifyingGlass
             className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
+            weight="bold"
             aria-hidden="true"
           />
           <label htmlFor="services-filter-input" className="sr-only">
@@ -143,7 +145,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
               return (
                 <div
                   key={link.id}
-                  className="group relative flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 transition"
+                  className="content-auto group relative flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 transition"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <button
@@ -187,7 +189,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
                     >
                       <Star
                         className="h-5 w-5"
-                        fill={isFav ? 'currentColor' : 'none'}
+                        weight={isFav ? 'fill' : 'regular'}
                         aria-hidden="true"
                       />
                     </button>
@@ -204,16 +206,16 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
                         }`}
                       >
                         {link.verified ? (
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          <SealCheck className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
                         ) : (
-                          <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                          <WarningCircle className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
                         )}
                         {link.verified ? t.verified : t.verify}
                       </span>
 
                       {link.requiresUmakAccount && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300 truncate">
-                          <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" weight="duotone" aria-hidden="true" />
                           <span className="truncate">
                             {link.authType === 'umak-google' ? 'UMak Google' : 'Student Login'}
                           </span>
@@ -222,7 +224,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
 
                       {!link.requiresUmakAccount && link.hours && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <Clock className="h-3.5 w-3.5 shrink-0" weight="duotone" aria-hidden="true" />
                           <span className="truncate">{link.hours}</span>
                         </span>
                       )}

@@ -64,3 +64,34 @@ test('Follow-up context carries over previous topic and unknown queries use grou
   assert.match(unknown.text, /I'm not sure, please contact the office\./);
   assert.match(unknown.text, /info@umak\.edu\.ph/);
 });
+
+test('Newly trained UMak intents answer shifting, commute, Good Moral, GWA/honors, lost ID, NSTP, and class suspension', () => {
+  const shift = answerWithHeronBrain('Paano mag-shift ng course sa UMak?');
+  assert.equal(shift.intent, 'shifting-course');
+  assert.match(shift.text, /OLROG/);
+
+  const commute = answerWithHeronBrain('Paano pumunta sa UMak galing Guadalupe?');
+  assert.equal(commute.intent, 'commute-directions');
+  assert.match(commute.text, /Guadalupe/i);
+  assert.match(commute.text, /J\.P\. Rizal/i);
+
+  const gmc = answerWithHeronBrain('How do I get a Good Moral Certificate?');
+  assert.equal(gmc.intent, 'good-moral-clearance');
+  assert.match(gmc.text, /CSFD/);
+
+  const gwa = answerWithHeronBrain('How do I compute GWA and qualify for Cum Laude?');
+  assert.equal(gwa.intent, 'grades-gwa-honors');
+  assert.match(gwa.text, /GWA/);
+
+  const lostId = answerWithHeronBrain('What should I do if I lost my student ID?');
+  assert.equal(lostId.intent, 'uniform-id-policy');
+  assert.match(lostId.text, /Affidavit of Loss/i);
+
+  const nstp = answerWithHeronBrain('How do NSTP and OJT work?');
+  assert.equal(nstp.intent, 'nstp-ojt');
+  assert.match(nstp.text, /CWTS/);
+
+  const suspension = answerWithHeronBrain('Walang pasok ba dahil sa bagyo?');
+  assert.equal(suspension.intent, 'class-suspension');
+  assert.match(suspension.text, /Announcements/i);
+});
