@@ -8,7 +8,9 @@ import {
   QrCode,
   SealCheck,
   ShieldCheck,
+  Sparkle,
 } from '@phosphor-icons/react';
+import type { IdDisplayMode } from '../lib/store';
 import { deriveStudentIdentity } from '../lib/umakLogic';
 import {
   buildScannableQrSvgData,
@@ -16,6 +18,7 @@ import {
 } from '../lib/virtualIdScanner';
 import { BottomSheet } from './BottomSheet';
 import { HeronBadgeSvg } from './ServiceIcon';
+import { UmakIdPresetCard } from './UmakIdPresetCard';
 
 interface DigitalIdCardProps {
   studentNumber: string;
@@ -27,9 +30,16 @@ interface DigitalIdCardProps {
   photoURL?: string;
   isUmakAccount?: boolean;
   customIdFrontImage?: string | null;
+  customPortraitPhoto?: string | null;
+  customCollegeAcronym?: string | null;
+  emergencyContactName?: string;
+  emergencyContactAddress?: string;
+  emergencyContactPhone?: string;
   customQrPayload?: string | null;
   usePhotoIdAsFront?: boolean;
+  idDisplayMode?: IdDisplayMode;
   onTogglePhotoMode?: () => void;
+  onChangeDisplayMode?: (mode: IdDisplayMode) => void;
   onOpenIdStudio?: () => void;
   tapToFlipLabel: string;
   tapToFrontLabel: string;
@@ -47,9 +57,16 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
     photoURL,
     isUmakAccount = false,
     customIdFrontImage = null,
+    customPortraitPhoto = null,
+    customCollegeAcronym = null,
+    emergencyContactName = '',
+    emergencyContactAddress = '',
+    emergencyContactPhone = '',
     customQrPayload = null,
     usePhotoIdAsFront = true,
+    idDisplayMode = 'preset',
     onTogglePhotoMode,
+    onChangeDisplayMode,
     onOpenIdStudio,
     tapToFlipLabel,
     tapToFrontLabel,
@@ -57,6 +74,8 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
   }) => {
     const [flipped, setFlipped] = useState(false);
     const [fullIdOpen, setFullIdOpen] = useState(false);
+    const [fullIdSide, setFullIdSide] = useState<'front' | 'back'>('front');
+    const [fullIdShowRawPhoto, setFullIdShowRawPhoto] = useState(false);
 
     const identity = useMemo(() => {
       const base = deriveStudentIdentity(studentNumber, studentName);
@@ -79,8 +98,47 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
       [activeQrPayload]
     );
 
-    const showUploadedPhotoFront = Boolean(customIdFrontImage && usePhotoIdAsFront);
+    const hasDigitizedId = Boolean(
+      customPortraitPhoto ||
+        customIdFrontImage ||
+        customCollegeAcronym ||
+        hasCustomQr ||
+        emergencyContactName.trim()
+    );
+
+    const effectiveMode: IdDisplayMode = !hasDigitizedId
+      ? 'pass'
+      : idDisplayMode === 'photo' && !customIdFrontImage
+      ? 'preset'
+      : !usePhotoIdAsFront && idDisplayMode === 'preset'
+      ? 'pass'
+      : idDisplayMode;
+
+    const portraitSrc = customPortraitPhoto || photoURL || null;
     const heightClass = compact ? 'h-[222px]' : 'h-[236px] sm:h-[248px]';
+
+    const handleCycleMode = () => {
+      if (onChangeDisplayMode) {
+        if (effectiveMode === 'preset') {
+          onChangeDisplayMode(customIdFrontImage ? 'photo' : 'pass');
+        } else if (effectiveMode === 'photo') {
+          onChangeDisplayMode('pass');
+        } else {
+          onChangeDisplayMode('preset');
+        }
+      } else {
+        onTogglePhotoMode?.();
+      }
+    };
+
+    const nextModeLabel =
+      effectiveMode === 'preset'
+        ? customIdFrontImage
+          ? 'Photo ID'
+          : 'Pass View'
+        : effectiveMode === 'photo'
+        ? 'Pass View'
+        : 'Digital UMak ID';
 
     return (
       <div className="space-y-2.5 w-full">
@@ -105,7 +163,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
               className="preserve-3d relative h-full w-full transform-gpu"
             >
               {/* FRONT FACE */}
-              {showUploadedPhotoFront ? (
+              {effectiveMode === 'preset' || effectiveMode === 'photo' ? (
                 <div
                   className="backface-hidden absolute inset-0 flex items-center gap-3.5 overflow-hidden rounded-3xl p-3.5 sm:p-4 text-white shadow-[0_16px_36px_-14px_rgba(11,31,75,0.5)] border border-white/15"
                   style={{
@@ -113,13 +171,28 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                       'radial-gradient(circle at 86% 14%, rgba(250, 204, 21, 0.22), transparent 46%), linear-gradient(135deg, #071433 0%, #0E2761 55%, #1D4ED8 100%)',
                   }}
                 >
-                  {/* Crisp Upright Portrait Digitized School ID (zero overlapping badges!) */}
-                  <div className="relative h-full aspect-[54/85.6] shrink-0 overflow-hidden rounded-2xl bg-[#060E21] ring-1 ring-white/25 shadow-lg">
-                    <img
-                      src={customIdFrontImage!}
-                      alt={`${identity.displayName} Portrait Virtual School ID`}
-                      className="h-full w-full object-cover"
-                    />
+                  {/* Crisp Vertical CR80 UMak ID Card on Left (Digitalized Preset OR Raw Scanned Photo) */}
+                  <div className="relative h-full aspect-[54/85.6] shrink-0 overflow-hidden rounded-2xl bg-[#F4F7FB] ring-1 ring-white/30 shadow-lg">
+                    {effectiveMode === 'preset' ? (
+                      <UmakIdPresetCard
+                        side="front"
+                        size="thumb"
+                        fullName={identity.displayName}
+                        studentNumber={identity.studentNumber}
+                        collegeAcronym={customCollegeAcronym}
+                        collegeName={identity.college}
+                        program={identity.program}
+                        portraitPhotoUrl={portraitSrc}
+                        qrPayload={activeQrPayload}
+                        className="!rounded-none !border-0 !shadow-none h-full"
+                      />
+                    ) : (
+                      <img
+                        src={customIdFrontImage!}
+                        alt={`${identity.displayName} Portrait Virtual School ID`}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
                   </div>
 
                   {/* Clean Right-Hand Student Metadata & Flip Prompt */}
@@ -127,8 +200,8 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                          <LockKey className="h-2.5 w-2.5 shrink-0" weight="fill" aria-hidden="true" />
-                          Digitized · Private
+                          <Sparkle className="h-2.5 w-2.5 shrink-0" weight="fill" aria-hidden="true" />
+                          {effectiveMode === 'preset' ? 'Digital UMak ID' : 'Scanned Photo'}
                         </span>
                         <p className="mt-2 text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
                           {identity.displayName}
@@ -144,8 +217,8 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                     </div>
 
                     <div className="space-y-1">
-                      <p className="text-[11.5px] text-blue-100/90 truncate">
-                        {identity.program} · {identity.yearLevel}
+                      <p className="text-[11.5px] text-blue-100/95 truncate font-medium">
+                        {identity.program}
                       </p>
                       <p className="text-[10.5px] text-blue-200/80 truncate">
                         {identity.college}
@@ -211,12 +284,12 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                         {identity.program} · {identity.yearLevel}
                       </p>
                     </div>
-                    {photoURL && (
+                    {portraitSrc && (
                       <img
-                        src={photoURL}
+                        src={portraitSrc}
                         alt={identity.displayName}
                         referrerPolicy="no-referrer"
-                        className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-2xl object-cover border-2 border-[#FACC15]/60 shadow-md"
+                        className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-2xl object-cover object-top border-2 border-[#FACC15]/60 shadow-md"
                       />
                     )}
                   </div>
@@ -305,7 +378,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
           </button>
         </div>
 
-        {/* Virtual School ID Quick Controls & Privacy Pill */}
+        {/* Virtual School ID Quick Controls & Privacy Indicator */}
         {onOpenIdStudio && (
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -316,43 +389,38 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
               >
                 <Camera className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span>
-                  {customIdFrontImage || hasCustomQr
-                    ? 'Update School ID'
-                    : 'Scan / Upload School ID'}
+                  {hasDigitizedId ? 'Update UMak ID' : 'Scan / Upload UMak ID'}
                 </span>
               </button>
 
-              {customIdFrontImage && onTogglePhotoMode && (
+              {hasDigitizedId && (onChangeDisplayMode || onTogglePhotoMode) && (
                 <button
                   type="button"
-                  onClick={onTogglePhotoMode}
+                  onClick={handleCycleMode}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/8 border border-slate-200/70 dark:border-white/10 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
                 >
-                  {showUploadedPhotoFront ? (
-                    <>
-                      <IdentificationCard className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                      <span>Pass View</span>
-                    </>
+                  {effectiveMode === 'pass' ? (
+                    <IdentificationCard className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   ) : (
-                    <>
-                      <QrCode className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                      <span>Photo ID</span>
-                    </>
+                    <QrCode className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   )}
+                  <span>{nextModeLabel}</span>
                 </button>
               )}
 
-              {customIdFrontImage && (
-                <button
-                  type="button"
-                  onClick={() => setFullIdOpen(true)}
-                  aria-label="Open full-size portrait School ID"
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/25 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/25 active:scale-[0.97] transition cursor-pointer"
-                >
-                  <ArrowsOutSimple className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                  <span>Full ID</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setFullIdSide('front');
+                  setFullIdShowRawPhoto(false);
+                  setFullIdOpen(true);
+                }}
+                aria-label="Open full-size Digitalized UMak ID"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/25 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/25 active:scale-[0.97] transition cursor-pointer"
+              >
+                <ArrowsOutSimple className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                <span>Full ID</span>
+              </button>
             </div>
 
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -362,51 +430,112 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
           </div>
         )}
 
-        {/* Full-Size Portrait Virtual School ID Sheet (for quick campus gate display) */}
-        {customIdFrontImage && (
-          <BottomSheet
-            open={fullIdOpen}
-            onClose={() => setFullIdOpen(false)}
-            title="Portrait Virtual School ID"
-            subtitle={`${identity.displayName} · ${identity.studentNumber}`}
-            maxWidthClass="md:max-w-md"
-          >
-            <div className="space-y-4">
-              <div className="mx-auto w-full max-w-[270px] aspect-[54/85.6] overflow-hidden rounded-3xl border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#071433] shadow-2xl">
-                <img
-                  src={customIdFrontImage}
-                  alt={`${identity.displayName} Full Portrait Virtual School ID`}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-
-              <div className="rounded-2xl bg-slate-50 dark:bg-white/6 border border-slate-200/80 dark:border-white/10 p-3.5 flex items-center gap-3.5">
-                <div className="rounded-xl bg-white p-1.5 border border-slate-200 shrink-0">
-                  <svg
-                    viewBox={`0 0 ${qrSvg.size} ${qrSvg.size}`}
-                    className="h-16 w-16"
-                    role="img"
-                    aria-label={`Verification QR code for ${identity.studentNumber}`}
-                  >
-                    <rect width={qrSvg.size} height={qrSvg.size} fill="#FFFFFF" />
-                    <path d={qrSvg.path} fill="#0B1F4B" />
-                  </svg>
-                </div>
-                <div className="min-w-0 text-xs space-y-0.5">
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    {hasCustomQr ? 'School ID QR Active' : 'Student Verification QR'}
-                  </p>
-                  <p className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                    {identity.studentNumber}
-                  </p>
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                    100% private on this device · Works offline
-                  </p>
-                </div>
-              </div>
+        {/* Full-Size Digitalized UMak Student ID Sheet (Front & Back Interactive Flip) */}
+        <BottomSheet
+          open={fullIdOpen}
+          onClose={() => setFullIdOpen(false)}
+          title="Digitalized UMak Student ID"
+          subtitle={`${identity.displayName} · ${identity.studentNumber}`}
+          maxWidthClass="md:max-w-md"
+        >
+          <div className="space-y-4">
+            {/* Front / Back / Raw Photo Selector */}
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFullIdShowRawPhoto(false);
+                  setFullIdSide('front');
+                }}
+                className={`min-h-[36px] rounded-xl px-3.5 text-xs font-bold transition cursor-pointer ${
+                  !fullIdShowRawPhoto && fullIdSide === 'front'
+                    ? 'bg-[#1B365D] text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Front ID
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFullIdShowRawPhoto(false);
+                  setFullIdSide('back');
+                }}
+                className={`min-h-[36px] rounded-xl px-3.5 text-xs font-bold transition cursor-pointer ${
+                  !fullIdShowRawPhoto && fullIdSide === 'back'
+                    ? 'bg-[#1B365D] text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Back ID
+              </button>
+              {customIdFrontImage && (
+                <button
+                  type="button"
+                  onClick={() => setFullIdShowRawPhoto(true)}
+                  className={`min-h-[36px] rounded-xl px-3.5 text-xs font-bold transition cursor-pointer ${
+                    fullIdShowRawPhoto
+                      ? 'bg-[#1D4ED8] text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  Scanned Photo
+                </button>
+              )}
             </div>
-          </BottomSheet>
-        )}
+
+            {/* Full-Scale CR80 Card Display */}
+            <div className="mx-auto w-full max-w-[295px]">
+              {fullIdShowRawPhoto && customIdFrontImage ? (
+                <div className="aspect-[54/85.6] w-full overflow-hidden rounded-[18px] border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#071433] shadow-2xl">
+                  <img
+                    src={customIdFrontImage}
+                    alt={`${identity.displayName} Scanned UMak School ID`}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ) : (
+                <UmakIdPresetCard
+                  side={fullIdSide}
+                  size="full"
+                  fullName={identity.displayName}
+                  studentNumber={identity.studentNumber}
+                  collegeAcronym={customCollegeAcronym}
+                  collegeName={identity.college}
+                  program={identity.program}
+                  portraitPhotoUrl={portraitSrc}
+                  qrPayload={activeQrPayload}
+                  emergencyName={emergencyContactName}
+                  emergencyAddress={emergencyContactAddress}
+                  emergencyContact={emergencyContactPhone}
+                />
+              )}
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 dark:bg-white/6 border border-slate-200/80 dark:border-white/10 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0 text-xs space-y-0.5">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  {hasCustomQr ? 'Physical School ID QR Active' : 'Student Verification QR'}
+                </p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                  Stored privately on this device · Works offline
+                </p>
+              </div>
+              {onOpenIdStudio && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFullIdOpen(false);
+                    onOpenIdStudio();
+                  }}
+                  className="shrink-0 min-h-[38px] rounded-xl bg-[#1D4ED8] px-3 text-xs font-bold text-white hover:bg-[#1E40AF] cursor-pointer"
+                >
+                  Edit / Rescan
+                </button>
+              )}
+            </div>
+          </div>
+        </BottomSheet>
       </div>
     );
   }

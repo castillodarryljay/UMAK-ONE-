@@ -196,6 +196,40 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAppUpdate(data) {
+      return data.keys().hasAll([
+          'version',
+          'title',
+          'summary',
+          'highlights',
+          'dateLabel',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'version',
+          'title',
+          'summary',
+          'highlights',
+          'dateLabel',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.version is string && data.version.size() >= 2 && data.version.size() <= 24
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 600
+        && data.highlights is list && data.highlights.size() <= 8
+        && data.dateLabel is string && data.dateLabel.size() >= 3 && data.dateLabel.size() <= 40
+        && data.active is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------------------------------------------------------
     // Collection: /users/{userId}
     // Strict Owner PII Isolation + Verified Admin Directory Read
@@ -339,6 +373,40 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /appUpdates/{updateId}
+    // What's New Release Notes (Active public read + Admin-only CMS)
+    // ---------------------------------------------------------
+    match /appUpdates/{updateId} {
+      allow get: if isValidId(updateId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(updateId)
+        && isValidAppUpdate(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(updateId)
+        && isValidAppUpdate(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'version',
+          'title',
+          'summary',
+          'highlights',
+          'dateLabel',
+          'active',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(updateId);
     }
   }
 }

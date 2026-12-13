@@ -70,13 +70,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     isUmakAccount,
     authMode,
     customIdFrontImage,
+    customPortraitPhoto,
+    customCollegeAcronym,
+    emergencyContactName,
+    emergencyContactAddress,
+    emergencyContactPhone,
     customQrPayload,
     usePhotoIdAsFront,
+    idDisplayMode,
     language,
     favorites,
     recents,
     notifications,
     setUsePhotoIdAsFront,
+    setIdDisplayMode,
     updateStudentProfileLocal,
     markAllNotificationsRead,
     markNotificationRead,
@@ -93,13 +100,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       isUmakAccount: s.isUmakAccount,
       authMode: s.authMode,
       customIdFrontImage: s.customIdFrontImage,
+      customPortraitPhoto: s.customPortraitPhoto,
+      customCollegeAcronym: s.customCollegeAcronym,
+      emergencyContactName: s.emergencyContactName,
+      emergencyContactAddress: s.emergencyContactAddress,
+      emergencyContactPhone: s.emergencyContactPhone,
       customQrPayload: s.customQrPayload,
       usePhotoIdAsFront: s.usePhotoIdAsFront,
+      idDisplayMode: s.idDisplayMode,
       language: s.language,
       favorites: s.favorites,
       recents: s.recents,
       notifications: s.notifications,
       setUsePhotoIdAsFront: s.setUsePhotoIdAsFront,
+      setIdDisplayMode: s.setIdDisplayMode,
       updateStudentProfileLocal: s.updateStudentProfileLocal,
       markAllNotificationsRead: s.markAllNotificationsRead,
       markNotificationRead: s.markNotificationRead,
@@ -220,9 +234,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               photoURL={photoURL}
               isUmakAccount={isUmakAccount}
               customIdFrontImage={customIdFrontImage}
+              customPortraitPhoto={customPortraitPhoto}
+              customCollegeAcronym={customCollegeAcronym}
+              emergencyContactName={emergencyContactName}
+              emergencyContactAddress={emergencyContactAddress}
+              emergencyContactPhone={emergencyContactPhone}
               customQrPayload={customQrPayload}
               usePhotoIdAsFront={usePhotoIdAsFront}
+              idDisplayMode={idDisplayMode}
               onTogglePhotoMode={() => setUsePhotoIdAsFront(!usePhotoIdAsFront)}
+              onChangeDisplayMode={setIdDisplayMode}
               onOpenIdStudio={() => setIdStudioOpen(true)}
               tapToFlipLabel={t.tapToFlip}
               tapToFrontLabel={t.tapToFront}
@@ -534,6 +555,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             studentName,
             college,
             program,
+            yearLevel,
+          });
+          void onIdentityChanged?.();
+        }}
+        onExtractedProfileApply={(details) => {
+          updateStudentProfileLocal({
+            studentNumber: details.studentNumber,
+            studentName: details.studentName,
+            college: details.college,
+            program: details.program,
             yearLevel,
           });
           void onIdentityChanged?.();

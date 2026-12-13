@@ -10,15 +10,20 @@ import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HeronBadgeSvg } from './components/ServiceIcon';
 import { ServiceDetailSheet } from './components/ServiceDetailSheet';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
+import { WhatsNewModal } from './components/WhatsNewModal';
 import type { CampusUnit } from './data/campus';
 import { COPY } from './data/i18n';
 import { getLinkById, type UmakLink } from './data/links';
 import { INITIAL_NEWS_ITEMS, type NewsItem } from './data/news';
+import { BUILT_IN_APP_UPDATES, type AppUpdateRecord } from './data/updates';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
-import { mergeLiveAnnouncementsWithNews } from './lib/adminLogic';
-import { fetchLiveAnnouncements } from './lib/firebase';
+import {
+  mergeLiveAnnouncementsWithNews,
+  mergeLiveAppUpdatesWithDefaults,
+} from './lib/adminLogic';
+import { fetchLiveAnnouncements, fetchLiveAppUpdates } from './lib/firebase';
 import { useUmakStore, type TabKey } from './lib/store';
 import CampusScreen from './screens/CampusScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -42,11 +47,13 @@ function AppContent() {
     theme,
     language,
     favorites,
+    lastSeenUpdateId,
     completeOnboarding,
     signIn,
     toggleFavorite,
     recordRecent,
     clearRecents,
+    markUpdateSeen,
   } = useUmakStore(
     useShallow((s) => ({
       hasCompletedOnboarding: s.hasCompletedOnboarding,
@@ -59,11 +66,13 @@ function AppContent() {
       theme: s.theme,
       language: s.language,
       favorites: s.favorites,
+      lastSeenUpdateId: s.lastSeenUpdateId,
       completeOnboarding: s.completeOnboarding,
       signIn: s.signIn,
       toggleFavorite: s.toggleFavorite,
       recordRecent: s.recordRecent,
       clearRecents: s.clearRecents,
+      markUpdateSeen: s.markUpdateSeen,
     }))
   );
 
@@ -80,6 +89,8 @@ function AppContent() {
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [heronOpen, setHeronOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [appUpdates, setAppUpdates] = useState<AppUpdateRecord[]>(BUILT_IN_APP_UPDATES);
   const [newsItems, setNewsItems] = useState<NewsItem[]>(() => {
     try {
       const raw = window.localStorage.getItem('umak-one-cached-news-v1');
@@ -220,12 +231,51 @@ function AppContent() {
     });
   }, []);
 
-  // Load live campus advisories from Firestore on mount when online
+  const loadLiveAppUpdates = useCallback(async () => {
+    const liveUpdates = await fetchLiveAppUpdates(15);
+    const normalizedLive: AppUpdateRecord[] = liveUpdates.map((u) => ({
+      id: `live-upd-${u.id}`,
+      version: u.version,
+      title: u.title,
+      summary: u.summary,
+      highlights: u.highlights,
+      dateLabel: u.dateLabel,
+      active: u.active,
+      createdAtMs: u.createdAtMs,
+    }));
+    setAppUpdates(mergeLiveAppUpdatesWithDefaults(normalizedLive, BUILT_IN_APP_UPDATES));
+  }, []);
+
+  // Load live campus advisories and What's New updates from Firestore on mount when online
   useEffect(() => {
     if (isOnline) {
       void loadLiveAnnouncements();
+      void loadLiveAppUpdates();
     }
-  }, [isOnline, loadLiveAnnouncements]);
+  }, [isOnline, loadLiveAnnouncements, loadLiveAppUpdates]);
+
+  const latestUpdate = appUpdates[0] ?? null;
+  const hasUnseenUpdate = Boolean(latestUpdate && latestUpdate.id !== lastSeenUpdateId);
+
+  // Auto-open "What's New" once per unseen release when inside the main app
+  const hasAutoShownUpdateRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (showSplash || !hasCompletedOnboarding || !studentNumber) return;
+    if (!latestUpdate || !hasUnseenUpdate) return;
+    if (hasAutoShownUpdateRef.current === latestUpdate.id) return;
+    hasAutoShownUpdateRef.current = latestUpdate.id;
+    const timer = window.setTimeout(() => {
+      setWhatsNewOpen(true);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [showSplash, hasCompletedOnboarding, studentNumber, latestUpdate, hasUnseenUpdate]);
+
+  const handleCloseWhatsNew = useCallback(() => {
+    setWhatsNewOpen(false);
+    if (latestUpdate) {
+      markUpdateSeen(latestUpdate.id);
+    }
+  }, [latestUpdate, markUpdateSeen]);
 
   // Network-first news refresh (combines Firestore live advisories + bundled/API feed)
   const refreshNews = useCallback(async () => {
@@ -452,6 +502,9 @@ function AppContent() {
                   onSignOut={handleSignOutAll}
                   isAdmin={isAdmin}
                   onOpenAdmin={() => handleSelectTab('admin')}
+                  onOpenWhatsNew={() => setWhatsNewOpen(true)}
+                  hasUnseenUpdate={hasUnseenUpdate}
+                  latestVersionLabel={latestUpdate?.version ?? 'v2.4'}
                 />
               )}
               {activeTab === 'admin' && isAdmin && firebaseUser?.uid && (
@@ -475,6 +528,7 @@ function AppContent() {
                     adminEmail={firebaseUser.email || ''}
                     onToast={pushToast}
                     onAnnouncementsUpdated={loadLiveAnnouncements}
+                    onAppUpdatesUpdated={loadLiveAppUpdates}
                   />
                 </Suspense>
               )}
@@ -533,6 +587,12 @@ function AppContent() {
         onClose={() => setHeronOpen(false)}
         isOnline={isOnline}
         language={language}
+      />
+
+      <WhatsNewModal
+        open={whatsNewOpen}
+        updates={appUpdates}
+        onClose={handleCloseWhatsNew}
       />
 
       <ToastHost

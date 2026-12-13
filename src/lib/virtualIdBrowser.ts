@@ -400,3 +400,177 @@ export function scanLiveVideoFrameForQr(
   const normalized = normalizeScannedQrPayload(decoded.data);
   return normalized.valid ? normalized : null;
 }
+
+/**
+ * Converts any uploaded image Blob/File into a compact JPEG data URL suitable for
+ * fast local portrait display or transient server-side UMak ID text extraction.
+ */
+export async function fileToCompactDataUrl(
+  file: Blob,
+  maxDim = 1280,
+  quality = 0.84
+): Promise<string> {
+  const img = await loadImageFromSource(file);
+  const dims = calculateScaledDimensions(
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    maxDim
+  );
+  const canvas = document.createElement('canvas');
+  canvas.width = dims.width;
+  canvas.height = dims.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas unavailable.');
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+/**
+ * Crops the student's 1x1 portrait headshot from a captured/uploaded UMak ID image
+ * using the detected normalized bounding box (or the standard UMak ID portrait zone fallback).
+ */
+export async function cropPortraitPhotoFromDataUrl(
+  sourceDataUrl: string,
+  box: { x: number; y: number; width: number; height: number } | null
+): Promise<string> {
+  const img = await loadImageFromSource(sourceDataUrl);
+  const naturalW = img.naturalWidth || img.width;
+  const naturalH = img.naturalHeight || img.height;
+
+  // Fallback to standard vertical UMak ID 1x1 photo slot (middle-right) if box wasn't provided
+  const target = box ?? { x: 0.48, y: 0.23, width: 0.43, height: 0.31 };
+
+  const sx = Math.max(0, Math.round(target.x * naturalW));
+  const sy = Math.max(0, Math.round(target.y * naturalH));
+  const sw = Math.max(24, Math.min(naturalW - sx, Math.round(target.width * naturalW)));
+  const sh = Math.max(24, Math.min(naturalH - sy, Math.round(target.height * naturalH)));
+
+  // Export crisp, lightweight 1x1 portrait (~300x325px, ~18-32 KB)
+  const outW = 300;
+  const outH = 326;
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas unavailable.');
+  }
+
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(0, 0, outW, outH);
+
+  // Center-cover the detected box cleanly into the 1x1 portrait frame without distortion
+  const srcRatio = sw / sh;
+  const dstRatio = outW / outH;
+  let cropX = sx;
+  let cropY = sy;
+  let cropW = sw;
+  let cropH = sh;
+  if (srcRatio > dstRatio) {
+    cropW = Math.round(sh * dstRatio);
+    cropX = sx + Math.round((sw - cropW) / 2);
+  } else {
+    cropH = Math.round(sw / dstRatio);
+    cropY = sy + Math.round((sh - cropH) * 0.25); // slightly bias toward top of head
+  }
+
+  ctx.filter = 'contrast(1.05) saturate(1.06) brightness(1.03)';
+  ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+  ctx.filter = 'none';
+
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+export interface ServerFrontExtractResponse {
+  ok: true;
+  side: 'front';
+  extracted: {
+    fullName: string;
+    studentNumber: string;
+    collegeAcronym: string;
+    collegeFullName: string;
+    program: string;
+    photoBox: { x: number; y: number; width: number; height: number } | null;
+  };
+}
+
+export interface ServerBackExtractResponse {
+  ok: true;
+  side: 'back';
+  extracted: {
+    emergencyName: string;
+    emergencyAddress: string;
+    emergencyContact: string;
+  };
+}
+
+export type ServerExtractFailure = {
+  ok: false;
+  error: string;
+};
+
+/**
+ * Calls the server-side transient UMak ID extractor (`POST /api/id-extract`) to automatically
+ * read student details and the 1x1 portrait region from a captured or uploaded UMak ID photo.
+ */
+export async function extractUmakIdFromServer(
+  imageDataUrl: string,
+  side: 'front'
+): Promise<ServerFrontExtractResponse | ServerExtractFailure>;
+export async function extractUmakIdFromServer(
+  imageDataUrl: string,
+  side: 'back'
+): Promise<ServerBackExtractResponse | ServerExtractFailure>;
+export async function extractUmakIdFromServer(
+  imageDataUrl: string,
+  side: 'front' | 'back'
+): Promise<ServerFrontExtractResponse | ServerBackExtractResponse | ServerExtractFailure> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      error: 'Offline mode — fill in or verify your UMak ID details below.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 30000);
+
+  try {
+    const res = await fetch('/api/id-extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl, side }),
+      signal: controller.signal,
+    });
+    const data = (await res.json().catch(() => null)) as
+      | (ServerFrontExtractResponse | ServerBackExtractResponse)
+      | { error?: string }
+      | null;
+
+    if (!res.ok || !data || !('ok' in data) || !data.ok) {
+      return {
+        ok: false,
+        error:
+          (data && 'error' in data && data.error) ||
+          'Auto-read was unavailable. You can review and edit your details below.',
+      };
+    }
+
+    return data;
+  } catch (err) {
+    const isAbort = err instanceof DOMException && err.name === 'AbortError';
+    return {
+      ok: false,
+      error: isAbort
+        ? 'ID reading took too long. You can edit your details manually below.'
+        : 'Could not reach auto-extractor right now. You can edit your details manually below.',
+    };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+

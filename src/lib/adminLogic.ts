@@ -309,3 +309,89 @@ export function formatRelativeTimestamp(ms: number, nowMs = Date.now()): string 
     year: 'numeric',
   });
 }
+
+export interface AppUpdateDraftInput {
+  version: string;
+  title: string;
+  summary: string;
+  highlights: string[];
+  dateLabel?: string;
+  active: boolean;
+}
+
+export interface SanitizedAppUpdatePayload {
+  version: string;
+  title: string;
+  summary: string;
+  highlights: string[];
+  dateLabel: string;
+  active: boolean;
+}
+
+export interface AdminAppUpdateRecord extends SanitizedAppUpdatePayload {
+  id: string;
+  authorUid: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export function sanitizeAppUpdateDraft(
+  draft: AppUpdateDraftInput,
+  now = new Date()
+): { valid: true; data: SanitizedAppUpdatePayload } | { valid: false; error: string } {
+  const version = draft.version.trim().slice(0, 24);
+  if (version.length < 2) {
+    return { valid: false, error: 'Version label must be at least 2 characters (e.g. v2.5).' };
+  }
+
+  const title = draft.title.trim().slice(0, 140);
+  if (title.length < 3) {
+    return { valid: false, error: 'Update title must be at least 3 characters.' };
+  }
+
+  const summary = draft.summary.trim().slice(0, 600);
+  if (summary.length < 5) {
+    return { valid: false, error: 'Summary must be at least 5 characters.' };
+  }
+
+  const highlights = (Array.isArray(draft.highlights) ? draft.highlights : [])
+    .map((h) => String(h).trim().slice(0, 180))
+    .filter((h) => h.length > 0)
+    .slice(0, 8);
+
+  const rawDate = (draft.dateLabel?.trim() || formatShortDateLabel(now)).slice(0, 40);
+  const dateLabel = rawDate.length >= 3 ? rawDate : formatShortDateLabel(now);
+
+  return {
+    valid: true,
+    data: {
+      version,
+      title,
+      summary,
+      highlights,
+      dateLabel,
+      active: Boolean(draft.active),
+    },
+  };
+}
+
+export function mergeLiveAppUpdatesWithDefaults<
+  T extends {
+    id: string;
+    version: string;
+    title: string;
+    summary: string;
+    highlights: string[];
+    dateLabel: string;
+    active: boolean;
+    createdAtMs: number;
+  },
+>(liveUpdates: T[], builtInUpdates: T[]): T[] {
+  const liveActive = liveUpdates
+    .filter((u) => u.active)
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  const seen = new Set(liveActive.map((u) => u.id));
+  const fallback = builtInUpdates.filter((u) => u.active && !seen.has(u.id));
+  return [...liveActive, ...fallback];
+}
+

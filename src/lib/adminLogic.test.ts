@@ -7,7 +7,9 @@ import {
   filterUserDirectory,
   isSafeHttpUrl,
   mergeLiveAnnouncementsWithNews,
+  mergeLiveAppUpdatesWithDefaults,
   sanitizeAnnouncementDraft,
+  sanitizeAppUpdateDraft,
   type AdminFeedbackTicket,
   type AdminUserRecord,
   type CampusAnnouncementRecord,
@@ -253,3 +255,75 @@ test('mergeLiveAnnouncementsWithNews prepends only active safe advisories with f
   );
   assert.equal(merged.length, INITIAL_NEWS_ITEMS.length + 2);
 });
+
+test('sanitizeAppUpdateDraft validates version, title, summary, and trims up to 8 highlights', () => {
+  const valid = sanitizeAppUpdateDraft(
+    {
+      version: ' v2.5 ',
+      title: '  Digitalized UMak ID Update ',
+      summary: 'Auto-extracts student details into the official UMak ID preset.',
+      highlights: ['  Line 1  ', '', 'Line 2', 'Line 3', '4', '5', '6', '7', '8', '9'],
+      active: true,
+    },
+    new Date('2026-12-13T10:00:00Z')
+  );
+  assert.equal(valid.valid, true);
+  if (valid.valid) {
+    assert.equal(valid.data.version, 'v2.5');
+    assert.equal(valid.data.title, 'Digitalized UMak ID Update');
+    assert.equal(valid.data.highlights.length, 8);
+    assert.equal(valid.data.highlights[0], 'Line 1');
+  }
+
+  const badVer = sanitizeAppUpdateDraft({
+    version: 'v',
+    title: 'Valid title',
+    summary: 'Valid summary text',
+    highlights: [],
+    active: true,
+  });
+  assert.equal(badVer.valid, false);
+});
+
+test('mergeLiveAppUpdatesWithDefaults sorts live active updates first and excludes hidden updates', () => {
+  const live = [
+    {
+      id: 'live-1',
+      version: 'v2.5',
+      title: 'Live Release',
+      summary: 'New feature rollout.',
+      highlights: ['Feature A'],
+      dateLabel: 'Dec 14, 2026',
+      active: true,
+      createdAtMs: 5000,
+    },
+    {
+      id: 'live-hidden',
+      version: 'v2.6',
+      title: 'Hidden Draft',
+      summary: 'Draft not ready.',
+      highlights: [],
+      dateLabel: 'Dec 15, 2026',
+      active: false,
+      createdAtMs: 9000,
+    },
+  ];
+  const builtIn = [
+    {
+      id: 'builtin-v2-4',
+      version: 'v2.4',
+      title: 'Built-in Release',
+      summary: 'Shipped update.',
+      highlights: ['Feature B'],
+      dateLabel: 'Dec 13, 2026',
+      active: true,
+      createdAtMs: 2000,
+    },
+  ];
+
+  const merged = mergeLiveAppUpdatesWithDefaults(live, builtIn);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 'live-1');
+  assert.equal(merged[1].id, 'builtin-v2-4');
+});
+

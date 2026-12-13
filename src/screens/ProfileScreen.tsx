@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   SignIn,
   SignOut,
+  Sparkle,
   Star,
   Sun,
   Trash,
@@ -51,6 +52,9 @@ interface ProfileScreenProps {
   onSignOut?: () => Promise<void>;
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
+  onOpenWhatsNew?: () => void;
+  hasUnseenUpdate?: boolean;
+  latestVersionLabel?: string;
 }
 
 const YEAR_LEVEL_OPTIONS = [
@@ -81,6 +85,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onSignOut,
   isAdmin = false,
   onOpenAdmin,
+  onOpenWhatsNew,
+  hasUnseenUpdate = false,
+  latestVersionLabel = 'v2.4',
 }) => {
   const {
     authMode,
@@ -94,8 +101,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     program,
     yearLevel,
     customIdFrontImage,
+    customPortraitPhoto,
+    customCollegeAcronym,
+    emergencyContactName,
+    emergencyContactAddress,
+    emergencyContactPhone,
     customQrPayload,
     usePhotoIdAsFront,
+    idDisplayMode,
     theme,
     language,
     favorites,
@@ -103,6 +116,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setTheme,
     setLanguage,
     setUsePhotoIdAsFront,
+    setIdDisplayMode,
     toggleFavorite,
     toggleNotificationPref,
     updateStudentProfileLocal,
@@ -120,8 +134,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       program: s.program,
       yearLevel: s.yearLevel,
       customIdFrontImage: s.customIdFrontImage,
+      customPortraitPhoto: s.customPortraitPhoto,
+      customCollegeAcronym: s.customCollegeAcronym,
+      emergencyContactName: s.emergencyContactName,
+      emergencyContactAddress: s.emergencyContactAddress,
+      emergencyContactPhone: s.emergencyContactPhone,
       customQrPayload: s.customQrPayload,
       usePhotoIdAsFront: s.usePhotoIdAsFront,
+      idDisplayMode: s.idDisplayMode,
       theme: s.theme,
       language: s.language,
       favorites: s.favorites,
@@ -129,6 +149,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setTheme: s.setTheme,
       setLanguage: s.setLanguage,
       setUsePhotoIdAsFront: s.setUsePhotoIdAsFront,
+      setIdDisplayMode: s.setIdDisplayMode,
       toggleFavorite: s.toggleFavorite,
       toggleNotificationPref: s.toggleNotificationPref,
       updateStudentProfileLocal: s.updateStudentProfileLocal,
@@ -285,9 +306,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               photoURL={photoURL}
               isUmakAccount={isUmakAccount}
               customIdFrontImage={customIdFrontImage}
+              customPortraitPhoto={customPortraitPhoto}
+              customCollegeAcronym={customCollegeAcronym}
+              emergencyContactName={emergencyContactName}
+              emergencyContactAddress={emergencyContactAddress}
+              emergencyContactPhone={emergencyContactPhone}
               customQrPayload={customQrPayload}
               usePhotoIdAsFront={usePhotoIdAsFront}
+              idDisplayMode={idDisplayMode}
               onTogglePhotoMode={() => setUsePhotoIdAsFront(!usePhotoIdAsFront)}
+              onChangeDisplayMode={setIdDisplayMode}
               onOpenIdStudio={() => setIdStudioOpen(true)}
               tapToFlipLabel={homeCopy.tapToFlip}
               tapToFrontLabel={homeCopy.tapToFront}
@@ -399,6 +427,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
             <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 space-y-3 shadow-xs">
               <InstallCard variant="row" onToast={onToast} />
+
+              {onOpenWhatsNew && (
+                <button
+                  type="button"
+                  onClick={onOpenWhatsNew}
+                  className="flex w-full min-h-[48px] items-center justify-between gap-2.5 rounded-2xl bg-blue-50/90 dark:bg-blue-500/12 border border-blue-200/80 dark:border-blue-400/25 px-3.5 text-left hover:bg-blue-100/80 dark:hover:bg-blue-500/20 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Sparkle className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="fill" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        What&apos;s New in UMak One
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                        Release {latestVersionLabel} · See recent updates &amp; fixes
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {hasUnseenUpdate && (
+                      <span className="rounded-full bg-[#FACC15] px-2 py-0.5 text-[10px] font-extrabold text-[#0B1F4B]">
+                        New
+                      </span>
+                    )}
+                    <CaretRight className="h-4 w-4 text-slate-400" weight="bold" aria-hidden="true" />
+                  </div>
+                </button>
+              )}
 
               <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
@@ -969,6 +1025,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             studentName,
             college,
             program,
+            yearLevel,
+          });
+          void onIdentityChanged?.();
+        }}
+        onExtractedProfileApply={(details) => {
+          updateStudentProfileLocal({
+            studentNumber: details.studentNumber,
+            studentName: details.studentName,
+            college: details.college,
+            program: details.program,
             yearLevel,
           });
           void onIdentityChanged?.();

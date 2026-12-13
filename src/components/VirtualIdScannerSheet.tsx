@@ -8,10 +8,12 @@ import {
   CircleNotch,
   Crop,
   IdentificationCard,
+  Image as ImageIcon,
   LockKey,
   MagicWand,
   QrCode,
   ShieldCheck,
+  Sparkle,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -19,7 +21,10 @@ import {
 } from '@phosphor-icons/react';
 import {
   captureSchoolIdFromVideo,
+  cropPortraitPhotoFromDataUrl,
   extractQrFromUploadedFile,
+  extractUmakIdFromServer,
+  fileToCompactDataUrl,
   processUploadedSchoolIdFile,
   recropSchoolIdFromQuad,
   scanLiveVideoFrameForQr,
@@ -32,46 +37,76 @@ import {
   type CardQuad,
   type DetectedCardBounds,
 } from '../lib/virtualIdScanner';
+import { resolveCollegeFromAcronym } from '../lib/umakIdPreset';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
 import { IdCornerCropEditor } from './IdCornerCropEditor';
+import { UmakIdPresetCard } from './UmakIdPresetCard';
+
+export interface ExtractedProfileUpdate {
+  studentName: string;
+  studentNumber: string;
+  college: string;
+  program: string;
+}
 
 interface VirtualIdScannerSheetProps {
   open: boolean;
   onClose: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onStudentNumberDetected?: (studentNum: string) => void;
+  onExtractedProfileApply?: (details: ExtractedProfileUpdate) => void;
 }
 
-type CameraMode = 'id-capture' | 'qr-only' | null;
+type CameraMode = 'id-capture' | 'back-capture' | 'qr-only' | null;
+type PreviewTab = 'front-preset' | 'back-preset' | 'raw-photo';
 
 export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   open,
   onClose,
   onToast,
   onStudentNumberDetected,
+  onExtractedProfileApply,
 }) => {
   const {
     studentNumber,
+    studentName,
+    college,
+    program,
+    email,
+    photoURL,
     customIdFrontImage,
+    customPortraitPhoto,
+    customCollegeAcronym,
+    emergencyContactName,
+    emergencyContactAddress,
+    emergencyContactPhone,
     customQrPayload,
     customQrSourceLabel,
-    usePhotoIdAsFront,
     saveVirtualIdVault,
     clearVirtualIdVault,
   } = useUmakStore(
     useShallow((s) => ({
       studentNumber: s.studentNumber,
+      studentName: s.studentName,
+      college: s.college,
+      program: s.program,
+      email: s.email,
+      photoURL: s.photoURL,
       customIdFrontImage: s.customIdFrontImage,
+      customPortraitPhoto: s.customPortraitPhoto,
+      customCollegeAcronym: s.customCollegeAcronym,
+      emergencyContactName: s.emergencyContactName,
+      emergencyContactAddress: s.emergencyContactAddress,
+      emergencyContactPhone: s.emergencyContactPhone,
       customQrPayload: s.customQrPayload,
       customQrSourceLabel: s.customQrSourceLabel,
-      usePhotoIdAsFront: s.usePhotoIdAsFront,
       saveVirtualIdVault: s.saveVirtualIdVault,
       clearVirtualIdVault: s.clearVirtualIdVault,
     }))
   );
 
-  // Draft images & auto-crop / 4-corner perspective studio state
+  // Raw & cropped photo state
   const [draftDigitalImage, setDraftDigitalImage] = useState<string | null>(null);
   const [draftOriginalImage, setDraftOriginalImage] = useState<string | null>(null);
   const [rawSourceImage, setRawSourceImage] = useState<string | null>(null);
@@ -79,18 +114,31 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   const [detectedBounds, setDetectedBounds] = useState<DetectedCardBounds | null>(null);
   const [activeQuad, setActiveQuad] = useState<CardQuad | null>(null);
   const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
-  const [autoCroppedFlag, setAutoCroppedFlag] = useState(false);
   const [useDigitalFilter, setUseDigitalFilter] = useState(true);
   const [showCornerEditor, setShowCornerEditor] = useState(false);
 
+  // Digitalized UMak ID Preset extracted & editable fields
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('front-preset');
+  const [draftFullName, setDraftFullName] = useState(studentName);
+  const [draftStudentNumber, setDraftStudentNumber] = useState(studentNumber ?? '');
+  const [draftCollegeAcronym, setDraftCollegeAcronym] = useState('');
+  const [draftCollegeFullName, setDraftCollegeFullName] = useState(college);
+  const [draftProgram, setDraftProgram] = useState(program);
+  const [draftPortraitPhoto, setDraftPortraitPhoto] = useState<string | null>(null);
+
+  // Back-of-ID Emergency Contact fields
+  const [draftEmergencyName, setDraftEmergencyName] = useState('');
+  const [draftEmergencyAddress, setDraftEmergencyAddress] = useState('');
+  const [draftEmergencyPhone, setDraftEmergencyPhone] = useState('');
+
+  // QR replacement state
   const [draftQr, setDraftQr] = useState<string | null>(null);
   const [draftQrSource, setDraftQrSource] = useState<string | null>(null);
-  const [draftUsePhoto, setDraftUsePhoto] = useState(true);
   const [replaceAccountQr, setReplaceAccountQr] = useState(true);
-  const [detectedIdFromQr, setDetectedIdFromQr] = useState<string | null>(null);
-  const [applyDetectedNumber, setApplyDetectedNumber] = useState(false);
+  const [syncToProfile, setSyncToProfile] = useState(true);
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processingLabel, setProcessingLabel] = useState('');
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
@@ -105,9 +153,10 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frontFileInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
-  const backQrFileInputRef = useRef<HTMLInputElement | null>(null);
+  const backIdFileInputRef = useRef<HTMLInputElement | null>(null);
+  const portraitFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const activeDraftImage = useDigitalFilter
+  const activeRawPhoto = useDigitalFilter
     ? draftDigitalImage ?? draftOriginalImage
     : draftOriginalImage ?? draftDigitalImage;
 
@@ -126,21 +175,32 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   // Initialize drafts whenever sheet opens; stop camera cleanly when closing
   useEffect(() => {
     if (open) {
+      const resolvedCol = resolveCollegeFromAcronym(customCollegeAcronym || college);
       setDraftDigitalImage(customIdFrontImage);
       setDraftOriginalImage(customIdFrontImage);
       setRawSourceImage(null);
       setDetectedBounds(null);
       setActiveQuad(null);
       setRotationDeg(0);
-      setAutoCroppedFlag(false);
       setUseDigitalFilter(true);
       setShowCornerEditor(false);
+      setPreviewTab('front-preset');
+
+      setDraftFullName(studentName || 'Makati Heron');
+      setDraftStudentNumber(studentNumber ?? 'K12345678');
+      setDraftCollegeAcronym(customCollegeAcronym || resolvedCol.acronym);
+      setDraftCollegeFullName(college || resolvedCol.fullName);
+      setDraftProgram(program || 'Bachelor of Science in Information Technology');
+      setDraftPortraitPhoto(customPortraitPhoto || null);
+
+      setDraftEmergencyName(emergencyContactName || '');
+      setDraftEmergencyAddress(emergencyContactAddress || '');
+      setDraftEmergencyPhone(emergencyContactPhone || '');
+
       setDraftQr(customQrPayload);
       setDraftQrSource(customQrSourceLabel);
-      setDraftUsePhoto(usePhotoIdAsFront);
       setReplaceAccountQr(Boolean(customQrPayload));
-      setDetectedIdFromQr(customQrPayload ? extractStudentNumberFromQr(customQrPayload) : null);
-      setApplyDetectedNumber(false);
+      setSyncToProfile(true);
       setScanNote(null);
       setScanError(null);
       setCameraError(null);
@@ -149,14 +209,21 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     }
   }, [
     open,
+    studentName,
+    studentNumber,
+    college,
+    program,
     customIdFrontImage,
+    customPortraitPhoto,
+    customCollegeAcronym,
+    emergencyContactName,
+    emergencyContactAddress,
+    emergencyContactPhone,
     customQrPayload,
     customQrSourceLabel,
-    usePhotoIdAsFront,
     stopCamera,
   ]);
 
-  // Cleanup camera stream on unmount
   useEffect(() => {
     return () => {
       if (streamRef.current) {
@@ -166,13 +233,13 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     };
   }, []);
 
-  // Re-warp & re-digitize cleanly whenever user rotates 90° or applies dragged 4-corner crop
   const applyQuadTransform = useCallback(
     async (nextQuad: CardQuad, nextRot: 0 | 90 | 180 | 270, closeEditor = false) => {
       setActiveQuad(nextQuad);
       setRotationDeg(nextRot);
       if (!rawSourceImage) return;
       setIsProcessing(true);
+      setProcessingLabel('Straightening ID crop...');
       try {
         const updated = await recropSchoolIdFromQuad(
           rawSourceImage,
@@ -187,25 +254,21 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           setDraftQrSource('Auto-extracted from Cropped ID');
           setReplaceAccountQr(true);
           if (updated.qr.extractedStudentNumber) {
-            setDetectedIdFromQr(updated.qr.extractedStudentNumber);
-            if (updated.qr.extractedStudentNumber !== studentNumber) {
-              setApplyDetectedNumber(true);
-            }
+            setDraftStudentNumber(updated.qr.extractedStudentNumber);
           }
-          onToast('School ID cropped & QR code detected!', 'success');
-        } else if (closeEditor) {
-          onToast('Corner crop & digital straighten applied!', 'success');
         }
         if (closeEditor) {
           setShowCornerEditor(false);
+          onToast('Corner crop applied!', 'success');
         }
       } catch {
         setScanError('Could not update crop. Please try adjusting the corners again.');
       } finally {
         setIsProcessing(false);
+        setProcessingLabel('');
       }
     },
-    [rawSourceImage, draftQr, studentNumber, onToast]
+    [rawSourceImage, draftQr, onToast]
   );
 
   const startCamera = useCallback(
@@ -221,7 +284,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setCameraError(
-          'Live camera preview is not supported in this browser. Tap "Upload ID Photo" or use your phone camera picker instead.'
+          'Live camera preview is not supported in this browser. Tap "Upload Front ID" or use your camera picker instead.'
         );
         nativeCameraInputRef.current?.click();
         return;
@@ -232,7 +295,6 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       try {
         let stream: MediaStream;
         try {
-          // Request portrait-oriented video stream for vertical UMak School IDs
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: facing },
@@ -243,7 +305,6 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
             audio: false,
           });
         } catch {
-          // Graceful fallback for laptops / browsers that ignore portrait aspectRatio
           stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: { ideal: facing } },
             audio: false,
@@ -258,14 +319,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       } catch {
         setCameraMode(null);
         setCameraError(
-          'Camera permission was denied or no camera is available. You can still upload a photo of your School ID below.'
+          'Camera permission was denied or no camera is available. You can upload your UMak ID photo below instead.'
         );
       }
     },
     [facingMode]
   );
 
-  // Lightweight live QR polling (600ms in qr-only, 950ms in id-capture) so camera stays smooth 60fps
+  // Lightweight live QR polling
   useEffect(() => {
     if (!cameraMode) return;
     if (!scratchCanvasRef.current) {
@@ -285,12 +346,9 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           setDraftQrSource('Scanned via Live Camera');
           setReplaceAccountQr(true);
           if (found.extractedStudentNumber) {
-            setDetectedIdFromQr(found.extractedStudentNumber);
-            if (found.extractedStudentNumber !== studentNumber) {
-              setApplyDetectedNumber(true);
-            }
+            setDraftStudentNumber(found.extractedStudentNumber);
           }
-          setScanNote('School ID QR code captured! It will replace your account QR when saved.');
+          setScanNote('School ID QR code captured! It is now embedded into your Digitalized UMak ID.');
           stopCamera();
           onToast('School ID QR code scanned!', 'success');
         }
@@ -298,9 +356,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     }, pollMs);
 
     return () => window.clearInterval(interval);
-  }, [cameraMode, onToast, stopCamera, studentNumber]);
+  }, [cameraMode, onToast, stopCamera]);
 
-  const applyProcessedResult = (
+  /**
+   * Unified Front ID pipeline:
+   * 1) Local portrait auto-crop + jsQR extraction
+   * 2) Automatic detail + 1x1 portrait headshot extraction -> populates Digitalized UMak ID Preset
+   */
+  const runFrontDigitizeFlow = async (
     result: ReturnType<typeof captureSchoolIdFromVideo>,
     sourceKind: 'capture' | 'upload'
   ) => {
@@ -311,39 +374,85 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setDetectedBounds(result.bounds);
     setActiveQuad(result.quad);
     setRotationDeg(result.appliedRotation);
-    setAutoCroppedFlag(result.autoCropped);
     setUseDigitalFilter(true);
     setShowCornerEditor(false);
-    setDraftUsePhoto(true);
+    setPreviewTab('front-preset');
 
-    const detectedQr = result.qr?.valid ? result.qr.payload : sourceKind === 'capture' ? liveQrDetected : null;
-    const cropLabel = result.autoCropped
-      ? 'Auto-cropped to portrait & digitized'
-      : 'Framed in portrait & digitized';
+    const detectedQr = result.qr?.valid
+      ? result.qr.payload
+      : sourceKind === 'capture'
+      ? liveQrDetected
+      : null;
 
     if (detectedQr) {
       setDraftQr(detectedQr);
       setDraftQrSource(
-        sourceKind === 'capture' ? 'Auto-extracted from Captured ID' : 'Auto-extracted from Uploaded ID'
+        sourceKind === 'capture'
+          ? 'Auto-extracted from Captured UMak ID'
+          : 'Auto-extracted from Uploaded UMak ID'
       );
       setReplaceAccountQr(true);
-      const extractedId =
-        result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr);
-      setDetectedIdFromQr(extractedId);
-      if (extractedId && extractedId !== studentNumber) {
-        setApplyDetectedNumber(true);
+      const idFromQr = result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr);
+      if (idFromQr) {
+        setDraftStudentNumber(idFromQr);
+      }
+    }
+
+    setProcessingLabel('Extracting UMak ID details & 1x1 portrait photo...');
+    const extractRes = await extractUmakIdFromServer(result.rawSourceDataUrl, 'front');
+
+    if (extractRes.ok) {
+      const ext = extractRes.extracted;
+      if (ext.fullName) setDraftFullName(ext.fullName);
+      if (ext.studentNumber) setDraftStudentNumber(ext.studentNumber);
+      if (ext.collegeAcronym) setDraftCollegeAcronym(ext.collegeAcronym);
+      if (ext.collegeFullName) setDraftCollegeFullName(ext.collegeFullName);
+      if (ext.program) setDraftProgram(ext.program);
+
+      try {
+        const portrait = ext.photoBox
+          ? await cropPortraitPhotoFromDataUrl(result.rawSourceDataUrl, ext.photoBox)
+          : await cropPortraitPhotoFromDataUrl(result.digitalDataUrl, null);
+        setDraftPortraitPhoto(portrait);
+      } catch {
+        // Non-fatal: student can still replace portrait photo manually
+      }
+
+      const extractedCount = [
+        ext.fullName,
+        ext.studentNumber,
+        ext.collegeAcronym,
+        ext.program,
+      ].filter(Boolean).length;
+
+      if (extractedCount > 0) {
+        setScanNote(
+          detectedQr
+            ? 'All UMak ID details, 1x1 portrait, and QR code were auto-extracted into your Digitalized UMak ID! Review below and tap Save.'
+            : 'UMak ID details and 1x1 portrait were auto-extracted into your Digitalized UMak ID! You can also scan/upload the back of your ID below.'
+        );
+        onToast('Digitalized UMak ID ready!', 'success');
+      } else {
+        setScanNote(
+          'Your ID photo was cropped. We could not clearly read the text — review or edit your UMak ID details below.'
+        );
+      }
+    } else {
+      // Offline or extractor unavailable: still crop standard UMak ID portrait zone from straightened card
+      try {
+        const fallbackPortrait = await cropPortraitPhotoFromDataUrl(result.digitalDataUrl, null);
+        setDraftPortraitPhoto(fallbackPortrait);
+      } catch {
+        // ignore
       }
       setScanNote(
-        `${cropLabel}, and your School ID QR code was detected! Tap "Adjust Corners" anytime if you want to fine-tune the edges.`
-      );
-      onToast('School ID auto-cropped & QR detected!', 'success');
-    } else {
-      setScanNote(
-        `${cropLabel}! Tap "Adjust Corners" if any edge needs fine-tuning, or scan the back of your ID for its QR code below.`
+        detectedQr
+          ? `ID QR code detected! ${extractRes.error}`
+          : extractRes.error
       );
       onToast(
-        sourceKind === 'capture' ? 'School ID captured & digitized!' : 'School ID auto-cropped & digitized!',
-        'success'
+        detectedQr ? 'School ID QR detected! Review your Digital ID details.' : 'Photo captured — verify details below.',
+        'info'
       );
     }
   };
@@ -351,20 +460,32 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   const handleCapturePhoto = () => {
     const video = videoRef.current;
     if (!video) return;
+    const activeMode = cameraMode;
     setIsProcessing(true);
+    setProcessingLabel(
+      activeMode === 'back-capture'
+        ? 'Reading Back of UMak ID (Emergency Contact)...'
+        : 'Capturing & scanning your UMak ID...'
+    );
     setScanError(null);
 
-    // Yield 1 frame so the processing spinner paints smoothly before canvas work
     window.requestAnimationFrame(() => {
-      try {
-        const result = captureSchoolIdFromVideo(video);
-        applyProcessedResult(result, 'capture');
-        stopCamera();
-      } catch {
-        setScanError('Could not capture photo from camera. Please try again or upload an image.');
-      } finally {
-        setIsProcessing(false);
-      }
+      void (async () => {
+        try {
+          const result = captureSchoolIdFromVideo(video);
+          stopCamera();
+          if (activeMode === 'back-capture') {
+            await runBackExtractFlow(result.rawSourceDataUrl, result.qr?.valid ? result.qr.payload : null);
+          } else {
+            await runFrontDigitizeFlow(result, 'capture');
+          }
+        } catch {
+          setScanError('Could not capture photo from camera. Please try again or upload an image.');
+        } finally {
+          setIsProcessing(false);
+          setProcessingLabel('');
+        }
+      })();
     });
   };
 
@@ -379,50 +500,83 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     }
 
     setIsProcessing(true);
+    setProcessingLabel('Scanning UMak ID photo & QR code...');
     setScanError(null);
     setScanNote(null);
 
     try {
       const result = await processUploadedSchoolIdFile(file);
-      applyProcessedResult(result, 'upload');
+      await runFrontDigitizeFlow(result, 'upload');
     } catch {
-      setScanError('Unable to read that image. Please try another photo of your School ID.');
+      setScanError('Unable to read that image. Please try another photo of your UMak ID.');
     } finally {
       setIsProcessing(false);
+      setProcessingLabel('');
     }
   };
 
-  const handleBackQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const runBackExtractFlow = async (backDataUrl: string, detectedQrPayload: string | null) => {
+    setPreviewTab('back-preset');
+    if (detectedQrPayload) {
+      setDraftQr(detectedQrPayload);
+      setDraftQrSource('Extracted from Back of UMak ID');
+      setReplaceAccountQr(true);
+    }
+
+    const extractRes = await extractUmakIdFromServer(backDataUrl, 'back');
+    if (extractRes.ok) {
+      const ext = extractRes.extracted;
+      if (ext.emergencyName) setDraftEmergencyName(ext.emergencyName);
+      if (ext.emergencyAddress) setDraftEmergencyAddress(ext.emergencyAddress);
+      if (ext.emergencyContact) setDraftEmergencyPhone(ext.emergencyContact);
+      setScanNote(
+        ext.emergencyName || ext.emergencyContact
+          ? 'Emergency contact details from the back of your UMak ID were auto-filled!'
+          : 'Back of ID scanned — verify or type your emergency contact details below.'
+      );
+      onToast('Back of UMak ID extracted!', 'success');
+    } else if (detectedQrPayload) {
+      setScanNote('School ID QR code extracted from the back of your ID!');
+      onToast('School ID QR extracted!', 'success');
+    } else {
+      setScanNote(extractRes.error);
+    }
+  };
+
+  const handleBackIdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
     setIsProcessing(true);
+    setProcessingLabel('Reading Back of UMak ID & checking QR...');
     setScanError(null);
 
     try {
-      const qr = await extractQrFromUploadedFile(file);
-      if (qr?.valid) {
-        setDraftQr(qr.payload);
-        setDraftQrSource('Extracted from Back of School ID');
-        setReplaceAccountQr(true);
-        setDetectedIdFromQr(qr.extractedStudentNumber);
-        if (qr.extractedStudentNumber && qr.extractedStudentNumber !== studentNumber) {
-          setApplyDetectedNumber(true);
-        }
-        setScanNote(
-          'School ID QR code detected! It will replace your account QR when you tap Save.'
-        );
-        onToast('School ID QR code extracted!', 'success');
-      } else {
-        setScanError(
-          'Could not detect a QR code in that photo. Make sure the QR code is well-lit, sharp, and centered, then try again.'
-        );
-      }
+      const [qr, compactBack] = await Promise.all([
+        extractQrFromUploadedFile(file),
+        fileToCompactDataUrl(file, 960, 0.82),
+      ]);
+      await runBackExtractFlow(compactBack, qr?.valid ? qr.payload : null);
     } catch {
-      setScanError('Unable to process that QR image. Please try a clearer photo.');
+      setScanError('Unable to process that Back ID image. Please try a clearer photo.');
     } finally {
       setIsProcessing(false);
+      setProcessingLabel('');
+    }
+  };
+
+  const handlePortraitPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compact = await fileToCompactDataUrl(file, 420, 0.88);
+      setDraftPortraitPhoto(compact);
+      setPreviewTab('front-preset');
+      onToast('1x1 ID portrait photo updated!', 'success');
+    } catch {
+      setScanError('Could not load that portrait image.');
     }
   };
 
@@ -434,21 +588,43 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
   const handleSave = () => {
     const finalQr = replaceAccountQr && draftQr ? draftQr : null;
+    const resolvedCollege = resolveCollegeFromAcronym(
+      draftCollegeAcronym.trim() || draftCollegeFullName.trim() || college
+    );
+    const cleanName = draftFullName.trim() || studentName || 'Makati Heron';
+    const cleanNum = (draftStudentNumber.trim() || studentNumber || 'K12345678').toUpperCase();
+    const cleanProgram = draftProgram.trim() || program;
+
     saveVirtualIdVault({
-      customIdFrontImage: activeDraftImage,
+      customIdFrontImage: activeRawPhoto,
+      customPortraitPhoto: draftPortraitPhoto,
+      customCollegeAcronym: resolvedCollege.acronym,
+      emergencyContactName: draftEmergencyName.trim(),
+      emergencyContactAddress: draftEmergencyAddress.trim(),
+      emergencyContactPhone: draftEmergencyPhone.trim(),
       customQrPayload: finalQr,
-      customQrSourceLabel: finalQr ? draftQrSource || 'School ID QR' : null,
-      usePhotoIdAsFront: Boolean(activeDraftImage) && draftUsePhoto,
+      customQrSourceLabel: finalQr ? draftQrSource || 'UMak School ID QR' : null,
+      usePhotoIdAsFront: true,
+      idDisplayMode: 'preset',
     });
 
-    if (applyDetectedNumber && detectedIdFromQr && onStudentNumberDetected) {
-      onStudentNumberDetected(detectedIdFromQr);
+    if (syncToProfile) {
+      if (onExtractedProfileApply) {
+        onExtractedProfileApply({
+          studentName: cleanName,
+          studentNumber: cleanNum,
+          college: draftCollegeFullName.trim() || resolvedCollege.fullName,
+          program: cleanProgram,
+        });
+      } else if (onStudentNumberDetected && cleanNum !== studentNumber) {
+        onStudentNumberDetected(cleanNum);
+      }
     }
 
     onToast(
       finalQr
-        ? 'Portrait Virtual ID & replaced QR saved privately on this device'
-        : 'Portrait Virtual ID saved privately on this device',
+        ? 'Digitalized UMak ID & School ID QR saved privately on this device'
+        : 'Digitalized UMak ID saved privately on this device',
       'success'
     );
     onClose();
@@ -462,30 +638,38 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setDetectedBounds(null);
     setActiveQuad(null);
     setShowCornerEditor(false);
+    setDraftPortraitPhoto(null);
+    setDraftEmergencyName('');
+    setDraftEmergencyAddress('');
+    setDraftEmergencyPhone('');
     setDraftQr(null);
     setDraftQrSource(null);
     setReplaceAccountQr(false);
-    setDetectedIdFromQr(null);
-    setApplyDetectedNumber(false);
     setScanNote(null);
     setScanError(null);
-    onToast('Saved School ID removed & default account QR restored', 'info');
+    onToast('Saved Digitalized UMak ID removed & default QR restored', 'info');
   };
+
+  const activeQrForPreview =
+    replaceAccountQr && draftQr
+      ? draftQr
+      : `UMAK-ONE:${(draftStudentNumber || studentNumber || 'K12345678').toUpperCase()}:${email || 'student@umak.edu.ph'}`;
 
   const qrSvgPreview = useMemo(
     () => (draftQr ? buildScannableQrSvgData(draftQr) : null),
     [draftQr]
   );
 
-  const hasSavedVault = Boolean(customIdFrontImage || customQrPayload);
-  const canSave = Boolean(activeDraftImage || (replaceAccountQr && draftQr));
+  const hasSavedVault = Boolean(
+    customIdFrontImage || customPortraitPhoto || customQrPayload || customCollegeAcronym
+  );
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Virtual School ID Studio"
-      subtitle="Portrait auto-crop, digital finish & School ID QR sync"
+      title="Digitalized UMak ID Studio"
+      subtitle="Capture or upload your UMak ID to auto-fill the official digital preset"
       footer={
         <div className="flex items-center gap-2.5">
           {hasSavedVault && (
@@ -501,18 +685,18 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           )}
           <button
             type="button"
-            disabled={!canSave || isProcessing}
+            disabled={isProcessing || !draftFullName.trim() || !draftStudentNumber.trim()}
             onClick={handleSave}
             className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-bold text-white shadow-md shadow-blue-600/25 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
           >
             <CheckCircle className="h-4.5 w-4.5" weight="fill" aria-hidden="true" />
-            <span>Save Virtual ID</span>
+            <span>Save Digital UMak ID</span>
           </button>
         </div>
       }
     >
       <div className="space-y-4">
-        {/* Prominent On-Device Privacy & Safety Assurance */}
+        {/* Honest Privacy & Data Safety Assurance */}
         <section
           aria-label="Privacy and data safety assurance"
           className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-500/12 border border-emerald-200 dark:border-emerald-400/25 p-3.5 space-y-2"
@@ -523,22 +707,22 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-emerald-950 dark:text-emerald-200">
-                Your ID &amp; Data Stay 100% Private on This Device
+                Your Digital UMak ID Stays Private on This Device
               </p>
               <p className="mt-0.5 text-[11.5px] text-emerald-900/90 dark:text-emerald-100/85 leading-relaxed">
-                Auto-cropping, digitalization, and QR scanning happen{' '}
-                <strong>100% locally inside your browser</strong> — never uploaded to any server or cloud database. Delete anytime in one tap.
+                Your portrait, emergency contact, and QR are stored{' '}
+                <strong>exclusively on this device</strong>. Auto-extraction reads text transiently when online and <strong>never saves your ID photo</strong> on any server or database.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
             <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-emerald-500/15 px-2 py-0.5">
               <LockKey className="h-3 w-3" weight="fill" aria-hidden="true" />
-              Zero Cloud Upload
+              On-Device Vault
             </span>
             <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-emerald-500/15 px-2 py-0.5">
-              <Crop className="h-3 w-3" weight="bold" aria-hidden="true" />
-              Smart Auto-Crop
+              <Sparkle className="h-3 w-3" weight="fill" aria-hidden="true" />
+              Auto-Fill UMak Preset
             </span>
             <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-emerald-500/15 px-2 py-0.5">
               <QrCode className="h-3 w-3" weight="bold" aria-hidden="true" />
@@ -552,7 +736,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           ref={frontFileInputRef}
           type="file"
           accept="image/*"
-          aria-label="Upload School ID photo"
+          aria-label="Upload Front UMak ID photo"
           onChange={(e) => void handleFrontUpload(e)}
           className="hidden"
         />
@@ -561,23 +745,30 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           type="file"
           accept="image/*"
           capture="environment"
-          aria-label="Capture School ID with device camera"
+          aria-label="Capture UMak ID with device camera"
           onChange={(e) => void handleFrontUpload(e)}
           className="hidden"
         />
         <input
-          ref={backQrFileInputRef}
+          ref={backIdFileInputRef}
           type="file"
           accept="image/*"
-          aria-label="Upload School ID back side for QR code"
-          onChange={(e) => void handleBackQrUpload(e)}
+          aria-label="Upload Back of UMak ID photo"
+          onChange={(e) => void handleBackIdUpload(e)}
+          className="hidden"
+        />
+        <input
+          ref={portraitFileInputRef}
+          type="file"
+          accept="image/*"
+          aria-label="Upload 1x1 student portrait photo"
+          onChange={(e) => void handlePortraitPhotoUpload(e)}
           className="hidden"
         />
 
         {/* PORTRAIT Live Camera Viewfinder */}
         {cameraMode ? (
           <div className="rounded-2xl overflow-hidden bg-[#071433] border border-slate-700/80 shadow-lg space-y-3 p-3.5">
-            {/* Clean Header Bar ABOVE Viewfinder (zero overlap on guide frame!) */}
             <div className="flex items-center justify-between gap-2">
               <span
                 className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-bold ${
@@ -592,7 +783,9 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                     ? 'QR Code Detected!'
                     : cameraMode === 'qr-only'
                     ? 'Point camera at School ID QR'
-                    : 'Portrait ID Mode · Auto-crops off-center IDs'}
+                    : cameraMode === 'back-capture'
+                    ? 'Capture Back of UMak ID (Emergency Info)'
+                    : 'Capture Front UMak ID · Auto-fills Preset'}
                 </span>
               </span>
               <button
@@ -605,13 +798,12 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               </button>
             </div>
 
-            {/* Vertical Portrait CR80 Viewfinder (54:85.6 ratio) */}
             <div
               data-testid="portrait-id-viewfinder"
               className={`relative mx-auto w-full overflow-hidden rounded-2xl bg-black border border-white/10 ${
                 cameraMode === 'qr-only'
                   ? 'max-w-[260px] aspect-square'
-                  : 'max-w-[250px] aspect-[54/85.6]'
+                  : 'max-w-[246px] aspect-[54/85.6]'
               }`}
             >
               <video
@@ -621,8 +813,6 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 autoPlay
                 className="h-full w-full object-cover"
               />
-
-              {/* Crisp Corner Alignment Brackets (non-obstructive) */}
               <div className="pointer-events-none absolute inset-3.5">
                 <div className="absolute top-0 left-0 h-7 w-7 rounded-tl-xl border-t-[3px] border-l-[3px] border-[#FACC15]" />
                 <div className="absolute top-0 right-0 h-7 w-7 rounded-tr-xl border-t-[3px] border-r-[3px] border-[#FACC15]" />
@@ -630,11 +820,10 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 <div className="absolute bottom-0 right-0 h-7 w-7 rounded-br-xl border-b-[3px] border-r-[3px] border-[#FACC15]" />
                 <div className="absolute inset-0 rounded-xl border border-dashed border-[#FACC15]/45" />
               </div>
-
-              {cameraMode === 'id-capture' && (
+              {cameraMode !== 'qr-only' && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
                   <span className="rounded-full bg-[#060E21]/85 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FEF08A] uppercase">
-                    Vertical UMak ID
+                    {cameraMode === 'back-capture' ? 'Back of UMak ID' : 'Front of UMak ID'}
                   </span>
                 </div>
               )}
@@ -654,7 +843,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 <CameraRotate className="h-4 w-4" weight="duotone" aria-hidden="true" />
                 <span>Flip</span>
               </button>
-              {cameraMode === 'id-capture' ? (
+              {cameraMode !== 'qr-only' ? (
                 <button
                   type="button"
                   disabled={isProcessing}
@@ -662,7 +851,11 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                   className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-4 text-xs font-extrabold text-[#0B1F4B] hover:bg-[#FEF08A] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
                 >
                   <Camera className="h-4.5 w-4.5" weight="fill" aria-hidden="true" />
-                  <span>Capture &amp; Auto-Crop ID</span>
+                  <span>
+                    {cameraMode === 'back-capture'
+                      ? 'Capture Back & Extract'
+                      : 'Capture & Auto-Digitize ID'}
+                  </span>
                 </button>
               ) : (
                 <p className="flex-1 text-center text-xs font-medium text-blue-100">
@@ -672,34 +865,56 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
             </div>
           </div>
         ) : (
-          /* Primary Capture / Upload Buttons */
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => void startCamera('id-capture')}
-              className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#1D4ED8] px-3 py-2.5 text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
-            >
-              <Camera className="h-5 w-5" weight="duotone" aria-hidden="true" />
-              <span className="text-xs font-bold">Capture Portrait ID</span>
-            </button>
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => frontFileInputRef.current?.click()}
-              className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/6 px-3 py-2.5 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/12 active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
-            >
-              <UploadSimple className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-              <span className="text-xs font-bold">Upload ID Photo</span>
-            </button>
+          /* Primary Front Capture / Upload Buttons + Back of ID Option */
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => void startCamera('id-capture')}
+                className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#1D4ED8] px-3 py-2.5 text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="h-5 w-5" weight="duotone" aria-hidden="true" />
+                <span className="text-xs font-bold">Capture Front ID</span>
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => frontFileInputRef.current?.click()}
+                className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/6 px-3 py-2.5 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/12 active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+              >
+                <UploadSimple className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <span className="text-xs font-bold">Upload Front ID</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => void startCamera('back-capture')}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 px-2.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/12 transition cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <span>Capture Back ID</span>
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => backIdFileInputRef.current?.click()}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 px-2.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/12 transition cursor-pointer disabled:opacity-50"
+              >
+                <UploadSimple className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <span>Upload Back ID</span>
+              </button>
+            </div>
           </div>
         )}
 
         {/* Loading indicator */}
         {isProcessing && (
           <div className="flex items-center justify-center gap-2 rounded-2xl bg-blue-50 dark:bg-blue-500/12 p-3 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200">
-            <CircleNotch className="h-4 w-4 animate-spin" weight="bold" aria-hidden="true" />
-            <span>Auto-cropping, digitizing ID &amp; scanning QR on-device...</span>
+            <CircleNotch className="h-4 w-4 animate-spin shrink-0" weight="bold" aria-hidden="true" />
+            <span>{processingLabel || 'Auto-extracting your UMak ID details...'}</span>
           </div>
         )}
 
@@ -725,121 +940,300 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           </div>
         )}
 
-        {/* PORTRAIT Auto-Cropped & Digitized School ID Preview */}
-        {activeDraftImage && (
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <IdentificationCard className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                  Portrait Virtual School ID
-                </p>
-                {autoCroppedFlag && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0">
-                    Auto-Cropped
-                  </span>
-                )}
-              </div>
+        {/* LIVE DIGITALIZED UMAK ID PRESET PREVIEW (FRONT / BACK / RAW SCAN) */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <IdentificationCard className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                Digitalized UMak ID Preview
+              </p>
+            </div>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-200/75 dark:bg-white/10 p-0.5">
               <button
                 type="button"
                 onClick={() => {
-                  setDraftDigitalImage(null);
-                  setDraftOriginalImage(null);
-                  setRawSourceImage(null);
-                  setActiveQuad(null);
                   setShowCornerEditor(false);
+                  setPreviewTab('front-preset');
                 }}
-                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0"
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  previewTab === 'front-preset'
+                    ? 'bg-[#1B365D] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                Remove
+                Front
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCornerEditor(false);
+                  setPreviewTab('back-preset');
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  previewTab === 'back-preset'
+                    ? 'bg-[#1B365D] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Back
+              </button>
+              {activeRawPhoto && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('raw-photo')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                    previewTab === 'raw-photo'
+                      ? 'bg-[#1D4ED8] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Photo
+                </button>
+              )}
+            </div>
+          </div>
+
+          {previewTab === 'raw-photo' && showCornerEditor && rawSourceImage && activeQuad && detectedBounds ? (
+            <IdCornerCropEditor
+              rawSourceDataUrl={rawSourceImage}
+              rawSourceAspect={rawSourceAspect}
+              quad={activeQuad}
+              autoDetectedQuad={detectedBounds.quad}
+              onChangeQuad={(next) => setActiveQuad(next)}
+              onApply={(finalQuad) => void applyQuadTransform(finalQuad, rotationDeg, true)}
+              onResetFull={() => setActiveQuad(quadFromRect(0.01, 0.01, 0.98, 0.98))}
+            />
+          ) : (
+            <div className="flex justify-center py-1">
+              <div className="w-[218px] sm:w-[238px]">
+                {previewTab === 'raw-photo' && activeRawPhoto ? (
+                  <div
+                    data-testid="portrait-id-preview"
+                    className="relative aspect-[54/85.6] w-full overflow-hidden rounded-[18px] border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#0B1F4B] shadow-lg"
+                  >
+                    <img
+                      src={activeRawPhoto}
+                      alt="Scanned Portrait UMak School ID preview"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <UmakIdPresetCard
+                    side={previewTab === 'back-preset' ? 'back' : 'front'}
+                    size="preview"
+                    fullName={draftFullName}
+                    studentNumber={draftStudentNumber}
+                    collegeAcronym={draftCollegeAcronym}
+                    collegeName={draftCollegeFullName}
+                    program={draftProgram}
+                    portraitPhotoUrl={draftPortraitPhoto || photoURL || null}
+                    qrPayload={activeQrForPreview}
+                    emergencyName={draftEmergencyName}
+                    emergencyAddress={draftEmergencyAddress}
+                    emergencyContact={draftEmergencyPhone}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Raw photo crop controls only when inspecting Raw Photo tab */}
+          {previewTab === 'raw-photo' && rawSourceImage && activeQuad && (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setUseDigitalFilter((prev) => !prev)}
+                className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                  useDigitalFilter
+                    ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                    : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <MagicWand className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+                <span>{useDigitalFilter ? 'Digital On' : 'Original'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleRotate90}
+                className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/8 px-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer disabled:opacity-50"
+              >
+                <ArrowClockwise className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
+                <span>Rotate 90°</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCornerEditor((prev) => !prev)}
+                className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                  showCornerEditor
+                    ? 'bg-amber-100 dark:bg-amber-400/20 border-amber-300 dark:border-amber-400/35 text-amber-900 dark:text-[#FEF08A]'
+                    : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Crop className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                <span>{showCornerEditor ? 'Preview' : 'Corners'}</span>
               </button>
             </div>
+          )}
 
-            {/* Interactive 4-Corner Crop Editor OR Portrait CR80 Card Preview */}
-            {showCornerEditor && rawSourceImage && activeQuad && detectedBounds ? (
-              <IdCornerCropEditor
-                rawSourceDataUrl={rawSourceImage}
-                rawSourceAspect={rawSourceAspect}
-                quad={activeQuad}
-                autoDetectedQuad={detectedBounds.quad}
-                onChangeQuad={(next) => setActiveQuad(next)}
-                onApply={(finalQuad) => void applyQuadTransform(finalQuad, rotationDeg, true)}
-                onResetFull={() => setActiveQuad(quadFromRect(0.01, 0.01, 0.98, 0.98))}
-              />
-            ) : (
-              <div className="flex justify-center py-1">
-                <div
-                  data-testid="portrait-id-preview"
-                  className="relative w-[190px] sm:w-[214px] aspect-[54/85.6] overflow-hidden rounded-2xl border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#0B1F4B] shadow-lg"
-                >
-                  <img
-                    src={activeDraftImage}
-                    alt="Digitized Portrait UMak School ID preview"
-                    className="h-full w-full object-cover"
-                  />
-                  {/* Subtle studio sheen highlight */}
-                  {useDigitalFilter && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/15"
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Instant Digital Studio Controls (Digital Filter / Rotate / 4-Corner Adjust) */}
-            {rawSourceImage && activeQuad && (
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setUseDigitalFilter((prev) => !prev)}
-                  className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
-                    useDigitalFilter
-                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                      : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <MagicWand className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
-                  <span>{useDigitalFilter ? 'Digital On' : 'Original'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={handleRotate90}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/8 px-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer disabled:opacity-50"
-                >
-                  <ArrowClockwise className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
-                  <span>Rotate 90°</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCornerEditor((prev) => !prev)}
-                  className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
-                    showCornerEditor
-                      ? 'bg-amber-100 dark:bg-amber-400/20 border-amber-300 dark:border-amber-400/35 text-amber-900 dark:text-[#FEF08A]'
-                      : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Crop className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                  <span>{showCornerEditor ? 'Preview' : 'Adjust Corners'}</span>
-                </button>
-              </div>
-            )}
-
-            <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                Show this digitized portrait ID on my Virtual ID card
-              </span>
-              <input
-                type="checkbox"
-                checked={draftUsePhoto}
-                onChange={(e) => setDraftUsePhoto(e.target.checked)}
-                className="h-4.5 w-4.5 rounded accent-[#1D4ED8] cursor-pointer"
-              />
-            </label>
+          {/* Quick 1x1 Portrait Photo Replacement Row */}
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-white/10">
+            <span className="text-[11px] text-slate-600 dark:text-slate-300">
+              {draftPortraitPhoto
+                ? '1x1 portrait cropped from your ID'
+                : 'Auto-crops 1x1 photo on scan, or pick one:'}
+            </span>
+            <button
+              type="button"
+              onClick={() => portraitFileInputRef.current?.click()}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 px-2.5 text-[11px] font-bold text-[#1D4ED8] dark:text-[#FACC15] hover:bg-slate-100 dark:hover:bg-white/15 cursor-pointer shrink-0"
+            >
+              <ImageIcon className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+              <span>{draftPortraitPhoto ? 'Change 1x1 Photo' : 'Add 1x1 Photo'}</span>
+            </button>
           </div>
-        )}
+        </div>
+
+        {/* AUTO-EXTRACTED DIGITAL UMAK ID DETAILS (EDITABLE) */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-slate-900 dark:text-white">
+              Extracted UMak ID Details
+            </p>
+            <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+              Live updates preset
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor="preset-full-name"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+              >
+                Full Name
+              </label>
+              <input
+                id="preset-full-name"
+                type="text"
+                maxLength={80}
+                value={draftFullName}
+                onChange={(e) => setDraftFullName(e.target.value)}
+                placeholder="e.g. DARRYL JAY T. CASTILLO"
+                className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              <div className="col-span-3">
+                <label
+                  htmlFor="preset-student-num"
+                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  Student No.
+                </label>
+                <input
+                  id="preset-student-num"
+                  type="text"
+                  maxLength={24}
+                  value={draftStudentNumber}
+                  onChange={(e) => setDraftStudentNumber(e.target.value.toUpperCase())}
+                  placeholder="A12549628"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-mono font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+                />
+              </div>
+              <div className="col-span-2">
+                <label
+                  htmlFor="preset-college-code"
+                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+                >
+                  College
+                </label>
+                <input
+                  id="preset-college-code"
+                  type="text"
+                  maxLength={10}
+                  value={draftCollegeAcronym}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase();
+                    setDraftCollegeAcronym(val);
+                    const resolved = resolveCollegeFromAcronym(val);
+                    setDraftCollegeFullName(resolved.fullName);
+                  }}
+                  placeholder="CCIS"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2.5 text-xs font-extrabold uppercase text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="preset-program"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+            >
+              Degree Program / Course
+            </label>
+            <input
+              id="preset-program"
+              type="text"
+              maxLength={120}
+              value={draftProgram}
+              onChange={(e) => setDraftProgram(e.target.value)}
+              placeholder="BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY"
+              className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-medium text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            />
+          </div>
+
+          {/* Back-of-ID Emergency Contact Details */}
+          <div className="pt-2 border-t border-slate-200/70 dark:border-white/10 space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Back of ID · In Case of Emergency (Optional)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                maxLength={80}
+                value={draftEmergencyName}
+                onChange={(e) => setDraftEmergencyName(e.target.value)}
+                placeholder="Emergency Contact Name"
+                aria-label="Emergency Contact Name"
+                className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+              <input
+                type="text"
+                maxLength={32}
+                value={draftEmergencyPhone}
+                onChange={(e) => setDraftEmergencyPhone(e.target.value)}
+                placeholder="Contact Number (e.g. 09XX...)"
+                aria-label="Emergency Contact Number"
+                className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-mono text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+            </div>
+            <input
+              type="text"
+              maxLength={180}
+              value={draftEmergencyAddress}
+              onChange={(e) => setDraftEmergencyAddress(e.target.value)}
+              placeholder="Emergency Contact Address"
+              aria-label="Emergency Contact Address"
+              className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            />
+          </div>
+
+          <label className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200/70 dark:border-white/10 cursor-pointer">
+            <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+              Update my UMak One profile with these extracted details
+            </span>
+            <input
+              type="checkbox"
+              checked={syncToProfile}
+              onChange={(e) => setSyncToProfile(e.target.checked)}
+              className="h-4.5 w-4.5 rounded accent-[#1D4ED8] cursor-pointer"
+            />
+          </label>
+        </div>
 
         {/* Extracted School ID QR Replacement Section */}
         <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5 space-y-3">
@@ -863,23 +1257,23 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 <div className="rounded-xl bg-white p-2 border border-slate-200 shadow-xs shrink-0">
                   <svg
                     viewBox={`0 0 ${qrSvgPreview.size} ${qrSvgPreview.size}`}
-                    className="h-18 w-18"
+                    className="h-16 w-16"
                     role="img"
                     aria-label="Extracted School ID QR code preview"
                   >
                     <rect width={qrSvgPreview.size} height={qrSvgPreview.size} fill="#FFFFFF" />
-                    <path d={qrSvgPreview.path} fill="#0B1F4B" />
+                    <path d={qrSvgPreview.path} fill="#1B365D" />
                   </svg>
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {draftQrSource || 'Extracted from School ID'}
+                    {draftQrSource || 'Extracted from UMak ID'}
                   </p>
                   <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">
                     {maskSensitiveQrPreview(draftQr)}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                    Real ISO-scannable QR ready to replace your default account QR.
+                    Embedded right into the bottom-right corner of your Digitalized UMak ID.
                   </p>
                 </div>
               </div>
@@ -896,37 +1290,19 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 />
               </label>
 
-              {detectedIdFromQr && detectedIdFromQr !== studentNumber && (
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-xs text-slate-600 dark:text-slate-300">
-                    Update Student Number to{' '}
-                    <strong className="font-mono text-slate-900 dark:text-white">
-                      {detectedIdFromQr}
-                    </strong>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={applyDetectedNumber}
-                    onChange={(e) => setApplyDetectedNumber(e.target.checked)}
-                    className="h-4.5 w-4.5 rounded accent-[#1D4ED8] cursor-pointer"
-                  />
-                </label>
-              )}
-
               <div className="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => backQrFileInputRef.current?.click()}
+                  onClick={() => void startCamera('qr-only')}
                   className="text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
                 >
-                  Scan a different QR photo
+                  Rescan QR via camera
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setDraftQr(null);
                     setReplaceAccountQr(false);
-                    setDetectedIdFromQr(null);
                   }}
                   className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 cursor-pointer"
                 >
@@ -935,30 +1311,19 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                When you capture or upload your ID, UMak One automatically checks for a QR code. If your QR code is on the <strong>back of your School ID</strong>, scan or upload it here:
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-600 dark:text-slate-300 flex-1 min-w-[180px]">
+                No custom QR detected yet. Scanning your Front UMak ID automatically extracts its QR, or scan directly:
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => void startCamera('qr-only')}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer"
-                >
-                  <Camera className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                  <span>Scan Back QR</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => backQrFileInputRef.current?.click()}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer"
-                >
-                  <UploadSimple className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                  <span>Upload Back QR</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => void startCamera('qr-only')}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer shrink-0"
+              >
+                <Camera className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <span>Scan QR Only</span>
+              </button>
             </div>
           )}
         </div>

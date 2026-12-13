@@ -14,11 +14,19 @@ export interface NotificationPrefs {
   campusAdvisories: boolean;
 }
 
+export type IdDisplayMode = 'preset' | 'photo' | 'pass';
+
 export interface VirtualIdVaultPayload {
   customIdFrontImage: string | null;
+  customPortraitPhoto?: string | null;
+  customCollegeAcronym?: string | null;
+  emergencyContactName?: string;
+  emergencyContactAddress?: string;
+  emergencyContactPhone?: string;
   customQrPayload: string | null;
   customQrSourceLabel: string | null;
   usePhotoIdAsFront: boolean;
+  idDisplayMode?: IdDisplayMode;
 }
 
 export interface UmakState {
@@ -37,15 +45,22 @@ export interface UmakState {
 
   // Local-only Private Virtual School ID Vault (NEVER synced to cloud)
   customIdFrontImage: string | null;
+  customPortraitPhoto: string | null;
+  customCollegeAcronym: string | null;
+  emergencyContactName: string;
+  emergencyContactAddress: string;
+  emergencyContactPhone: string;
   customQrPayload: string | null;
   customQrSourceLabel: string | null;
   customIdUpdatedAt: string | null;
   usePhotoIdAsFront: boolean;
+  idDisplayMode: IdDisplayMode;
 
-  // Preferences
+  // Preferences & Release Notes tracking
   theme: ThemeMode;
   language: Language;
   notificationPrefs: NotificationPrefs;
+  lastSeenUpdateId: string | null;
 
   // Saved offline student data
   favorites: string[];
@@ -82,7 +97,9 @@ export interface UmakState {
   }) => void;
   saveVirtualIdVault: (payload: VirtualIdVaultPayload) => void;
   setUsePhotoIdAsFront: (enabled: boolean) => void;
+  setIdDisplayMode: (mode: IdDisplayMode) => void;
   clearVirtualIdVault: () => void;
+  markUpdateSeen: (updateId: string) => void;
   signOut: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (language: Language) => void;
@@ -96,23 +113,40 @@ export interface UmakState {
 
 const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
 const PHOTO_VAULT_KEY = 'umak-one-id-photo-v1';
+const PORTRAIT_VAULT_KEY = 'umak-one-id-portrait-v1';
 
-function readLocalPhotoVault(): string | null {
+function readLocalKey(key: string): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const dedicated = window.localStorage.getItem(PHOTO_VAULT_KEY);
-    if (dedicated) return dedicated;
-    // One-time migration fallback from legacy combined storage key
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalKey(key: string, value: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) {
+      window.localStorage.setItem(key, value);
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch (err) {
+    console.warn(`Local vault write skipped (${key}):`, err);
+  }
+}
+
+function readLocalPhotoVault(): string | null {
+  const dedicated = readLocalKey(PHOTO_VAULT_KEY);
+  if (dedicated) return dedicated;
+  try {
     const legacyRaw = window.localStorage.getItem('umak-one-storage-v2');
     if (legacyRaw) {
       const parsed = JSON.parse(legacyRaw) as { state?: { customIdFrontImage?: string | null } };
       const legacyImg = parsed?.state?.customIdFrontImage ?? null;
       if (legacyImg) {
-        try {
-          window.localStorage.setItem(PHOTO_VAULT_KEY, legacyImg);
-        } catch {
-          // ignore quota error
-        }
+        writeLocalKey(PHOTO_VAULT_KEY, legacyImg);
         return legacyImg;
       }
     }
@@ -123,16 +157,7 @@ function readLocalPhotoVault(): string | null {
 }
 
 function writeLocalPhotoVault(imageDataUrl: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (imageDataUrl) {
-      window.localStorage.setItem(PHOTO_VAULT_KEY, imageDataUrl);
-    } else {
-      window.localStorage.removeItem(PHOTO_VAULT_KEY);
-    }
-  } catch (err) {
-    console.warn('Local ID photo write skipped (quota or restricted mode):', err);
-  }
+  writeLocalKey(PHOTO_VAULT_KEY, imageDataUrl);
 }
 
 const safeLocalStorage: StateStorage = {
@@ -174,10 +199,16 @@ export const useUmakStore = create<UmakState>()(
       program: 'BS Computer Science',
       yearLevel: '3rd Year',
       customIdFrontImage: readLocalPhotoVault(),
+      customPortraitPhoto: readLocalKey(PORTRAIT_VAULT_KEY),
+      customCollegeAcronym: null,
+      emergencyContactName: '',
+      emergencyContactAddress: '',
+      emergencyContactPhone: '',
       customQrPayload: null,
       customQrSourceLabel: null,
       customIdUpdatedAt: null,
       usePhotoIdAsFront: true,
+      idDisplayMode: 'preset',
       theme: 'system',
       language: 'en',
       notificationPrefs: {
@@ -185,6 +216,7 @@ export const useUmakStore = create<UmakState>()(
         scanToPayReminders: true,
         campusAdvisories: true,
       },
+      lastSeenUpdateId: null,
       favorites: DEFAULT_FAVORITES,
       recents: ['olea', 'scantopay'],
       notifications: INITIAL_NOTIFICATIONS,
@@ -244,30 +276,74 @@ export const useUmakStore = create<UmakState>()(
 
       saveVirtualIdVault: (payload) => {
         writeLocalPhotoVault(payload.customIdFrontImage);
-        set({
+        if (payload.customPortraitPhoto !== undefined) {
+          writeLocalKey(PORTRAIT_VAULT_KEY, payload.customPortraitPhoto);
+        }
+        set((state) => ({
           customIdFrontImage: payload.customIdFrontImage,
+          customPortraitPhoto:
+            payload.customPortraitPhoto !== undefined
+              ? payload.customPortraitPhoto
+              : state.customPortraitPhoto,
+          customCollegeAcronym:
+            payload.customCollegeAcronym !== undefined
+              ? payload.customCollegeAcronym
+              : state.customCollegeAcronym,
+          emergencyContactName:
+            payload.emergencyContactName !== undefined
+              ? payload.emergencyContactName
+              : state.emergencyContactName,
+          emergencyContactAddress:
+            payload.emergencyContactAddress !== undefined
+              ? payload.emergencyContactAddress
+              : state.emergencyContactAddress,
+          emergencyContactPhone:
+            payload.emergencyContactPhone !== undefined
+              ? payload.emergencyContactPhone
+              : state.emergencyContactPhone,
           customQrPayload: payload.customQrPayload,
           customQrSourceLabel: payload.customQrSourceLabel,
           usePhotoIdAsFront: payload.usePhotoIdAsFront,
+          idDisplayMode: payload.idDisplayMode ?? state.idDisplayMode ?? 'preset',
           customIdUpdatedAt: new Date().toISOString(),
-        });
+        }));
       },
 
-      setUsePhotoIdAsFront: (enabled) => set({ usePhotoIdAsFront: enabled }),
+      setUsePhotoIdAsFront: (enabled) =>
+        set({
+          usePhotoIdAsFront: enabled,
+          idDisplayMode: enabled ? 'preset' : 'pass',
+        }),
+
+      setIdDisplayMode: (mode) =>
+        set({
+          idDisplayMode: mode,
+          usePhotoIdAsFront: mode !== 'pass',
+        }),
 
       clearVirtualIdVault: () => {
         writeLocalPhotoVault(null);
+        writeLocalKey(PORTRAIT_VAULT_KEY, null);
         set({
           customIdFrontImage: null,
+          customPortraitPhoto: null,
+          customCollegeAcronym: null,
+          emergencyContactName: '',
+          emergencyContactAddress: '',
+          emergencyContactPhone: '',
           customQrPayload: null,
           customQrSourceLabel: null,
           customIdUpdatedAt: null,
           usePhotoIdAsFront: true,
+          idDisplayMode: 'preset',
         });
       },
 
+      markUpdateSeen: (updateId) => set({ lastSeenUpdateId: updateId }),
+
       signOut: () => {
         writeLocalPhotoVault(null);
+        writeLocalKey(PORTRAIT_VAULT_KEY, null);
         set({
           authMode: null,
           firebaseUid: null,
@@ -276,10 +352,16 @@ export const useUmakStore = create<UmakState>()(
           isUmakAccount: false,
           studentNumber: null,
           customIdFrontImage: null,
+          customPortraitPhoto: null,
+          customCollegeAcronym: null,
+          emergencyContactName: '',
+          emergencyContactAddress: '',
+          emergencyContactPhone: '',
           customQrPayload: null,
           customQrSourceLabel: null,
           customIdUpdatedAt: null,
           usePhotoIdAsFront: true,
+          idDisplayMode: 'preset',
         });
       },
 
@@ -330,16 +412,24 @@ export const useUmakStore = create<UmakState>()(
     {
       name: 'umak-one-storage-v2',
       storage: createJSONStorage(() => safeLocalStorage),
-      // Exclude heavy base64 School ID photo from frequent state serialization
+      // Exclude heavy base64 School ID photos from frequent state serialization
       partialize: (state) => {
-        const { customIdFrontImage: _photo, ...rest } = state;
+        const {
+          customIdFrontImage: _photo,
+          customPortraitPhoto: _portrait,
+          ...rest
+        } = state;
         return rest;
       },
       onRehydrateStorage: () => (state) => {
-        if (state && !state.customIdFrontImage) {
-          const photo = readLocalPhotoVault();
-          if (photo) {
-            state.customIdFrontImage = photo;
+        if (state) {
+          if (!state.customIdFrontImage) {
+            const photo = readLocalPhotoVault();
+            if (photo) state.customIdFrontImage = photo;
+          }
+          if (!state.customPortraitPhoto) {
+            const portrait = readLocalKey(PORTRAIT_VAULT_KEY);
+            if (portrait) state.customPortraitPhoto = portrait;
           }
         }
       },

@@ -38,10 +38,13 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import type { Language } from '../data/i18n';
 import {
   sanitizeAnnouncementDraft,
+  sanitizeAppUpdateDraft,
+  type AdminAppUpdateRecord,
   type AdminFeedbackTicket,
   type AdminUserRecord,
   type AnnouncementCategory,
   type AnnouncementDraftInput,
+  type AppUpdateDraftInput,
   type CampusAnnouncementRecord,
   type FeedbackCategory,
   type FeedbackStatus,
@@ -747,3 +750,108 @@ export async function deleteAdminAnnouncement(announcementId: string): Promise<v
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+function mapAppUpdateDoc(id: string, data: Record<string, unknown>): AdminAppUpdateRecord {
+  const rawHighlights = Array.isArray(data.highlights) ? data.highlights : [];
+  return {
+    id,
+    version: String(data.version || 'v2.4'),
+    title: String(data.title || ''),
+    summary: String(data.summary || ''),
+    highlights: rawHighlights
+      .map((item) => String(item).trim())
+      .filter((item) => item.length > 0)
+      .slice(0, 8),
+    dateLabel: String(data.dateLabel || ''),
+    active: data.active !== false,
+    authorUid: String(data.authorUid || ''),
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+/**
+ * Fetches active What's New app updates published by the admin (readable by all users).
+ */
+export async function fetchLiveAppUpdates(maxItems = 15): Promise<AdminAppUpdateRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'appUpdates'),
+      where('active', '==', true),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapAppUpdateDoc(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAdminAppUpdates(maxItems = 30): Promise<AdminAppUpdateRecord[]> {
+  const path = 'appUpdates';
+  try {
+    const q = query(
+      collection(db, 'appUpdates'),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapAppUpdateDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createAdminAppUpdate(
+  authorUid: string,
+  draft: AppUpdateDraftInput
+): Promise<string> {
+  const result = sanitizeAppUpdateDraft(draft);
+  if (!result.valid) {
+    throw new Error(result.error);
+  }
+  const ref = doc(collection(db, 'appUpdates'));
+  const path = `appUpdates/${ref.id}`;
+  try {
+    await setDoc(ref, {
+      ...result.data,
+      authorUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAdminAppUpdate(
+  updateId: string,
+  draft: AppUpdateDraftInput
+): Promise<void> {
+  const result = sanitizeAppUpdateDraft(draft);
+  if (!result.valid) {
+    throw new Error(result.error);
+  }
+  const path = `appUpdates/${updateId}`;
+  try {
+    await updateDoc(doc(db, 'appUpdates', updateId), {
+      ...result.data,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAdminAppUpdate(updateId: string): Promise<void> {
+  const path = `appUpdates/${updateId}`;
+  try {
+    await deleteDoc(doc(db, 'appUpdates', updateId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
