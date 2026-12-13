@@ -16,8 +16,10 @@ interface BottomTabBarProps {
   language: Language;
 }
 
+type StandardTabKey = Exclude<TabKey, 'admin'>;
+
 const TAB_ITEMS: Array<{
-  key: TabKey;
+  key: StandardTabKey;
   icon: React.ComponentType<IconProps>;
 }> = [
   { key: 'home', icon: House },

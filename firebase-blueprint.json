@@ -2,102 +2,87 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated UMak One student profile, Digital ID metadata, synced favorites, recents, and app preferences.",
+      "description": "UMak One student profile, Digital ID details, saved portals, and preferences synced via Firebase Auth.",
       "type": "object",
       "properties": {
         "uid": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Authentication UID of the student."
+          "description": "Firebase Auth UID (must equal document ID)."
         },
         "email": {
           "type": "string",
           "format": "email",
-          "minLength": 3,
-          "maxLength": 200,
-          "description": "Google account email address (supports @umak.edu.ph UMak Google Workspace accounts)."
+          "description": "Google account email address."
         },
         "isUmakAccount": {
           "type": "boolean",
-          "description": "True when the signed-in Google email belongs to @umak.edu.ph."
+          "description": "True when the email belongs to @umak.edu.ph."
         },
         "displayName": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Student display name shown on greeting and Digital ID."
+          "description": "Student full name shown on Digital ID."
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 500,
-          "description": "Google account avatar URL or empty string."
+          "description": "Google avatar URL or empty string."
         },
         "studentNumber": {
           "type": "string",
-          "minLength": 2,
-          "maxLength": 32,
-          "pattern": "^[A-Za-z0-9\\-]+$",
-          "description": "University of Makati student number."
+          "description": "UMak student number (e.g. K12345678)."
         },
         "college": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 120,
-          "description": "Student college or institute."
+          "description": "UMak college or institute name."
         },
         "program": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 120,
-          "description": "Student degree program or SHS track."
+          "description": "Degree program or strand."
         },
         "yearLevel": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 40,
-          "description": "Academic year level or grade."
+          "description": "Current year level (e.g. 3rd Year)."
         },
         "theme": {
           "type": "string",
           "enum": ["system", "light", "dark"],
-          "description": "Preferred visual theme."
+          "description": "Preferred UI theme."
         },
         "language": {
           "type": "string",
           "enum": ["en", "fil"],
-          "description": "Preferred interface language."
+          "description": "Preferred UI language."
         },
         "favorites": {
           "type": "array",
-          "description": "Bounded list (max 40) of favorited UMak service link IDs."
+          "items": { "type": "string" },
+          "description": "Saved portal link IDs (max 40)."
         },
         "recents": {
           "type": "array",
-          "description": "Bounded list (max 12) of recently opened UMak service link IDs."
+          "items": { "type": "string" },
+          "description": "Recently opened portal link IDs (max 12)."
         },
         "enrollmentAlerts": {
           "type": "boolean",
-          "description": "Preference toggle for enrollment alerts."
+          "description": "Enrollment & OLEA window reminders toggle."
         },
         "scanToPayReminders": {
           "type": "boolean",
-          "description": "Preference toggle for Scan to Pay operating hour reminders."
+          "description": "Scan to Pay weekday window reminder toggle."
         },
         "campusAdvisories": {
           "type": "boolean",
-          "description": "Preference toggle for UMak campus advisories."
+          "description": "UMak advisories toggle."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the profile was created."
+          "description": "Server timestamp of profile creation."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of the latest profile update."
+          "description": "Server timestamp of last profile update."
         }
       },
       "required": [
@@ -123,21 +108,16 @@
     },
     "FeedbackSubmission": {
       "title": "FeedbackSubmission",
-      "description": "Student feedback or broken-link report stored under the submitting user's subcollection.",
+      "description": "Legacy student feedback subcollection record under /users/{userId}/feedback.",
       "type": "object",
       "properties": {
         "uid": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Submitting user's UID."
+          "description": "Author Firebase Auth UID."
         },
         "message": {
           "type": "string",
-          "minLength": 3,
-          "maxLength": 1000,
-          "description": "Feedback message body."
+          "description": "Student feedback or broken link report."
         },
         "category": {
           "type": "string",
@@ -147,20 +127,163 @@
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when submitted."
+          "description": "Server timestamp of submission."
         }
       },
       "required": ["uid", "message", "category", "createdAt"]
+    },
+    "FeedbackTicket": {
+      "title": "FeedbackTicket",
+      "description": "Student feedback ticket stored in top-level /feedback for admin triage and status tracking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Author Firebase Auth UID."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Student display name at submission time."
+        },
+        "senderEmail": {
+          "type": "string",
+          "description": "Student email address at submission time."
+        },
+        "studentNumber": {
+          "type": "string",
+          "description": "Student number at submission time."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["broken-link", "suggestion", "bug", "other"],
+          "description": "Feedback category."
+        },
+        "message": {
+          "type": "string",
+          "description": "Feedback body (3 to 1000 characters)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewed", "resolved"],
+          "description": "Admin triage status."
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional internal note written by admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "uid",
+        "senderName",
+        "senderEmail",
+        "studentNumber",
+        "category",
+        "message",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CampusAnnouncement": {
+      "title": "CampusAnnouncement",
+      "description": "Live campus advisory published by the verified UMak One administrator.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Advisory headline."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short summary shown on Home and News feeds."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Announcements", "Admissions", "Academic", "Campus Life"],
+          "description": "News feed category."
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Formatted display date label (e.g. Dec 13, 2026)."
+        },
+        "readTime": {
+          "type": "string",
+          "description": "Short read time label (e.g. 2 min read)."
+        },
+        "sourceLabel": {
+          "type": "string",
+          "description": "Publishing office or source label."
+        },
+        "url": {
+          "type": "string",
+          "description": "Safe http(s) URL to official announcement or portal."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Pin advisory as featured at the top of News."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Visible to students when true; archived/hidden when false."
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Verified admin Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "title",
+        "summary",
+        "category",
+        "dateLabel",
+        "readTime",
+        "sourceLabel",
+        "url",
+        "featured",
+        "active",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private student profile, Digital ID fields, synced favorites, recents, and preferences. Accessible only by the authenticated owner."
+      "description": "Owner-private UMak One user profile and synced Digital ID/preferences (admin read-only access)."
     },
     "/users/{userId}/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackSubmission" },
-      "description": "Student feedback and broken-link reports owned by the submitting user."
+      "description": "Legacy feedback submissions scoped to owner and readable by verified admin."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackTicket" },
+      "description": "Student feedback inbox writable by verified signed-in authors and triaged exclusively by verified admin."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CampusAnnouncement" },
+      "description": "Live campus advisories readable when active and managed exclusively by verified admin."
     }
   }
 }

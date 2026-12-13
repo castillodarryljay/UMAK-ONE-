@@ -15,22 +15,41 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
+  limit,
+  orderBy,
   persistentLocalCache,
   persistentMultipleTabManager,
+  query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
+  where,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { Language } from '../data/i18n';
 import {
+  sanitizeAnnouncementDraft,
+  type AdminFeedbackTicket,
+  type AdminUserRecord,
+  type AnnouncementCategory,
+  type AnnouncementDraftInput,
+  type CampusAnnouncementRecord,
+  type FeedbackCategory,
+  type FeedbackStatus,
+} from './adminLogic';
+import {
   buildImmediateProfileFromUser,
+  isAdminEmail,
+  isAdminSession,
   isRetryableAuthStorageError,
   isUmakEmail,
   sanitizeBoundedString,
@@ -44,11 +63,15 @@ import type { ThemeMode } from './store';
 
 export {
   buildImmediateProfileFromUser,
+  isAdminEmail,
+  isAdminSession,
   isUmakEmail,
   sanitizeBoundedString,
   sanitizeStringList,
   sanitizeStudentNumber,
   type CloudUserProfile,
+  type FeedbackCategory,
+  type FeedbackStatus,
   type LocalProfileFallback,
 };
 
@@ -230,7 +253,7 @@ export async function fetchOrCreateUserProfile(
 
   const email = sanitizeBoundedString(
     user.email || 'student@umak.edu.ph',
-    200,
+    160,
     'student@umak.edu.ph'
   );
   const umakVerified = isUmakEmail(email);
@@ -368,8 +391,8 @@ export async function updateCloudStudentIdentity(
       studentNumber: sanitizeStudentNumber(details.studentNumber),
       college: sanitizeBoundedString(details.college, 120, 'College of Computer Science'),
       program: sanitizeBoundedString(details.program, 120, 'BS Computer Science'),
-      yearLevel: sanitizeBoundedString(details.yearLevel, 40, '1st Year'),
-      email: sanitizeBoundedString(details.email, 200, 'student@umak.edu.ph'),
+      yearLevel: sanitizeBoundedString(details.yearLevel, 32, '1st Year'),
+      email: sanitizeBoundedString(details.email, 160, 'student@umak.edu.ph'),
       isUmakAccount: details.isUmakAccount,
       photoURL: (details.photoURL || '').slice(0, 500),
       updatedAt: serverTimestamp(),
@@ -379,27 +402,348 @@ export async function updateCloudStudentIdentity(
   }
 }
 
-export type FeedbackCategory = 'broken-link' | 'suggestion' | 'bug' | 'other';
+export interface FeedbackSubmissionMeta {
+  senderName?: string;
+  senderEmail?: string;
+  studentNumber?: string;
+}
+
+const PENDING_FEEDBACK_KEY = 'umak-one-pending-feedback-v1';
+
+interface QueuedFeedbackItem {
+  id: string;
+  message: string;
+  category: FeedbackCategory;
+  createdAtMs: number;
+}
+
+export function queueOfflineFeedback(
+  message: string,
+  category: FeedbackCategory
+): void {
+  if (typeof window === 'undefined') return;
+  const cleanMessage = message.trim().slice(0, 1000);
+  if (cleanMessage.length < 3) return;
+  try {
+    const raw = window.localStorage.getItem(PENDING_FEEDBACK_KEY);
+    const existing: QueuedFeedbackItem[] = raw ? JSON.parse(raw) : [];
+    const next: QueuedFeedbackItem[] = [
+      ...existing.slice(-9),
+      {
+        id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        message: cleanMessage,
+        category,
+        createdAtMs: Date.now(),
+      },
+    ];
+    window.localStorage.setItem(PENDING_FEEDBACK_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export async function flushPendingOfflineFeedback(
+  uid: string,
+  meta: FeedbackSubmissionMeta
+): Promise<number> {
+  if (typeof window === 'undefined' || !navigator.onLine) return 0;
+  let queued: QueuedFeedbackItem[] = [];
+  try {
+    const raw = window.localStorage.getItem(PENDING_FEEDBACK_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return 0;
+    queued = parsed;
+  } catch {
+    return 0;
+  }
+
+  let sentCount = 0;
+  const remaining: QueuedFeedbackItem[] = [];
+  for (const item of queued) {
+    try {
+      await submitCloudFeedback(uid, item.message, item.category, meta);
+      sentCount += 1;
+    } catch {
+      remaining.push(item);
+    }
+  }
+
+  try {
+    if (remaining.length === 0) {
+      window.localStorage.removeItem(PENDING_FEEDBACK_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_FEEDBACK_KEY, JSON.stringify(remaining));
+    }
+  } catch {
+    // ignore
+  }
+  return sentCount;
+}
 
 export async function submitCloudFeedback(
   uid: string,
   message: string,
-  category: FeedbackCategory
+  category: FeedbackCategory,
+  meta: FeedbackSubmissionMeta = {}
 ): Promise<void> {
   const cleanMessage = message.trim().slice(0, 1000);
   if (cleanMessage.length < 3) {
     throw new Error('Feedback must be at least 3 characters.');
   }
-  const feedbackRef = doc(collection(db, 'users', uid, 'feedback'));
-  const path = `users/${uid}/feedback/${feedbackRef.id}`;
+  const senderName = sanitizeBoundedString(
+    meta.senderName || auth.currentUser?.displayName || 'UMak Student',
+    80,
+    'UMak Student'
+  );
+  const authEmail = (auth.currentUser?.email || '').trim().slice(0, 160);
+  const senderEmail = authEmail || (meta.senderEmail || '').trim().slice(0, 160);
+  const studentNumber = (meta.studentNumber || '').trim().toUpperCase().slice(0, 32);
+
+  const feedbackRef = doc(collection(db, 'feedback'));
+  const path = `feedback/${feedbackRef.id}`;
   try {
     await setDoc(feedbackRef, {
       uid,
-      message: cleanMessage,
+      senderName,
+      senderEmail,
+      studentNumber,
       category,
+      message: cleanMessage,
+      status: 'open',
+      adminNote: '',
       createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+function timestampToMs(val: unknown): number {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  return Date.now();
+}
+
+function mapAnnouncementDoc(id: string, data: Record<string, unknown>): CampusAnnouncementRecord {
+  const rawCat = String(data.category || 'Announcements');
+  const category: AnnouncementCategory =
+    rawCat === 'Admissions' || rawCat === 'Academic' || rawCat === 'Campus Life'
+      ? rawCat
+      : 'Announcements';
+
+  return {
+    id,
+    title: String(data.title || ''),
+    summary: String(data.summary || ''),
+    category,
+    dateLabel: String(data.dateLabel || ''),
+    readTime: String(data.readTime || '2 min read'),
+    sourceLabel: String(data.sourceLabel || 'UMak One Advisory'),
+    url: String(data.url || 'https://www.umak.edu.ph/category/announcements/'),
+    featured: Boolean(data.featured),
+    active: data.active !== false,
+    authorUid: String(data.authorUid || ''),
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+/**
+ * Fetches active live announcements published by the admin (readable by all users).
+ * Uses where('active', '==', true) to satisfy Firestore Query Trust rules without needing composite indexes.
+ */
+export async function fetchLiveAnnouncements(
+  maxItems = 30
+): Promise<CampusAnnouncementRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'announcements'),
+      where('active', '==', true),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) =>
+      mapAnnouncementDoc(d.id, d.data() as Record<string, unknown>)
+    );
+  } catch {
+    // Graceful fallback when offline or cache empty
+    return [];
+  }
+}
+
+// ============================================================================
+// ADMIN-ONLY FIRESTORE OPERATIONS (Server-enforced by firestore.rules isAdmin())
+// ============================================================================
+
+export async function fetchAdminFeedback(
+  maxItems = 100
+): Promise<AdminFeedbackTicket[]> {
+  const path = 'feedback';
+  try {
+    const q = query(
+      collection(db, 'feedback'),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const rawCat = String(data.category || 'other');
+      const category: FeedbackCategory =
+        rawCat === 'broken-link' || rawCat === 'suggestion' || rawCat === 'bug'
+          ? rawCat
+          : 'other';
+      const rawStatus = String(data.status || 'open');
+      const status: FeedbackStatus =
+        rawStatus === 'reviewed' || rawStatus === 'resolved' ? rawStatus : 'open';
+
+      return {
+        id: d.id,
+        uid: String(data.uid || ''),
+        senderName: String(data.senderName || 'UMak Student'),
+        senderEmail: String(data.senderEmail || ''),
+        studentNumber: String(data.studentNumber || ''),
+        category,
+        message: String(data.message || ''),
+        status,
+        adminNote: String(data.adminNote || ''),
+        createdAtMs: timestampToMs(data.createdAt),
+        updatedAtMs: timestampToMs(data.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateAdminFeedbackTicket(
+  ticketId: string,
+  status: FeedbackStatus,
+  adminNote: string
+): Promise<void> {
+  const path = `feedback/${ticketId}`;
+  try {
+    await updateDoc(doc(db, 'feedback', ticketId), {
+      status,
+      adminNote: adminNote.trim().slice(0, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAdminFeedbackTicket(ticketId: string): Promise<void> {
+  const path = `feedback/${ticketId}`;
+  try {
+    await deleteDoc(doc(db, 'feedback', ticketId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchAdminUsers(maxItems = 100): Promise<AdminUserRecord[]> {
+  const path = 'users';
+  try {
+    const q = query(
+      collection(db, 'users'),
+      orderBy('updatedAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        uid: d.id,
+        email: String(data.email || ''),
+        isUmakAccount: Boolean(data.isUmakAccount),
+        displayName: String(data.displayName || 'Makati Heron'),
+        photoURL: String(data.photoURL || ''),
+        studentNumber: String(data.studentNumber || ''),
+        college: String(data.college || ''),
+        program: String(data.program || ''),
+        yearLevel: String(data.yearLevel || ''),
+        favoritesCount: Array.isArray(data.favorites) ? data.favorites.length : 0,
+        createdAtMs: timestampToMs(data.createdAt),
+        updatedAtMs: timestampToMs(data.updatedAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAdminAnnouncements(
+  maxItems = 50
+): Promise<CampusAnnouncementRecord[]> {
+  const path = 'announcements';
+  try {
+    const q = query(
+      collection(db, 'announcements'),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) =>
+      mapAnnouncementDoc(d.id, d.data() as Record<string, unknown>)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createAdminAnnouncement(
+  authorUid: string,
+  draft: AnnouncementDraftInput
+): Promise<string> {
+  const result = sanitizeAnnouncementDraft(draft);
+  if (!result.valid) {
+    throw new Error(result.error);
+  }
+  const ref = doc(collection(db, 'announcements'));
+  const path = `announcements/${ref.id}`;
+  try {
+    await setDoc(ref, {
+      ...result.data,
+      authorUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAdminAnnouncement(
+  announcementId: string,
+  draft: AnnouncementDraftInput
+): Promise<void> {
+  const result = sanitizeAnnouncementDraft(draft);
+  if (!result.valid) {
+    throw new Error(result.error);
+  }
+  const path = `announcements/${announcementId}`;
+  try {
+    await updateDoc(doc(db, 'announcements', announcementId), {
+      ...result.data,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAdminAnnouncement(announcementId: string): Promise<void> {
+  const path = `announcements/${announcementId}`;
+  try {
+    await deleteDoc(doc(db, 'announcements', announcementId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

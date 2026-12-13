@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildImmediateProfileFromUser,
+  isAdminEmail,
+  isAdminSession,
   isRetryableAuthStorageError,
   isUmakEmail,
   mapFirebaseAuthError,
@@ -117,4 +119,60 @@ test('withTimeout resolves fallback when slow promise exceeds deadline', async (
 
   const fast = Promise.resolve('fast');
   assert.equal(await withTimeout(fast, 100, 'fallback'), 'fast');
+});
+
+test('isAdminEmail and isAdminSession strictly authorize only verified castillodarryljay5@gmail.com', () => {
+  assert.equal(isAdminEmail('castillodarryljay5@gmail.com'), true);
+  assert.equal(isAdminEmail('  CASTILLODARRYLJAY5@GMAIL.COM  '), true);
+  assert.equal(isAdminEmail('darryljaycastillo06@gmail.com'), false);
+  assert.equal(isAdminEmail('student@umak.edu.ph'), false);
+  assert.equal(isAdminEmail(null), false);
+
+  // Verified live Firebase user with exact admin email -> granted
+  assert.equal(
+    isAdminSession({
+      uid: 'admin-uid-1',
+      email: 'castillodarryljay5@gmail.com',
+      emailVerified: true,
+    }),
+    true
+  );
+
+  // Unverified email spoofing -> denied
+  assert.equal(
+    isAdminSession({
+      uid: 'admin-uid-1',
+      email: 'castillodarryljay5@gmail.com',
+      emailVerified: false,
+    }),
+    false
+  );
+
+  // Missing emailVerified or missing uid -> denied
+  assert.equal(
+    isAdminSession({
+      uid: 'admin-uid-1',
+      email: 'castillodarryljay5@gmail.com',
+    }),
+    false
+  );
+  assert.equal(
+    isAdminSession({
+      uid: '',
+      email: 'castillodarryljay5@gmail.com',
+      emailVerified: true,
+    }),
+    false
+  );
+
+  // Other verified Google accounts or null -> denied
+  assert.equal(
+    isAdminSession({
+      uid: 'student-uid-2',
+      email: 'student@umak.edu.ph',
+      emailVerified: true,
+    }),
+    false
+  );
+  assert.equal(isAdminSession(null), false);
 });

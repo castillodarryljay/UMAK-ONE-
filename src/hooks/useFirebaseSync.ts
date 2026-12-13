@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { mapFirebaseAuthError } from '../lib/authHelpers';
+import { isAdminSession, mapFirebaseAuthError } from '../lib/authHelpers';
 import {
   auth,
   buildImmediateProfileFromUser,
+  flushPendingOfflineFeedback,
   signInWithUmakGoogle,
   signOutFirebase,
   syncUserProfileSafely,
@@ -93,6 +94,13 @@ export function useFirebaseSync(
         // Only apply cloud profile if this user is still the active authenticated session
         if (mountedRef.current && auth.currentUser?.uid === user.uid) {
           hydrateFromCloud(cloudProfile);
+          if (user.emailVerified) {
+            void flushPendingOfflineFeedback(user.uid, {
+              senderName: cloudProfile.displayName,
+              senderEmail: cloudProfile.email,
+              studentNumber: cloudProfile.studentNumber,
+            });
+          }
         }
       } catch (err) {
         console.error('Background UMak profile sync deferred:', err);
@@ -214,9 +222,12 @@ export function useFirebaseSync(
     }
   }, []);
 
+  const isAdmin = isAdminSession(firebaseUser);
+
   return {
     authReady,
     firebaseUser,
+    isAdmin,
     isSigningIn,
     authError,
     clearAuthError,

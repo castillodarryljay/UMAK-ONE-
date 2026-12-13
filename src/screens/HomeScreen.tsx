@@ -33,6 +33,7 @@ interface HomeScreenProps {
   isSigningIn?: boolean;
   onClearRecents?: () => void;
   onIdentityChanged?: () => void | Promise<void>;
+  isAdmin?: boolean;
 }
 
 const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string }> = [
@@ -56,6 +57,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   isSigningIn = false,
   onClearRecents,
   onIdentityChanged,
+  isAdmin = false,
 }) => {
   const {
     studentNumber,
@@ -165,6 +167,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('admin')}
+                aria-label="Open Admin Console"
+                className="flex h-11 px-3 items-center justify-center gap-1.5 rounded-2xl bg-amber-50 dark:bg-amber-400/15 border border-amber-300/80 dark:border-amber-400/35 text-amber-900 dark:text-[#FACC15] shadow-xs hover:bg-amber-100 dark:hover:bg-amber-400/25 active:scale-[0.97] transition cursor-pointer"
+              >
+                <ShieldCheck className="h-4.5 w-4.5 shrink-0" weight="fill" aria-hidden="true" />
+                <span className="text-xs font-bold">Admin</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenSearch}

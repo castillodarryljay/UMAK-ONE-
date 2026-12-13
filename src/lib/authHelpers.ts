@@ -26,6 +26,7 @@ export interface CloudUserProfile {
 export interface AuthUserLike {
   uid: string;
   email?: string | null;
+  emailVerified?: boolean;
   displayName?: string | null;
   photoURL?: string | null;
 }
@@ -51,9 +52,27 @@ export interface MappedAuthError {
   isCancelled: boolean;
 }
 
+const VERIFIED_ADMIN_EMAIL = 'castillodarryljay5@gmail.com';
+
 export function isUmakEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return email.trim().toLowerCase().endsWith('@umak.edu.ph');
+}
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === VERIFIED_ADMIN_EMAIL;
+}
+
+/**
+ * Verifies admin status strictly against a live Firebase Auth user object
+ * with a verified email address. Offline/guest sessions and spoofed localStorage
+ * values can never satisfy this check.
+ */
+export function isAdminSession(user: AuthUserLike | null | undefined): boolean {
+  if (!user || !user.uid) return false;
+  if (user.emailVerified !== true) return false;
+  return isAdminEmail(user.email);
 }
 
 export function sanitizeStudentNumber(raw: string): string {
@@ -211,7 +230,7 @@ export function buildImmediateProfileFromUser(
 ): CloudUserProfile {
   const email = sanitizeBoundedString(
     user.email || 'student@umak.edu.ph',
-    200,
+    160,
     'student@umak.edu.ph'
   );
   const umakVerified = isUmakEmail(email);
@@ -254,7 +273,7 @@ export function buildImmediateProfileFromUser(
     ),
     yearLevel: sanitizeBoundedString(
       localFallback.yearLevel || derived.yearLevel,
-      40,
+      32,
       '1st Year'
     ),
     theme: localFallback.theme,

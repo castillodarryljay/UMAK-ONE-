@@ -5,6 +5,7 @@ import {
   MagnifyingGlass,
   Newspaper,
   SealCheck,
+  ShieldCheck,
   SignIn,
   Sparkle,
   SquaresFour,
@@ -29,10 +30,13 @@ interface DesktopSidebarProps {
   photoURL: string;
   isUmakAccount: boolean;
   authMode: 'firebase' | 'guest' | null;
+  isAdmin?: boolean;
 }
 
+type StandardTabKey = Exclude<TabKey, 'admin'>;
+
 const TAB_ITEMS: Array<{
-  key: TabKey;
+  key: StandardTabKey;
   icon: React.ComponentType<IconProps>;
 }> = [
   { key: 'home', icon: House },
@@ -57,6 +61,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
     photoURL,
     isUmakAccount,
     authMode,
+    isAdmin = false,
   }) => {
     const copy = COPY[language];
 
@@ -121,6 +126,27 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
                 </button>
               );
             })}
+            {isAdmin && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'admin'}
+                onClick={() => onSelectTab('admin')}
+                className={`relative flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold transition-colors duration-150 cursor-pointer ${
+                  activeTab === 'admin'
+                    ? 'bg-amber-50 dark:bg-amber-400/20 border border-amber-300/80 dark:border-amber-400/35 text-amber-900 dark:text-[#FACC15]'
+                    : 'border border-transparent text-amber-700 dark:text-[#FEF08A] hover:bg-amber-50/80 dark:hover:bg-amber-400/10'
+                }`}
+              >
+                <ShieldCheck
+                  size={21}
+                  weight={activeTab === 'admin' ? 'fill' : 'duotone'}
+                  className="relative z-10 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="relative z-10 whitespace-nowrap">Admin Console</span>
+              </button>
+            )}
           </nav>
 
           {/* Ask Heron Sidebar CTA */}

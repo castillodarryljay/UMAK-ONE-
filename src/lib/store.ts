@@ -5,7 +5,7 @@ import { INITIAL_NOTIFICATIONS, type AppNotification } from '../data/news';
 import { deriveStudentIdentity } from './umakLogic';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type TabKey = 'home' | 'services' | 'campus' | 'news' | 'profile';
+export type TabKey = 'home' | 'services' | 'campus' | 'news' | 'profile' | 'admin';
 export type AuthMode = 'firebase' | 'guest' | null;
 
 export interface NotificationPrefs {

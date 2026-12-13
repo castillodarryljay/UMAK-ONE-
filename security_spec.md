@@ -1,22 +1,27 @@
 # UMak One Firestore Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
-1. **Strict Owner PII Isolation**: `/users/{userId}` stores email, display name, and student number. Only the verified owner (`request.auth.uid == userId && request.auth.token.email_verified == true`) may `get`, `create`, `update`, or `delete` their own document. Blanket `list` on `/users` is permanently denied.
-2. **Master Gate for Subcollections**: `/users/{userId}/feedback/{feedbackId}` requires that the parent `/users/{userId}` document exists (`exists(...)`) and belongs to the verified caller.
-3. **Strict Schema & Immutability**: Every write must pass `isValidUserProfile(incoming())` or `isValidFeedback(incoming())`. `uid` and `createdAt` are immutable after creation; `createdAt` / `updatedAt` must equal `request.time`.
-4. **Action-Based Updates**: Updates to `/users/{userId}` are restricted to explicit named actions (`affectedKeys().hasOnly(...)`) covering Digital ID profile edits, favorites/recents sync, and app preferences.
-5. **Bounded Arrays & Strings**: `favorites.size() <= 40`, `recents.size() <= 12`, and every string has explicit `.size()` bounds.
+1. **Verified Admin Gate**: `isAdmin()` requires `request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() == 'castillodarryljay5@gmail.com'`. No client-provided `role` or `isAdmin` field is accepted on `/users/{userId}`.
+2. **Strict Owner PII Isolation**: `/users/{userId}` stores email, display name, and student number. Only the verified owner (`request.auth.uid == userId && email_verified == true`) may `create`, `update`, or `delete` their own document; `get` is restricted to `isOwner(userId) || isAdmin()`, and `list` is restricted strictly to `isAdmin()`.
+3. **Feedback Inbox Integrity (`/feedback/{feedbackId}`)**:
+   - Any verified signed-in user may `create` a feedback ticket with `uid == request.auth.uid`, `status == 'open'`, `adminNote == ''`, and `createdAt == request.time && updatedAt == request.time`.
+   - `get` and `list` are restricted to `isAdmin()` or the ticket author (`resource.data.uid == request.auth.uid`).
+   - Only `isAdmin()` may `update` (`status`, `adminNote`, `updatedAt` only; all author fields and `createdAt` immutable) or `delete`.
+4. **Live Campus Advisories (`/announcements/{announcementId}`)**:
+   - Public `get`/`list` is restricted strictly to `active == true` documents (or `isAdmin()` for archived/draft items).
+   - Only `isAdmin()` may `create`, `update`, or `delete`. URLs must match `^https?://.+` to block `javascript:` or `data:` payloads.
+5. **Legacy Subcollection Compatibility**: `/users/{userId}/feedback/{feedbackId}` remains protected by owner + parent existence checks, with `isAdmin()` read/delete access for cleanup.
 
-## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
+## 2. Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **Unauthenticated read of `/users/u1`**: `auth: null` -> `get /users/u1`
-2. **Cross-user PII read**: `auth: { uid: 'u2', email_verified: true }` -> `get /users/u1`
-3. **Collection scraping**: `auth: { uid: 'u1', email_verified: true }` -> `list /users`
-4. **Unverified email write**: `auth: { uid: 'u1', email_verified: false }` -> `create /users/u1`
-5. **Identity spoofing**: `auth: { uid: 'u1', email_verified: true }` -> `create /users/u1` with `{ uid: 'u2', ... }`
-6. **Shadow/Ghost field injection**: `create /users/u1` including `{ isAdmin: true }` or `{ role: 'admin' }`
-7. **Immutable field tampering**: `update /users/u1` changing `createdAt` or `uid`
-8. **Client timestamp forgery**: `create /users/u1` with backdated `createdAt` (`!= request.time`)
-9. **Array DoS / Denial of Wallet**: `update /users/u1` with 45 items in `favorites` (`> 40`)
-10. **Value type poisoning**: `update /users/u1` setting `theme: 'neon'` or `studentNumber: 12345`
-11. **Path ID poisoning**: `create /users/u1/feedback/../../evil` or 200-char document ID
-12. **Orphaned subcollection write**: `create /users/u9/feedback/fb1` when parent `/users/u9` does not exist
+2. **Cross-user PII read**: `auth: { uid: 'u2', email: 'other@gmail.com', email_verified: true }` -> `get /users/u1`
+3. **Non-admin user collection scraping**: `auth: { uid: 'u1', email: 'student@umak.edu.ph', email_verified: true }` -> `list /users`
+4. **Admin email spoofing (unverified)**: `auth: { uid: 'u9', email: 'castillodarryljay5@gmail.com', email_verified: false }` -> `list /users` or `create /announcements/a1`
+5. **Shadow/Ghost field injection**: `create /users/u1` including `{ isAdmin: true }` or `{ role: 'admin' }`
+6. **Non-admin feedback scraping**: `auth: { uid: 'u2', email_verified: true }` -> `list /feedback` without `where('uid', '==', 'u2')`
+7. **Author feedback status forging**: `create /feedback/fb1` with `status: 'resolved'` or non-empty `adminNote`
+8. **Non-admin feedback triage**: `update /feedback/fb1` by ticket author trying to change `status` or `adminNote`
+9. **Non-admin announcement publishing**: `create /announcements/a1` by any user other than verified `castillodarryljay5@gmail.com`
+10. **Malicious announcement URL**: `create /announcements/a1` with `url: 'javascript:alert(1)'`
+11. **Public read of archived announcement**: `auth: null` -> `get /announcements/draft1` where `active == false`
+12. **Path ID poisoning & client timestamp forgery**: `create /feedback/../../evil` or backdated `createdAt != request.time`

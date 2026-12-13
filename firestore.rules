@@ -2,24 +2,17 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global Default-Deny Catch-All
+
+    // ---------------------------------------------------------
+    // Global Safety Net (Default Deny Everything)
+    // ---------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Hardened Global Helpers
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
+    // ---------------------------------------------------------
+    // Hardened Global Helper Primitives
+    // ---------------------------------------------------------
     function isSignedIn() {
       return request.auth != null;
     }
@@ -32,13 +25,27 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
-    function isBoundedStringList(listVal, maxLen) {
-      return listVal is list
-        && listVal.size() <= maxLen
-        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 64));
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'castillodarryljay5@gmail.com';
     }
 
-    // Validation Blueprint for UserProfile
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------------------------------------------------------
+    // Entity Schema Validators (Matches firebase-blueprint.json)
+    // ---------------------------------------------------------
     function isValidUserProfile(data) {
       return data.keys().hasAll([
           'uid',
@@ -80,20 +87,19 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && isValidId(data.uid)
-        && data.uid == request.auth.uid
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.isUmakAccount is bool
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
-        && data.photoURL is string && data.photoURL.size() <= 500
-        && data.studentNumber is string && data.studentNumber.size() >= 2 && data.studentNumber.size() <= 32 && data.studentNumber.matches('^[A-Za-z0-9\\-]+$')
+        && data.photoURL is string && data.photoURL.size() <= 512
+        && data.studentNumber is string && data.studentNumber.size() >= 1 && data.studentNumber.size() <= 32
         && data.college is string && data.college.size() >= 1 && data.college.size() <= 120
         && data.program is string && data.program.size() >= 1 && data.program.size() <= 120
-        && data.yearLevel is string && data.yearLevel.size() >= 1 && data.yearLevel.size() <= 40
-        && data.theme in ['system', 'light', 'dark']
-        && data.language in ['en', 'fil']
-        && isBoundedStringList(data.favorites, 40)
-        && isBoundedStringList(data.recents, 12)
+        && data.yearLevel is string && data.yearLevel.size() >= 1 && data.yearLevel.size() <= 32
+        && data.theme is string && data.theme in ['system', 'light', 'dark']
+        && data.language is string && data.language in ['en', 'fil']
+        && data.favorites is list && data.favorites.size() <= 40
+        && data.recents is list && data.recents.size() <= 12
         && data.enrollmentAlerts is bool
         && data.scanToPayReminders is bool
         && data.campusAdvisories is bool
@@ -101,26 +107,107 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Validation Blueprint for FeedbackSubmission
-    function isValidFeedback(data) {
+    function isValidLegacyFeedback(data) {
       return data.keys().hasAll(['uid', 'message', 'category', 'createdAt'])
         && data.keys().hasOnly(['uid', 'message', 'category', 'createdAt'])
-        && isValidId(data.uid)
-        && data.uid == request.auth.uid
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.message is string && data.message.size() >= 3 && data.message.size() <= 1000
-        && data.category in ['broken-link', 'suggestion', 'bug', 'other']
+        && data.category is string && data.category in ['broken-link', 'suggestion', 'bug', 'other']
         && data.createdAt is timestamp;
     }
 
-    // Collection: /users/{userId} (Strict owner-only PII isolation)
+    function isValidFeedbackTicket(data) {
+      return data.keys().hasAll([
+          'uid',
+          'senderName',
+          'senderEmail',
+          'studentNumber',
+          'category',
+          'message',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'senderName',
+          'senderEmail',
+          'studentNumber',
+          'category',
+          'message',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderEmail is string && data.senderEmail.size() <= 160
+        && data.studentNumber is string && data.studentNumber.size() <= 32
+        && data.category is string && data.category in ['broken-link', 'suggestion', 'bug', 'other']
+        && data.message is string && data.message.size() >= 3 && data.message.size() <= 1000
+        && data.status is string && data.status in ['open', 'reviewed', 'resolved']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title',
+          'summary',
+          'category',
+          'dateLabel',
+          'readTime',
+          'sourceLabel',
+          'url',
+          'featured',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'summary',
+          'category',
+          'dateLabel',
+          'readTime',
+          'sourceLabel',
+          'url',
+          'featured',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 600
+        && data.category is string && data.category in ['Announcements', 'Admissions', 'Academic', 'Campus Life']
+        && data.dateLabel is string && data.dateLabel.size() >= 3 && data.dateLabel.size() <= 40
+        && data.readTime is string && data.readTime.size() >= 3 && data.readTime.size() <= 24
+        && data.sourceLabel is string && data.sourceLabel.size() >= 2 && data.sourceLabel.size() <= 60
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 300 && data.url.matches('^https?://.+')
+        && data.featured is bool
+        && data.active is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /users/{userId}
+    // Strict Owner PII Isolation + Verified Admin Directory Read
+    // ---------------------------------------------------------
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false;
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(incoming())
-        && incoming().uid == userId
+        && incoming().uid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -131,48 +218,127 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Update student Digital ID profile details
+          // Action 1: Update Digital ID & student identity details
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'photoURL', 'email', 'isUmakAccount',
             'studentNumber', 'college', 'program', 'yearLevel', 'updatedAt'
-          ]) ||
-          // Action 2: Sync favorites and recent services
+          ])
+          ||
+          // Action 2: Sync Favorites and Recents
           incoming().diff(existing()).affectedKeys().hasOnly([
             'favorites', 'recents', 'updatedAt'
-          ]) ||
-          // Action 3: Update appearance, language, and notification toggles
+          ])
+          ||
+          // Action 3: Update App & Notification Preferences
           incoming().diff(existing()).affectedKeys().hasOnly([
             'theme', 'language', 'enrollmentAlerts',
             'scanToPayReminders', 'campusAdvisories', 'updatedAt'
+          ])
+          ||
+          // Action 4: Combined profile + preferences sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'email', 'isUmakAccount',
+            'studentNumber', 'college', 'program', 'yearLevel',
+            'theme', 'language', 'favorites', 'recents',
+            'enrollmentAlerts', 'scanToPayReminders', 'campusAdvisories', 'updatedAt'
           ])
         );
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // Subcollection: /users/{userId}/feedback/{feedbackId} (Master Gate)
+      // -------------------------------------------------------
+      // Legacy Subcollection: /users/{userId}/feedback/{feedbackId}
+      // -------------------------------------------------------
       match /feedback/{feedbackId} {
-        allow get: if isOwner(userId)
-          && isValidId(userId)
-          && isValidId(feedbackId)
-          && exists(/databases/$(database)/documents/users/$(userId));
-
-        allow list: if isOwner(userId)
-          && isValidId(userId)
-          && resource.data.uid == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(feedbackId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
 
         allow create: if isOwner(userId)
           && isValidId(userId)
           && isValidId(feedbackId)
-          && isValidFeedback(incoming())
-          && incoming().uid == userId
+          && isValidLegacyFeedback(incoming())
+          && incoming().uid == request.auth.uid
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId));
 
         allow update: if false;
-        allow delete: if isOwner(userId)
-          && isValidId(userId)
-          && isValidId(feedbackId);
+
+        allow delete: if isValidId(userId) && isValidId(feedbackId) && (isOwner(userId) || isAdmin());
       }
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /feedback/{feedbackId}
+    // Student Feedback Inbox (Author create/read + Admin full triage)
+    // ---------------------------------------------------------
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isAdmin() || (isVerifiedUser() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isValidFeedbackTicket(incoming())
+        && incoming().uid == request.auth.uid
+        && (
+          incoming().senderEmail == ''
+          || (request.auth.token.email is string && incoming().senderEmail.lower() == request.auth.token.email.lower())
+        )
+        && incoming().status == 'open'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(feedbackId)
+        && isValidFeedbackTicket(incoming())
+        && incoming().uid == existing().uid
+        && incoming().senderName == existing().senderName
+        && incoming().senderEmail == existing().senderEmail
+        && incoming().studentNumber == existing().studentNumber
+        && incoming().category == existing().category
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    // ---------------------------------------------------------
+    // Collection: /announcements/{announcementId}
+    // Live Campus Advisories (Active public read + Admin-only CMS)
+    // ---------------------------------------------------------
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'summary',
+          'category',
+          'dateLabel',
+          'readTime',
+          'sourceLabel',
+          'url',
+          'featured',
+          'active',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
     }
   }
 }

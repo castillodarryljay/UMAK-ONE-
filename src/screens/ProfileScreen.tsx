@@ -14,6 +14,7 @@ import {
   PencilSimple,
   Question,
   SealCheck,
+  ShieldCheck,
   SignIn,
   SignOut,
   Star,
@@ -31,7 +32,11 @@ import { CAMPUS_UNITS } from '../data/campus';
 import { COPY, type Language } from '../data/i18n';
 import { APP_CREATOR, type LegalDocTab } from '../data/legal';
 import { getLinkById, type UmakLink } from '../data/links';
-import { submitCloudFeedback, type FeedbackCategory } from '../lib/firebase';
+import {
+  queueOfflineFeedback,
+  submitCloudFeedback,
+  type FeedbackCategory,
+} from '../lib/firebase';
 import { useUmakStore, type NotificationPrefs, type ThemeMode } from '../lib/store';
 import { validateStudentNumber } from '../lib/umakLogic';
 
@@ -44,6 +49,8 @@ interface ProfileScreenProps {
   onGoogleSignIn?: (preferUmakDomain?: boolean) => Promise<boolean>;
   isSigningIn?: boolean;
   onSignOut?: () => Promise<void>;
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
 }
 
 const YEAR_LEVEL_OPTIONS = [
@@ -72,6 +79,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onGoogleSignIn,
   isSigningIn = false,
   onSignOut,
+  isAdmin = false,
+  onOpenAdmin,
 }) => {
   const {
     authMode,
@@ -233,15 +242,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setIsSendingFeedback(true);
     try {
       if (authMode === 'firebase' && firebaseUid) {
-        await submitCloudFeedback(firebaseUid, clean, feedbackCategory);
-        onToast('Feedback sent to UMak One cloud!', 'success');
+        await submitCloudFeedback(firebaseUid, clean, feedbackCategory, {
+          senderName: studentName,
+          senderEmail: email ?? '',
+          studentNumber: studentNumber ?? '',
+        });
+        onToast('Feedback sent! Thank you for helping improve UMak One.', 'success');
       } else {
-        onToast('Thank you! Feedback saved locally for review.', 'success');
+        queueOfflineFeedback(clean, feedbackCategory);
+        onToast('Feedback queued — sign in with Google to send it to the team.', 'info');
       }
       setFeedbackText('');
       setHelpOpen(false);
     } catch {
-      onToast('Saved locally — sign in with Google to sync feedback.', 'info');
+      queueOfflineFeedback(clean, feedbackCategory);
+      onToast('Saved offline — will send automatically when connected.', 'info');
       setFeedbackText('');
       setHelpOpen(false);
     } finally {
@@ -325,7 +340,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </div>
 
               <div className="flex flex-col sm:flex-row xl:flex-col 2xl:flex-row gap-2">
-                {!isUmakAccount && onGoogleSignIn && (
+                {!isUmakAccount && !isAdmin && onGoogleSignIn && (
                   <button
                     type="button"
                     disabled={isSigningIn}
@@ -352,6 +367,35 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </button>
               </div>
             </section>
+
+            {/* Private Admin Console Card — rendered strictly for verified admin */}
+            {isAdmin && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="w-full rounded-3xl p-4 text-left text-white border border-amber-300/35 shadow-sm flex items-center justify-between gap-3 hover:brightness-105 active:scale-[0.985] transition cursor-pointer"
+                style={{
+                  background:
+                    'radial-gradient(circle at 88% 20%, rgba(250, 204, 21, 0.28), transparent 45%), linear-gradient(135deg, #0B1F4B 0%, #17388A 60%, #1D4ED8 100%)',
+                }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FACC15] text-[#0B1F4B]">
+                    <ShieldCheck className="h-6 w-6" weight="fill" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-bold uppercase tracking-widest text-[#FEF08A]">
+                      Private Operator Access
+                    </p>
+                    <p className="text-sm font-extrabold truncate">Open Admin Console</p>
+                    <p className="text-[11px] text-blue-100/90 truncate">
+                      Feedback inbox, live advisories &amp; user directory
+                    </p>
+                  </div>
+                </div>
+                <CaretRight className="h-5 w-5 shrink-0 text-[#FACC15]" weight="bold" aria-hidden="true" />
+              </button>
+            )}
 
             <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 space-y-3 shadow-xs">
               <InstallCard variant="row" onToast={onToast} />

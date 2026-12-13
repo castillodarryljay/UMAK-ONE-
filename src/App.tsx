@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import { Sparkle, WifiSlash } from '@phosphor-icons/react';
@@ -17,6 +17,8 @@ import { INITIAL_NEWS_ITEMS, type NewsItem } from './data/news';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
+import { mergeLiveAnnouncementsWithNews } from './lib/adminLogic';
+import { fetchLiveAnnouncements } from './lib/firebase';
 import { useUmakStore, type TabKey } from './lib/store';
 import CampusScreen from './screens/CampusScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -25,6 +27,8 @@ import NewsScreen from './screens/NewsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import ServicesScreen from './screens/ServicesScreen';
+
+const AdminScreen = React.lazy(() => import('./screens/AdminScreen'));
 
 function AppContent() {
   const {
@@ -110,6 +114,8 @@ function AppContent() {
 
   // Firebase Auth + Firestore cloud sync lifecycle
   const {
+    firebaseUser,
+    isAdmin,
     isSigningIn,
     authError,
     clearAuthError,
@@ -119,6 +125,13 @@ function AppContent() {
     syncPreferences,
     syncStudentIdentity,
   } = useFirebaseSync(pushToast);
+
+  // Immediately exit admin view if admin session ends or is not verified
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'admin') {
+      setActiveTab('home');
+    }
+  }, [activeTab, isAdmin]);
 
   // Support ?autostart=1, ?screen=login, and PWA manifest shortcut deep links (once on mount)
   const hasHandledQueryRef = useRef(false);
@@ -192,7 +205,29 @@ function AppContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Network-first news refresh (backed by Workbox NetworkFirst cache + localStorage persistence)
+  const loadLiveAnnouncements = useCallback(async () => {
+    const liveAnns = await fetchLiveAnnouncements(30);
+    setNewsItems((prev) => {
+      const nonLiveBase = prev.filter((item) => !item.id.startsWith('live-'));
+      const base = nonLiveBase.length > 0 ? nonLiveBase : INITIAL_NEWS_ITEMS;
+      const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
+      try {
+        window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
+      } catch {
+        // ignore quota errors
+      }
+      return merged;
+    });
+  }, []);
+
+  // Load live campus advisories from Firestore on mount when online
+  useEffect(() => {
+    if (isOnline) {
+      void loadLiveAnnouncements();
+    }
+  }, [isOnline, loadLiveAnnouncements]);
+
+  // Network-first news refresh (combines Firestore live advisories + bundled/API feed)
   const refreshNews = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       pushToast('Offline — showing cached advisories', 'info');
@@ -200,19 +235,25 @@ function AppContent() {
     }
     setIsRefreshingNews(true);
     try {
-      const res = await fetch('/api/news');
-      if (res.ok) {
-        const data = (await res.json()) as { items?: NewsItem[] };
-        if (Array.isArray(data.items) && data.items.length > 0) {
-          setNewsItems(data.items);
-          try {
-            window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(data.items));
-          } catch {
-            // ignore quota errors
-          }
-          pushToast('Advisories updated', 'success');
-        }
+      const [liveAnns, apiItems] = await Promise.all([
+        fetchLiveAnnouncements(30),
+        fetch('/api/news')
+          .then(async (res) => {
+            if (!res.ok) return null;
+            const data = (await res.json()) as { items?: NewsItem[] };
+            return Array.isArray(data.items) && data.items.length > 0 ? data.items : null;
+          })
+          .catch(() => null),
+      ]);
+      const base = apiItems ?? INITIAL_NEWS_ITEMS;
+      const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
+      setNewsItems(merged);
+      try {
+        window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
+      } catch {
+        // ignore quota errors
       }
+      pushToast('Advisories updated', 'success');
     } catch {
       pushToast('Offline — showing cached advisories', 'info');
     } finally {
@@ -247,10 +288,17 @@ function AppContent() {
     setSelectedCampusUnit(unit);
   }, []);
 
-  const handleSelectTab = useCallback((tab: TabKey) => {
-    setActiveTab(tab);
-    window.scrollTo(0, 0);
-  }, []);
+  const handleSelectTab = useCallback(
+    (tab: TabKey) => {
+      if (tab === 'admin' && !isAdmin) {
+        setActiveTab('home');
+        return;
+      }
+      setActiveTab(tab);
+      window.scrollTo(0, 0);
+    },
+    [isAdmin]
+  );
 
   const copy = COPY[language];
 
@@ -331,6 +379,7 @@ function AppContent() {
         photoURL={photoURL}
         isUmakAccount={isUmakAccount}
         authMode={authMode}
+        isAdmin={isAdmin}
       />
 
       {/* Main Content Region */}
@@ -365,6 +414,7 @@ function AppContent() {
                   isSigningIn={isSigningIn}
                   onClearRecents={handleClearRecents}
                   onIdentityChanged={syncStudentIdentity}
+                  isAdmin={isAdmin}
                 />
               )}
               {activeTab === 'services' && (
@@ -400,7 +450,33 @@ function AppContent() {
                   onGoogleSignIn={handleGoogleSignIn}
                   isSigningIn={isSigningIn}
                   onSignOut={handleSignOutAll}
+                  isAdmin={isAdmin}
+                  onOpenAdmin={() => handleSelectTab('admin')}
                 />
+              )}
+              {activeTab === 'admin' && isAdmin && firebaseUser?.uid && (
+                <Suspense
+                  fallback={
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 space-y-4">
+                      <div className="h-28 rounded-3xl bg-slate-200/70 dark:bg-white/8 animate-pulse" />
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {[1, 2, 3, 4].map((i) => (
+                          <div
+                            key={i}
+                            className="h-24 rounded-3xl bg-slate-200/70 dark:bg-white/8 animate-pulse"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  }
+                >
+                  <AdminScreen
+                    adminUid={firebaseUser.uid}
+                    adminEmail={firebaseUser.email || ''}
+                    onToast={pushToast}
+                    onAnnouncementsUpdated={loadLiveAnnouncements}
+                  />
+                </Suspense>
               )}
           </div>
         </div>
