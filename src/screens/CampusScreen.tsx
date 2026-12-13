@@ -1,0 +1,351 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Building2,
+  Clock,
+  ExternalLink,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Navigation,
+  Phone,
+  Search,
+} from 'lucide-react';
+import { BottomSheet } from '../components/BottomSheet';
+import { CollapsingHeader } from '../components/CollapsingHeader';
+import {
+  CAMPUS_INFO,
+  CAMPUS_OFFICES,
+  CAMPUS_UNITS,
+  type CampusUnit,
+  type CampusUnitType,
+} from '../data/campus';
+import { COPY } from '../data/i18n';
+import { useUmakStore } from '../lib/store';
+
+interface CampusScreenProps {
+  onOpenSearch: () => void;
+  externalSelectedUnit?: CampusUnit | null;
+  onClearExternalUnit?: () => void;
+}
+
+const UNIT_FILTERS: Array<'All' | CampusUnitType> = [
+  'All',
+  'College',
+  'Institute',
+  'Senior High',
+];
+
+export const CampusScreen: React.FC<CampusScreenProps> = ({
+  onOpenSearch,
+  externalSelectedUnit,
+  onClearExternalUnit,
+}) => {
+  const { language } = useUmakStore();
+  const [unitFilter, setUnitFilter] = useState<'All' | CampusUnitType>('All');
+  const [localUnit, setLocalUnit] = useState<CampusUnit | null>(null);
+
+  const activeUnit = externalSelectedUnit ?? localUnit;
+  const closeUnit = () => {
+    setLocalUnit(null);
+    onClearExternalUnit?.();
+  };
+
+  const t = COPY[language].campus;
+
+  const filteredUnits = useMemo(() => {
+    if (unitFilter === 'All') return CAMPUS_UNITS;
+    return CAMPUS_UNITS.filter((u) => u.type === unitFilter);
+  }, [unitFilter]);
+
+  return (
+    <div className="pb-32 lg:pb-12">
+      <CollapsingHeader
+        title={t.title}
+        subtitle={t.subtitle}
+        rightAction={
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Global search"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs active:scale-[0.97] transition cursor-pointer"
+          >
+            <Search className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+          </button>
+        }
+      />
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Address & Directions Hero Card */}
+        <section
+          aria-labelledby="campus-address-heading"
+          className="rounded-3xl p-5 sm:p-6 text-white shadow-lg border border-white/10"
+          style={{
+            background:
+              'radial-gradient(circle at 86% 18%, rgba(250, 204, 21, 0.24), transparent 44%), linear-gradient(135deg, #0B1F4B 0%, #17388A 55%, #1D4ED8 100%)',
+          }}
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <p className="text-xs font-semibold tracking-wider text-[#FEF08A] uppercase">
+                {t.addressHeading} · {CAMPUS_INFO.motto}
+              </p>
+              <h2 id="campus-address-heading" className="text-xl font-extrabold tracking-tight">
+                {CAMPUS_INFO.name}
+              </h2>
+              <p className="flex items-start gap-2 text-sm text-blue-100">
+                <MapPin className="h-4 w-4 shrink-0 mt-0.5 text-[#FACC15]" aria-hidden="true" />
+                <span>{CAMPUS_INFO.address}</span>
+              </p>
+              <p className="flex items-center gap-2 text-xs text-blue-100/85">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[#FACC15]" aria-hidden="true" />
+                <span>Office Hours: {CAMPUS_INFO.hours}</span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <a
+                href={CAMPUS_INFO.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#FACC15] px-5 py-2.5 text-sm font-bold text-[#0B1F4B] shadow hover:bg-[#FEF08A] active:scale-[0.97] transition whitespace-nowrap"
+              >
+                <Navigation className="h-4 w-4" aria-hidden="true" />
+                <span>{t.getDirections}</span>
+              </a>
+              <a
+                href={CAMPUS_INFO.directoryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-white/14 px-4 py-2.5 text-sm font-semibold text-white border border-white/15 hover:bg-white/20 active:scale-[0.97] transition whitespace-nowrap"
+              >
+                <span>Visit UMak</span>
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Colleges & Institutes Grid */}
+        <section aria-labelledby="colleges-heading" className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2
+              id="colleges-heading"
+              className="text-lg font-bold text-slate-900 dark:text-white"
+            >
+              {t.collegesHeading}
+            </h2>
+            <div
+              role="tablist"
+              aria-label="Filter colleges and institutes"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+            >
+              {UNIT_FILTERS.map((f) => {
+                const active = unitFilter === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setUnitFilter(f)}
+                    className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-[#1D4ED8] text-white shadow-xs'
+                        : 'bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#1D4ED8]/40'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            {filteredUnits.map((unit) => (
+              <button
+                key={unit.id}
+                type="button"
+                onClick={() => setLocalUnit(unit)}
+                className="flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100/90 dark:bg-blue-500/20 text-xs font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
+                    {unit.acronym}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {unit.type} · {unit.building}
+                    </p>
+                    <h3 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      {unit.name}
+                    </h3>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                  {unit.summary}
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Offices Directory */}
+        <section aria-labelledby="offices-heading" className="space-y-4">
+          <h2
+            id="offices-heading"
+            className="text-lg font-bold text-slate-900 dark:text-white"
+          >
+            {t.officesHeading}
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {CAMPUS_OFFICES.map((office) => (
+              <div
+                key={office.id}
+                className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 shadow-xs space-y-3 min-w-0"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-100/90 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300">
+                    <Building2 className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {office.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {office.role}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {office.hours}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {office.phone && (
+                    <a
+                      href={`tel:${office.phone}`}
+                      aria-label={`Call ${office.name} at ${office.phone}`}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition"
+                    >
+                      <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums">{office.phone}</span>
+                    </a>
+                  )}
+                  {office.emails?.map((email) => (
+                    <a
+                      key={email}
+                      href={`mailto:${email}`}
+                      aria-label={`Email ${office.name} at ${email}`}
+                      className="inline-flex min-h-[42px] max-w-full items-center gap-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 px-3.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{email}</span>
+                    </a>
+                  ))}
+                  <a
+                    href={office.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${office.name} official webpage`}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/15 transition"
+                  >
+                    <span>{t.visitSite}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      {/* College / Institute Detail Bottom Sheet */}
+      <BottomSheet
+        open={!!activeUnit}
+        onClose={closeUnit}
+        title={activeUnit?.name}
+        subtitle={activeUnit ? `${activeUnit.acronym} · ${activeUnit.type}` : undefined}
+        footer={
+          activeUnit && (
+            <div className="flex flex-wrap gap-2.5">
+              {activeUnit.url ? (
+                <a
+                  href={activeUnit.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
+                >
+                  <span>{t.visitSite}</span>
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              ) : (
+                <a
+                  href={CAMPUS_INFO.websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
+                >
+                  <span>Explore on umak.edu.ph</span>
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
+              {activeUnit.email && (
+                <a
+                  href={`mailto:${activeUnit.email}`}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 text-sm font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 transition"
+                >
+                  <Mail className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>{t.email}</span>
+                </a>
+              )}
+            </div>
+          )
+        }
+      >
+        {activeUnit && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              {activeUnit.summary}
+            </p>
+
+            <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-4 space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                <MapPin className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                <span>Location: {activeUnit.building}</span>
+              </div>
+              {activeUnit.email && (
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                  <Mail className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span className="break-all">{activeUnit.email}</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase mb-2">
+                Featured Programs & Tracks
+              </h3>
+              <ul className="space-y-2">
+                {activeUnit.programs.map((program) => (
+                  <li
+                    key={program}
+                    className="flex items-center gap-2.5 rounded-2xl bg-blue-50/60 dark:bg-blue-500/10 px-3.5 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100"
+                  >
+                    <GraduationCap
+                      className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]"
+                      aria-hidden="true"
+                    />
+                    <span>{program}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
+    </div>
+  );
+};
+
+export default CampusScreen;

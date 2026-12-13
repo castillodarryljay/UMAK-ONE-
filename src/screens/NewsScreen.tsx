@@ -1,0 +1,269 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ExternalLink, RefreshCw, WifiOff } from 'lucide-react';
+import { CollapsingHeader } from '../components/CollapsingHeader';
+import { COPY } from '../data/i18n';
+import { NEWS_SOURCES, type NewsCategory, type NewsItem } from '../data/news';
+import { useUmakStore } from '../lib/store';
+
+interface NewsScreenProps {
+  newsItems: NewsItem[];
+  isRefreshing: boolean;
+  isOnline: boolean;
+  onRefresh: () => Promise<void>;
+}
+
+const NEWS_FILTERS: NewsCategory[] = [
+  'All',
+  'Announcements',
+  'Admissions',
+  'Academic',
+  'Campus Life',
+];
+
+export const NewsScreen: React.FC<NewsScreenProps> = ({
+  newsItems,
+  isRefreshing,
+  isOnline,
+  onRefresh,
+}) => {
+  const { language } = useUmakStore();
+  const [selectedFilter, setSelectedFilter] = useState<NewsCategory>('All');
+  const [pullDistance, setPullDistance] = useState(0);
+  const startYRef = useRef<number | null>(null);
+
+  const t = COPY[language].news;
+
+  const filteredNews = useMemo(() => {
+    if (selectedFilter === 'All') return newsItems;
+    return newsItems.filter((item) => item.category === selectedFilter);
+  }, [newsItems, selectedFilter]);
+
+  const featuredItem = filteredNews[0];
+  const listItems = filteredNews.slice(1);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY <= 4) {
+      startYRef.current = e.touches[0].clientY;
+    } else {
+      startYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (startYRef.current === null) return;
+    const delta = e.touches[0].clientY - startYRef.current;
+    if (delta > 0 && delta < 110) {
+      setPullDistance(delta);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullDistance >= 58 && !isRefreshing) {
+      void onRefresh();
+    }
+    setPullDistance(0);
+    startYRef.current = null;
+  };
+
+  return (
+    <div
+      className="pb-32 lg:pb-12"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      <CollapsingHeader
+        title={t.title}
+        subtitle={t.subtitle}
+        rightAction={
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            disabled={isRefreshing}
+            aria-label="Refresh news and advisories"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-100 shadow-xs active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15] ${
+                isRefreshing ? 'animate-spin' : ''
+              }`}
+              aria-hidden="true"
+            />
+            <span>{t.refresh}</span>
+          </button>
+        }
+      />
+
+      {/* Pull-to-refresh gesture hint */}
+      {pullDistance > 16 && (
+        <div
+          className="mx-auto max-w-7xl px-4 pb-2 flex items-center justify-center gap-2 text-xs font-medium text-[#1D4ED8] dark:text-[#FACC15]"
+          style={{ opacity: Math.min(1, pullDistance / 64) }}
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{pullDistance >= 58 ? 'Release to refresh' : 'Pull down to refresh'}</span>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-5">
+        {!isOnline && (
+          <div className="flex items-center gap-2.5 rounded-2xl bg-amber-50 dark:bg-amber-400/15 border border-amber-200 dark:border-amber-400/25 px-4 py-3 text-xs font-medium text-amber-900 dark:text-[#FEF08A]">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.cachedNotice}</span>
+          </div>
+        )}
+
+        {/* Filter Chips */}
+        <div
+          role="tablist"
+          aria-label="Filter news by category"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+        >
+          {NEWS_FILTERS.map((cat) => {
+            const active = selectedFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedFilter(cat)}
+                className={`min-h-[42px] shrink-0 rounded-2xl px-4 text-xs font-semibold whitespace-nowrap transition active:scale-[0.97] cursor-pointer ${
+                  active
+                    ? 'bg-[#1D4ED8] text-white shadow-sm'
+                    : 'bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#1D4ED8]/40'
+                }`}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Skeleton Loader while Refreshing */}
+        {isRefreshing ? (
+          <div className="space-y-4" aria-busy="true" aria-label="Loading latest advisories">
+            <div className="h-52 rounded-3xl bg-slate-200/80 dark:bg-white/10 animate-pulse" />
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-32 rounded-3xl bg-slate-200/70 dark:bg-white/8 animate-pulse"
+                />
+              ))}
+            </div>
+          </div>
+        ) : filteredNews.length === 0 ? (
+          <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-10 text-center">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">
+              No advisories in {selectedFilter}
+            </p>
+            <button
+              type="button"
+              onClick={() => setSelectedFilter('All')}
+              className="mt-3 min-h-[40px] rounded-xl bg-blue-50 dark:bg-blue-500/20 px-4 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 cursor-pointer"
+            >
+              Show all news
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Featured Card */}
+            {featuredItem && (
+              <a
+                href={featuredItem.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block rounded-3xl p-5 sm:p-6 text-white shadow-lg border border-white/10 hover:brightness-105 active:scale-[0.99] transition"
+                style={{
+                  background:
+                    'radial-gradient(circle at 86% 14%, rgba(250, 204, 21, 0.28), transparent 42%), linear-gradient(135deg, #0B1F4B 0%, #17388A 55%, #1D4ED8 100%)',
+                }}
+              >
+                <p className="text-xs font-semibold text-[#FEF08A]">
+                  Featured · {featuredItem.category} · {featuredItem.date} · {featuredItem.readTime}
+                </p>
+                <h2 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight leading-snug text-balance">
+                  {featuredItem.title}
+                </h2>
+                <p className="mt-2.5 text-sm text-blue-100/90 leading-relaxed max-w-3xl">
+                  {featuredItem.summary}
+                </p>
+                <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#FACC15]">
+                  <span>{t.readOfficial}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </a>
+            )}
+
+            {/* List Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {listItems.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15]">
+                      {item.category} · {item.date} · {item.readTime}
+                    </p>
+                    <h3 className="mt-1.5 text-base font-bold text-slate-900 dark:text-white leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {item.summary}
+                    </p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/8 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <span>{item.sourceLabel}</span>
+                    <ExternalLink
+                      className="h-4 w-4 text-[#1D4ED8] dark:text-blue-300"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </a>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Official Sources Strip */}
+        <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold text-slate-900 dark:text-white">
+              Official UMak News Channels
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Open live university bulletin boards directly in a new tab.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={NEWS_SOURCES.announcements}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 px-3.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 transition"
+            >
+              <span>Announcements</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <a
+              href={NEWS_SOURCES.admissionsAdvisories}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-50 dark:bg-amber-400/15 px-3.5 text-xs font-semibold text-amber-800 dark:text-[#FACC15] hover:bg-amber-100 transition"
+            >
+              <span>Admissions Advisories</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+};
+
+export default NewsScreen;

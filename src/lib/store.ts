@@ -1,0 +1,218 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { Language } from '../data/i18n';
+import { INITIAL_NOTIFICATIONS, type AppNotification } from '../data/news';
+import { deriveStudentIdentity } from './umakLogic';
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type TabKey = 'home' | 'services' | 'campus' | 'news' | 'profile';
+export type AuthMode = 'firebase' | 'guest' | null;
+
+export interface NotificationPrefs {
+  enrollmentAlerts: boolean;
+  scanToPayReminders: boolean;
+  campusAdvisories: boolean;
+}
+
+export interface UmakState {
+  // Onboarding & Auth
+  hasCompletedOnboarding: boolean;
+  authMode: AuthMode;
+  firebaseUid: string | null;
+  email: string | null;
+  photoURL: string;
+  isUmakAccount: boolean;
+  studentNumber: string | null;
+  studentName: string;
+  college: string;
+  program: string;
+  yearLevel: string;
+
+  // Preferences
+  theme: ThemeMode;
+  language: Language;
+  notificationPrefs: NotificationPrefs;
+
+  // Saved offline student data
+  favorites: string[];
+  recents: string[];
+  notifications: AppNotification[];
+
+  // Actions
+  completeOnboarding: () => void;
+  signIn: (studentNumber: string, studentName?: string) => void;
+  hydrateFromCloud: (payload: {
+    uid: string;
+    email: string;
+    isUmakAccount: boolean;
+    displayName: string;
+    photoURL: string;
+    studentNumber: string;
+    college: string;
+    program: string;
+    yearLevel: string;
+    theme: ThemeMode;
+    language: Language;
+    favorites: string[];
+    recents: string[];
+    enrollmentAlerts: boolean;
+    scanToPayReminders: boolean;
+    campusAdvisories: boolean;
+  }) => void;
+  updateStudentProfileLocal: (details: {
+    studentNumber: string;
+    studentName: string;
+    college: string;
+    program: string;
+    yearLevel: string;
+  }) => void;
+  signOut: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  setLanguage: (language: Language) => void;
+  toggleFavorite: (linkId: string) => void;
+  recordRecent: (linkId: string) => void;
+  clearRecents: () => void;
+  toggleNotificationPref: (key: keyof NotificationPrefs) => void;
+  markAllNotificationsRead: () => void;
+  markNotificationRead: (id: string) => void;
+}
+
+const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
+
+export const useUmakStore = create<UmakState>()(
+  persist(
+    (set) => ({
+      hasCompletedOnboarding: false,
+      authMode: null,
+      firebaseUid: null,
+      email: null,
+      photoURL: '',
+      isUmakAccount: false,
+      studentNumber: null,
+      studentName: 'Makati Heron',
+      college: 'College of Computer Science',
+      program: 'BS Computer Science',
+      yearLevel: '3rd Year',
+      theme: 'system',
+      language: 'en',
+      notificationPrefs: {
+        enrollmentAlerts: true,
+        scanToPayReminders: true,
+        campusAdvisories: true,
+      },
+      favorites: DEFAULT_FAVORITES,
+      recents: ['olea', 'scantopay'],
+      notifications: INITIAL_NOTIFICATIONS,
+
+      completeOnboarding: () => set({ hasCompletedOnboarding: true }),
+
+      signIn: (studentNumber, studentName) => {
+        const normalized = studentNumber.trim().toUpperCase();
+        const derived = deriveStudentIdentity(normalized, studentName);
+        set({
+          hasCompletedOnboarding: true,
+          authMode: 'guest',
+          firebaseUid: null,
+          email: null,
+          photoURL: '',
+          isUmakAccount: false,
+          studentNumber: derived.studentNumber,
+          studentName: derived.displayName,
+          college: derived.college,
+          program: derived.program,
+          yearLevel: derived.yearLevel,
+        });
+      },
+
+      hydrateFromCloud: (payload) =>
+        set({
+          hasCompletedOnboarding: true,
+          authMode: 'firebase',
+          firebaseUid: payload.uid,
+          email: payload.email,
+          photoURL: payload.photoURL,
+          isUmakAccount: payload.isUmakAccount,
+          studentNumber: payload.studentNumber,
+          studentName: payload.displayName,
+          college: payload.college,
+          program: payload.program,
+          yearLevel: payload.yearLevel,
+          theme: payload.theme,
+          language: payload.language,
+          favorites: payload.favorites,
+          recents: payload.recents,
+          notificationPrefs: {
+            enrollmentAlerts: payload.enrollmentAlerts,
+            scanToPayReminders: payload.scanToPayReminders,
+            campusAdvisories: payload.campusAdvisories,
+          },
+        }),
+
+      updateStudentProfileLocal: (details) =>
+        set({
+          studentNumber: details.studentNumber.trim().toUpperCase(),
+          studentName: details.studentName.trim() || 'Makati Heron',
+          college: details.college.trim() || 'College of Computer Science',
+          program: details.program.trim() || 'BS Computer Science',
+          yearLevel: details.yearLevel.trim() || '1st Year',
+        }),
+
+      signOut: () =>
+        set({
+          authMode: null,
+          firebaseUid: null,
+          email: null,
+          photoURL: '',
+          isUmakAccount: false,
+          studentNumber: null,
+        }),
+
+      setTheme: (theme) => set({ theme }),
+
+      setLanguage: (language) => set({ language }),
+
+      toggleFavorite: (linkId) =>
+        set((state) => {
+          const exists = state.favorites.includes(linkId);
+          return {
+            favorites: exists
+              ? state.favorites.filter((id) => id !== linkId)
+              : [linkId, ...state.favorites].slice(0, 40),
+          };
+        }),
+
+      recordRecent: (linkId) =>
+        set((state) => {
+          const filtered = state.recents.filter((id) => id !== linkId);
+          return {
+            recents: [linkId, ...filtered].slice(0, 12),
+          };
+        }),
+
+      clearRecents: () => set({ recents: [] }),
+
+      toggleNotificationPref: (key) =>
+        set((state) => ({
+          notificationPrefs: {
+            ...state.notificationPrefs,
+            [key]: !state.notificationPrefs[key],
+          },
+        })),
+
+      markAllNotificationsRead: () =>
+        set((state) => ({
+          notifications: state.notifications.map((n) => ({ ...n, unread: false })),
+        })),
+
+      markNotificationRead: (id) =>
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.id === id ? { ...n, unread: false } : n
+          ),
+        })),
+    }),
+    {
+      name: 'umak-one-storage-v2',
+    }
+  )
+);

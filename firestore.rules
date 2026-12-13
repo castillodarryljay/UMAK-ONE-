@@ -1,0 +1,178 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBoundedStringList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 64));
+    }
+
+    // Validation Blueprint for UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'isUmakAccount',
+          'displayName',
+          'photoURL',
+          'studentNumber',
+          'college',
+          'program',
+          'yearLevel',
+          'theme',
+          'language',
+          'favorites',
+          'recents',
+          'enrollmentAlerts',
+          'scanToPayReminders',
+          'campusAdvisories',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'isUmakAccount',
+          'displayName',
+          'photoURL',
+          'studentNumber',
+          'college',
+          'program',
+          'yearLevel',
+          'theme',
+          'language',
+          'favorites',
+          'recents',
+          'enrollmentAlerts',
+          'scanToPayReminders',
+          'campusAdvisories',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.isUmakAccount is bool
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.studentNumber is string && data.studentNumber.size() >= 2 && data.studentNumber.size() <= 32 && data.studentNumber.matches('^[A-Za-z0-9\\-]+$')
+        && data.college is string && data.college.size() >= 1 && data.college.size() <= 120
+        && data.program is string && data.program.size() >= 1 && data.program.size() <= 120
+        && data.yearLevel is string && data.yearLevel.size() >= 1 && data.yearLevel.size() <= 40
+        && data.theme in ['system', 'light', 'dark']
+        && data.language in ['en', 'fil']
+        && isBoundedStringList(data.favorites, 40)
+        && isBoundedStringList(data.recents, 12)
+        && data.enrollmentAlerts is bool
+        && data.scanToPayReminders is bool
+        && data.campusAdvisories is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint for FeedbackSubmission
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['uid', 'message', 'category', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'message', 'category', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.message is string && data.message.size() >= 3 && data.message.size() <= 1000
+        && data.category in ['broken-link', 'suggestion', 'bug', 'other']
+        && data.createdAt is timestamp;
+    }
+
+    // Collection: /users/{userId} (Strict owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update student Digital ID profile details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'email', 'isUmakAccount',
+            'studentNumber', 'college', 'program', 'yearLevel', 'updatedAt'
+          ]) ||
+          // Action 2: Sync favorites and recent services
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'favorites', 'recents', 'updatedAt'
+          ]) ||
+          // Action 3: Update appearance, language, and notification toggles
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme', 'language', 'enrollmentAlerts',
+            'scanToPayReminders', 'campusAdvisories', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: /users/{userId}/feedback/{feedbackId} (Master Gate)
+      match /feedback/{feedbackId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(feedbackId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(feedbackId)
+          && isValidFeedback(incoming())
+          && incoming().uid == userId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(feedbackId);
+      }
+    }
+  }
+}

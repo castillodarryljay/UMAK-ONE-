@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4B"/>
+      <stop offset="60%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="20%" r="48%">
+      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#FACC15" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#EAB308"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
+  <!-- Shield Crest -->
+  <path d="M256 64 L394 114 V246 C394 342 332 414 256 448 C180 414 118 342 118 246 V114 Z" fill="#0B1F4B" fill-opacity="0.55" stroke="url(#gold)" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Rising Heron Wing Silhouette -->
+  <path d="M168 294 C188 232 232 184 294 156 C276 184 266 206 270 228 C294 202 328 188 358 186 C332 214 316 244 314 274 C290 264 264 268 242 284 C272 286 300 296 322 314 C278 326 220 326 168 294 Z" fill="url(#gold)"/>
+  <!-- Heron Head & Crest -->
+  <path d="M230 166 C238 140 260 126 286 128 C298 129 312 135 326 132 C310 144 294 150 278 152 C264 154 256 164 250 180 C240 176 234 172 230 166 Z" fill="#FFFFFF"/>
+  <circle cx="272" cy="140" r="4.5" fill="#0B1F4B"/>
+  <!-- UMak One Wordmark Ribbon -->
+  <text x="256" y="382" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="48" letter-spacing="2" fill="#FFFFFF">UMAK</text>
+  <rect x="218" y="396" width="76" height="8" rx="4" fill="url(#gold)"/>
+</svg>

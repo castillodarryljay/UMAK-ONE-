@@ -1,0 +1,406 @@
+import React from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  LogIn,
+  Mail,
+  Phone,
+  Share2,
+  ShieldCheck,
+  Star,
+} from 'lucide-react';
+import { COPY, type Language } from '../data/i18n';
+import { STUDENT_PORTALS_HUB_URL, type UmakLink } from '../data/links';
+import { getScanToPayStatus } from '../lib/umakLogic';
+import { BottomSheet } from './BottomSheet';
+import { ServiceIconTile } from './ServiceIcon';
+
+interface ServiceDetailSheetProps {
+  link: UmakLink | null;
+  onClose: () => void;
+  isFavorite: boolean;
+  onToggleFavorite: (id: string) => void;
+  onToast: (message: string, tone?: 'default' | 'success' | 'info') => void;
+  language: Language;
+  studentEmail?: string | null;
+  studentNumber?: string | null;
+  isUmakAccount?: boolean;
+  onGoogleSignIn?: () => void;
+  isSigningIn?: boolean;
+}
+
+/**
+ * When signed in with a UMak Google account, append Google's authuser hint on Gmail
+ * so the browser opens directly into the student's @umak.edu.ph workspace inbox.
+ */
+function buildSmartServiceUrl(
+  link: UmakLink,
+  studentEmail?: string | null,
+  isUmakAccount?: boolean
+): string {
+  if (isUmakAccount && studentEmail && link.id === 'umak-email') {
+    return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(studentEmail)}`;
+  }
+  return link.url;
+}
+
+export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
+  link,
+  onClose,
+  isFavorite,
+  onToggleFavorite,
+  onToast,
+  language,
+  studentEmail,
+  studentNumber,
+  isUmakAccount = false,
+  onGoogleSignIn,
+  isSigningIn = false,
+}) => {
+  const t = COPY[language].services;
+  const scanStatus = link?.id === 'scantopay' ? getScanToPayStatus() : null;
+  const resolvedUrl = link ? buildSmartServiceUrl(link, studentEmail, isUmakAccount) : '';
+
+  const copyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      onToast(`${label} copied`, 'success');
+    } catch {
+      onToast(value, 'info');
+    }
+  };
+
+  const handleShare = async () => {
+    if (!link) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${link.title} — UMak One`,
+          text: link.description,
+          url: link.url,
+        });
+        return;
+      } catch {
+        // Fall through to copy on cancel/unsupported
+      }
+    }
+    await copyText(link.url, 'Link');
+  };
+
+  return (
+    <BottomSheet
+      open={!!link}
+      onClose={onClose}
+      title={link?.title}
+      subtitle={link ? `${link.category} · ${link.verified ? t.verified : t.verify}` : undefined}
+      footer={
+        link && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href={resolvedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-[140px] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap"
+            >
+              <span>{t.openExternal}</span>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              onClick={() => void copyText(link.url, 'Link')}
+              aria-label={`Copy link for ${link.title}`}
+              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-sm font-semibold text-slate-700 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
+            >
+              <Copy className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t.copyLink}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label={`Share ${link.title}`}
+              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-sm font-semibold text-slate-700 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t.share}</span>
+            </button>
+          </div>
+        )
+      }
+    >
+      {link && (
+        <div className="space-y-4">
+          {/* Top Summary Row */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <ServiceIconTile name={link.icon} category={link.category} size="lg" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      link.verified
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]'
+                    }`}
+                  >
+                    {link.verified ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {link.verified ? t.verified : t.verify}
+                  </span>
+                  {link.requiresUmakAccount && (
+                    <span className="text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300">
+                      · {link.authType === 'umak-google' ? 'UMak Google Account' : 'Student Account'}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {link.description}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFavorite(link.id);
+                onToast(
+                  isFavorite ? 'Removed from favorites' : 'Saved to favorites',
+                  'success'
+                );
+              }}
+              aria-label={
+                isFavorite
+                  ? `Remove ${link.title} from favorites`
+                  : `Add ${link.title} to favorites`
+              }
+              className={`shrink-0 flex h-11 w-11 items-center justify-center rounded-2xl border transition active:scale-[0.95] cursor-pointer ${
+                isFavorite
+                  ? 'bg-amber-50 border-amber-300 text-amber-500 dark:bg-amber-400/20 dark:border-amber-400/40 dark:text-[#FACC15]'
+                  : 'bg-slate-50 border-slate-200 text-slate-400 dark:bg-white/5 dark:border-white/10 dark:text-slate-400 hover:text-amber-500'
+              }`}
+            >
+              <Star
+                className="h-5 w-5"
+                fill={isFavorite ? 'currentColor' : 'none'}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          {/* UMak Google Account Integration Card for Account-Gated Services (TBL Hub, Gmail, Handbook, Portals) */}
+          {link.requiresUmakAccount && (
+            <div
+              className={`rounded-2xl border p-4 space-y-3 ${
+                isUmakAccount
+                  ? 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-400/25'
+                  : 'bg-blue-50/80 dark:bg-blue-500/12 border-blue-200 dark:border-blue-400/25'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <ShieldCheck
+                    className={`h-4.5 w-4.5 shrink-0 mt-0.5 ${
+                      isUmakAccount
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-[#1D4ED8] dark:text-[#FACC15]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      {isUmakAccount
+                        ? 'UMak Google Account Ready'
+                        : studentEmail
+                        ? 'Personal Google Account Connected'
+                        : 'UMak Account Recommended'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {isUmakAccount
+                        ? `Signed in as ${studentEmail}. Copy your email or student number below for instant portal sign-in.`
+                        : link.authHint ||
+                          'Connect your @umak.edu.ph Google account via Firebase for quick access to TBL Hub and UMak Workspace services.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {studentEmail && (
+                  <button
+                    type="button"
+                    onClick={() => void copyText(studentEmail, 'UMak email')}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-50 active:scale-[0.97] transition cursor-pointer"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <span className="truncate max-w-[180px]">{studentEmail}</span>
+                  </button>
+                )}
+                {studentNumber && (
+                  <button
+                    type="button"
+                    onClick={() => void copyText(studentNumber, 'Student number')}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/15 px-3 text-xs font-mono font-semibold text-slate-800 dark:text-white hover:bg-slate-50 active:scale-[0.97] transition cursor-pointer"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <span>{studentNumber}</span>
+                  </button>
+                )}
+                {!isUmakAccount && onGoogleSignIn && (
+                  <button
+                    type="button"
+                    disabled={isSigningIn}
+                    onClick={onGoogleSignIn}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+                  >
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {isSigningIn ? 'Signing in...' : 'Sign in with @umak.edu.ph'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Operating Hours / Live Scan to Pay status */}
+          {(link.hours || scanStatus) && (
+            <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  <Clock className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>{link.hours}</span>
+                </div>
+                {scanStatus && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      scanStatus.isOpen
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                    }`}
+                  >
+                    {scanStatus.isOpen ? 'Open Now' : 'Closed'}
+                  </span>
+                )}
+              </div>
+              {scanStatus && (
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  {scanStatus.manilaTimeLabel} · {scanStatus.detailLabel}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Unverified Hub Fallback */}
+          {!link.verified && (
+            <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-4">
+              <p className="text-xs font-semibold text-amber-900 dark:text-[#FEF08A]">
+                {t.hubFallbackTitle}
+              </p>
+              <p className="mt-1 text-xs text-amber-800/90 dark:text-slate-300 leading-relaxed">
+                This portal route may occasionally move or open only during active school periods. Use the official UMak Student Portals hub as a fallback.
+              </p>
+              <a
+                href={STUDENT_PORTALS_HUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500/15 dark:bg-[#FACC15]/20 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-[#FACC15] hover:bg-amber-500/25 transition"
+              >
+                <span>{t.hubFallbackAction}</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          )}
+
+          {/* Steps */}
+          {link.steps && link.steps.length > 0 && (
+            <div>
+              <h3 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
+                {t.stepsHeading}
+              </h3>
+              <ol className="mt-2.5 space-y-2.5">
+                {link.steps.map((step, idx) => (
+                  <li key={idx} className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-200">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/20 text-xs font-bold text-[#1D4ED8] dark:text-blue-300 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {/* Login Help */}
+          {link.loginHelp && (
+            <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-400/20 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                <span>{t.loginHelpHeading}</span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {link.loginHelp}
+              </p>
+            </div>
+          )}
+
+          {/* Direct Office Contacts */}
+          {(link.contactEmail || link.contactPhone) && (
+            <div className="flex flex-wrap gap-2">
+              {link.contactPhone && (
+                <a
+                  href={`tel:${link.contactPhone}`}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 transition"
+                >
+                  <Phone className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span className="tabular-nums">{link.contactPhone}</span>
+                </a>
+              )}
+              {link.contactEmail && (
+                <a
+                  href={`mailto:${link.contactEmail}`}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 transition"
+                >
+                  <Mail className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>{link.contactEmail}</span>
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Extra Resource Links */}
+          {link.extraLinks && link.extraLinks.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase">
+                Helpful Guides
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {link.extraLinks.map((extra) => (
+                  <a
+                    key={extra.url}
+                    href={extra.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-white/10 transition"
+                  >
+                    <span>{extra.label}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* URL Display */}
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 font-mono break-all">
+            {resolvedUrl}
+          </p>
+        </div>
+      )}
+    </BottomSheet>
+  );
+};

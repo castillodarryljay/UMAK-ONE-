@@ -1,0 +1,476 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bell,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  LogIn,
+  Search,
+  ShieldCheck,
+  Star,
+} from 'lucide-react';
+import { DigitalIdCard } from '../components/DigitalIdCard';
+import { InstallCard } from '../components/InstallCard';
+import { NotificationSheet } from '../components/NotificationSheet';
+import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
+import { COPY } from '../data/i18n';
+import { getLinkById, type UmakLink } from '../data/links';
+import type { AppNotification, NewsItem } from '../data/news';
+import { useUmakStore, type TabKey } from '../lib/store';
+import { getScanToPayStatus, getTimeGreeting } from '../lib/umakLogic';
+
+interface HomeScreenProps {
+  newsItems: NewsItem[];
+  onOpenSearch: () => void;
+  onSelectLink: (link: UmakLink) => void;
+  onNavigateTab: (tab: TabKey) => void;
+  onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
+  onGoogleSignIn?: () => void;
+  isSigningIn?: boolean;
+  onClearRecents?: () => void;
+}
+
+const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string }> = [
+  { id: 'olea', shortLabel: 'Enrollment' },
+  { id: 'olrog', shortLabel: 'Grades' },
+  { id: 'scantopay', shortLabel: 'Scan to Pay' },
+  { id: 'virtual-id', shortLabel: 'Virtual ID' },
+  { id: 'tbl-hub', shortLabel: 'TBL Hub' },
+  { id: 'handbook-portal', shortLabel: 'Handbook' },
+  { id: 'academic-calendar', shortLabel: 'Calendar' },
+  { id: 'office-visit', shortLabel: 'Directory' },
+];
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  newsItems,
+  onOpenSearch,
+  onSelectLink,
+  onNavigateTab,
+  onToast,
+  onGoogleSignIn,
+  isSigningIn = false,
+  onClearRecents,
+}) => {
+  const {
+    studentNumber,
+    studentName,
+    college,
+    program,
+    yearLevel,
+    email,
+    photoURL,
+    isUmakAccount,
+    authMode,
+    language,
+    favorites,
+    recents,
+    notifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    clearRecents,
+  } = useUmakStore();
+
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const t = COPY[language].home;
+  const greeting = getTimeGreeting(new Date().getHours(), language);
+  const scanStatus = useMemo(() => getScanToPayStatus(), []);
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const favoriteLinks = useMemo(
+    () =>
+      favorites
+        .map((id) => getLinkById(id))
+        .filter((item): item is UmakLink => Boolean(item)),
+    [favorites]
+  );
+
+  const recentLinks = useMemo(
+    () =>
+      recents
+        .map((id) => getLinkById(id))
+        .filter((item): item is UmakLink => Boolean(item)),
+    [recents]
+  );
+
+  const handleSelectNotification = (notif: AppNotification) => {
+    markNotificationRead(notif.id);
+    setNotifOpen(false);
+    if (notif.linkId) {
+      const target = getLinkById(notif.linkId);
+      if (target) onSelectLink(target);
+    }
+  };
+
+  return (
+    <div className="pb-32 lg:pb-12">
+      {/* Sticky Top App Header */}
+      <header className="sticky top-0 z-30 pt-safe bg-slate-50/85 dark:bg-[#060E21]/85 backdrop-blur-xl border-b border-slate-200/70 dark:border-white/8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 min-w-0">
+            <HeronBadgeSvg className="h-9 w-9 shrink-0 rounded-xl shadow-xs lg:hidden" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-none">
+                {greeting}
+              </p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                  {studentName || 'Makati Heron'}
+                </h1>
+                {isUmakAccount && (
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-label="Verified @umak.edu.ph Google account"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              aria-label="Open global search"
+              className="flex h-11 w-11 sm:w-auto sm:px-3.5 items-center justify-center gap-2 rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+            >
+              <Search className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+              <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-300">
+                Search
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              aria-label={`Open notification center (${unreadCount} unread)`}
+              className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+            >
+              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#1D4ED8] dark:bg-[#FACC15] px-1 text-[10px] font-bold text-white dark:text-[#0B1F4B] tabular-nums">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* LEFT COLUMN (ID Card + Scan to Pay Pill + UMak Google Connect + Install Card) */}
+          <div className="xl:col-span-5 space-y-4">
+            <DigitalIdCard
+              studentNumber={studentNumber ?? 'K12345678'}
+              studentName={studentName}
+              college={college}
+              program={program}
+              yearLevel={yearLevel}
+              email={email}
+              photoURL={photoURL}
+              isUmakAccount={isUmakAccount}
+              tapToFlipLabel={t.tapToFlip}
+              tapToFrontLabel={t.tapToFront}
+            />
+
+            {/* Scan to Pay Live Status Pill */}
+            <button
+              type="button"
+              onClick={() => {
+                const scanLink = getLinkById('scantopay');
+                if (scanLink) onSelectLink(scanLink);
+              }}
+              aria-label={`${scanStatus.isOpen ? t.scanToPayOpen : t.scanToPayClosed}, ${t.scanToPaySchedule}. Open Scan to Pay details`}
+              className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.985] transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    scanStatus.isOpen
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]'
+                  }`}
+                >
+                  <Clock className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        scanStatus.isOpen
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                          : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                      }`}
+                    >
+                      {scanStatus.isOpen ? t.scanToPayOpen : t.scanToPayClosed}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {t.scanToPaySchedule}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 truncate">
+                    {scanStatus.manilaTimeLabel} · {scanStatus.detailLabel}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            </button>
+
+            {/* UMak Google Account Connect Card (shown when browsing offline/guest or non-UMak account) */}
+            {!isUmakAccount && onGoogleSignIn && (
+              <div className="rounded-2xl bg-blue-50/90 dark:bg-blue-500/12 border border-blue-200/80 dark:border-blue-400/25 p-4 flex flex-col sm:flex-row xl:flex-col 2xl:flex-row sm:items-center xl:items-stretch 2xl:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] text-white shadow-xs">
+                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      {authMode === 'firebase'
+                        ? 'Switch to @umak.edu.ph Google'
+                        : 'Connect your UMak Google Account'}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-slate-600 dark:text-slate-300 leading-snug">
+                      Sync favorites across devices & speed up TBL Hub and UMak Gmail sign-in.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={onGoogleSignIn}
+                  className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isSigningIn ? 'Connecting...' : 'Sign in'}</span>
+                </button>
+              </div>
+            )}
+
+            <InstallCard variant="banner" onToast={onToast} />
+          </div>
+
+          {/* RIGHT COLUMN (Quick Actions + Announcements + Favorites + Recents) */}
+          <div className="xl:col-span-7 space-y-7 min-w-0">
+            {/* Quick Actions 4x2 Grid (2-col on <360px, 4-col on >=360px) */}
+            <section aria-labelledby="quick-actions-heading">
+              <div className="flex items-center justify-between mb-3">
+                <h2
+                  id="quick-actions-heading"
+                  className="text-base font-bold text-slate-900 dark:text-white"
+                >
+                  {t.quickActions}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('services')}
+                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                >
+                  {t.seeAll}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-2 sm:gap-3">
+                {QUICK_ACTION_IDS.map(({ id, shortLabel }) => {
+                  const link = getLinkById(id);
+                  if (!link) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSelectLink(link)}
+                      className="flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.97] transition cursor-pointer"
+                    >
+                      <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                      <span className="text-[10.5px] sm:text-[11px] font-semibold tracking-tight text-slate-800 dark:text-slate-200 leading-tight whitespace-nowrap">
+                        {shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Announcements Carousel */}
+            <section aria-labelledby="announcements-heading">
+              <div className="flex items-center justify-between mb-3">
+                <h2
+                  id="announcements-heading"
+                  className="text-base font-bold text-slate-900 dark:text-white"
+                >
+                  {t.announcements}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('news')}
+                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                >
+                  {t.seeAll}
+                </button>
+              </div>
+              <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-1 px-1">
+                {newsItems.slice(0, 4).map((item, idx) => (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`snap-start shrink-0 w-[264px] sm:w-[300px] flex flex-col justify-between rounded-3xl p-4.5 border transition active:scale-[0.98] ${
+                      idx === 0
+                        ? 'bg-gradient-to-br from-[#0B1F4B] via-[#17388A] to-[#1D4ED8] text-white border-white/10 shadow-md'
+                        : 'bg-white dark:bg-[#0B1733] text-slate-900 dark:text-white border-slate-200/80 dark:border-white/10 shadow-xs'
+                    }`}
+                  >
+                    <div>
+                      <p
+                        className={`text-[11px] font-semibold ${
+                          idx === 0
+                            ? 'text-[#FEF08A]'
+                            : 'text-[#1D4ED8] dark:text-[#FACC15]'
+                        }`}
+                      >
+                        {item.category} · {item.date}
+                      </p>
+                      <h3 className="mt-1.5 text-sm font-bold leading-snug line-clamp-2">
+                        {item.title}
+                      </h3>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed line-clamp-2 ${
+                          idx === 0
+                            ? 'text-blue-100/90'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {item.summary}
+                      </p>
+                    </div>
+                    <div
+                      className={`mt-3 flex items-center gap-1 text-xs font-semibold ${
+                        idx === 0
+                          ? 'text-[#FACC15]'
+                          : 'text-[#1D4ED8] dark:text-blue-300'
+                      }`}
+                    >
+                      <span>{item.sourceLabel}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+
+            {/* Favorites Row */}
+            <section aria-labelledby="favorites-heading">
+              <div className="flex items-center justify-between mb-3">
+                <h2
+                  id="favorites-heading"
+                  className="text-base font-bold text-slate-900 dark:text-white"
+                >
+                  {t.favorites}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('profile')}
+                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                >
+                  Manage
+                </button>
+              </div>
+              {favoriteLinks.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 p-5 text-center">
+                  <Star className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
+                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                    {t.emptyFavorites}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                  {favoriteLinks.map((link) => (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => onSelectLink(link)}
+                      className="shrink-0 w-[196px] flex items-center gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+                    >
+                      <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {link.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {link.category}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Recents Row */}
+            <section aria-labelledby="recents-heading">
+              <div className="flex items-center justify-between mb-3">
+                <h2
+                  id="recents-heading"
+                  className="text-base font-bold text-slate-900 dark:text-white"
+                >
+                  {t.recent}
+                </h2>
+                {recentLinks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (onClearRecents ?? clearRecents)();
+                      onToast('Cleared recent history', 'info');
+                    }}
+                    className="min-h-[36px] px-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              {recentLinks.length === 0 ? (
+                <p className="rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/70 dark:border-white/10 px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
+                  {t.emptyRecents}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {recentLinks.slice(0, 4).map((link) => (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => onSelectLink(link)}
+                      className="flex min-h-[60px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {link.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {link.category}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <NotificationSheet
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        notifications={notifications}
+        onMarkAllRead={markAllNotificationsRead}
+        onSelectNotification={handleSelectNotification}
+      />
+    </div>
+  );
+};
+
+export default HomeScreen;

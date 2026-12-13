@@ -1,0 +1,459 @@
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { Sparkles, WifiOff } from 'lucide-react';
+import { AskHeronSheet } from './components/AskHeronSheet';
+import { BottomTabBar } from './components/BottomTabBar';
+import { DesktopSidebar } from './components/DesktopSidebar';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { HeronBadgeSvg } from './components/ServiceIcon';
+import { ServiceDetailSheet } from './components/ServiceDetailSheet';
+import { ToastHost, type ToastMessage } from './components/ToastHost';
+import type { CampusUnit } from './data/campus';
+import { COPY } from './data/i18n';
+import { getLinkById, type UmakLink } from './data/links';
+import { INITIAL_NEWS_ITEMS, type NewsItem } from './data/news';
+import { useFirebaseSync } from './hooks/useFirebaseSync';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { usePWAUpdate } from './hooks/usePWAUpdate';
+import { useUmakStore, type TabKey } from './lib/store';
+import { LoginScreen } from './screens/LoginScreen';
+import { OnboardingScreen } from './screens/OnboardingScreen';
+
+// Lazy-loaded main screens to keep initial bundle lean
+const HomeScreen = lazy(() => import('./screens/HomeScreen'));
+const ServicesScreen = lazy(() => import('./screens/ServicesScreen'));
+const CampusScreen = lazy(() => import('./screens/CampusScreen'));
+const NewsScreen = lazy(() => import('./screens/NewsScreen'));
+const ProfileScreen = lazy(() => import('./screens/ProfileScreen'));
+
+const ScreenSkeleton: React.FC = () => (
+  <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-28 space-y-5" aria-busy="true">
+    <div className="h-9 w-48 rounded-2xl bg-slate-200 dark:bg-white/10 animate-pulse" />
+    <div className="h-48 w-full rounded-3xl bg-slate-200/80 dark:bg-white/8 animate-pulse" />
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {[1, 2, 3, 4].map((i) => (
+        <div
+          key={i}
+          className="h-24 rounded-2xl bg-slate-200/70 dark:bg-white/8 animate-pulse"
+        />
+      ))}
+    </div>
+  </div>
+);
+
+function AppContent() {
+  const {
+    hasCompletedOnboarding,
+    authMode,
+    studentNumber,
+    studentName,
+    email,
+    photoURL,
+    isUmakAccount,
+    theme,
+    language,
+    favorites,
+    completeOnboarding,
+    signIn,
+    toggleFavorite,
+    recordRecent,
+    clearRecents,
+  } = useUmakStore();
+
+  const isOnline = useOnlineStatus();
+  const { needRefresh, applyUpdate, dismissUpdate } = usePWAUpdate();
+
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('autostart') !== '1' && params.get('screen') !== 'login';
+  });
+
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [selectedLink, setSelectedLink] = useState<UmakLink | null>(null);
+  const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [heronOpen, setHeronOpen] = useState(false);
+  const [newsItems, setNewsItems] = useState<NewsItem[]>(INITIAL_NEWS_ITEMS);
+  const [isRefreshingNews, setIsRefreshingNews] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const pushToast = useCallback(
+    (text: string, tone: ToastMessage['tone'] = 'default') => {
+      const id = Date.now() + Math.floor(Math.random() * 1000);
+      setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 3200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  // Firebase Auth + Firestore cloud sync lifecycle
+  const {
+    isSigningIn,
+    handleGoogleSignIn,
+    handleSignOutAll,
+    syncFavoritesAndRecents,
+    syncPreferences,
+    syncStudentIdentity,
+  } = useFirebaseSync(pushToast);
+
+  // Support ?autostart=1, ?screen=login, and PWA manifest shortcut deep links
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('screen') === 'login') {
+      if (!hasCompletedOnboarding) {
+        completeOnboarding();
+      }
+      setShowSplash(false);
+    } else if (params.get('autostart') === '1') {
+      if (!hasCompletedOnboarding || !studentNumber) {
+        signIn(studentNumber || 'K12345678', 'Makati Heron');
+      }
+      setShowSplash(false);
+    }
+
+    const tabParam = params.get('tab') as TabKey | null;
+    if (tabParam && ['home', 'services', 'campus', 'news', 'profile'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+
+    const serviceParam = params.get('service');
+    if (serviceParam) {
+      const found = getLinkById(serviceParam);
+      if (found) {
+        setSelectedLink(found);
+      }
+    }
+  }, [completeOnboarding, hasCompletedOnboarding, signIn, studentNumber]);
+
+  // Brief native-feel splash screen matching manifest colors
+  useEffect(() => {
+    if (!showSplash) return;
+    const timer = window.setTimeout(() => setShowSplash(false), 750);
+    return () => window.clearTimeout(timer);
+  }, [showSplash]);
+
+  // Theme application (system-aware + manual toggle) & dynamic theme-color meta tag
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const isDark =
+        theme === 'dark' || (theme === 'system' && mediaQuery.matches);
+      document.documentElement.classList.toggle('dark', isDark);
+
+      const themeMeta = document.querySelectorAll('meta[name="theme-color"]');
+      themeMeta.forEach((el) => {
+        el.setAttribute('content', isDark ? '#0B1F4B' : '#1D4ED8');
+      });
+    };
+
+    applyTheme();
+    mediaQuery.addEventListener('change', applyTheme);
+    return () => mediaQuery.removeEventListener('change', applyTheme);
+  }, [theme]);
+
+  // Keyboard shortcut Cmd/Ctrl + K for global search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Network-first news refresh (backed by Workbox NetworkFirst cache on /api/news)
+  const refreshNews = useCallback(async () => {
+    setIsRefreshingNews(true);
+    try {
+      const res = await fetch('/api/news');
+      if (res.ok) {
+        const data = (await res.json()) as { items?: NewsItem[] };
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          setNewsItems(data.items);
+          pushToast('Advisories updated', 'success');
+        }
+      }
+    } catch {
+      pushToast('Offline — showing cached advisories', 'info');
+    } finally {
+      window.setTimeout(() => setIsRefreshingNews(false), 320);
+    }
+  }, [pushToast]);
+
+  const handleToggleFavorite = useCallback(
+    (linkId: string) => {
+      toggleFavorite(linkId);
+      void syncFavoritesAndRecents();
+    },
+    [syncFavoritesAndRecents, toggleFavorite]
+  );
+
+  const handleSelectLink = useCallback(
+    (link: UmakLink) => {
+      recordRecent(link.id);
+      void syncFavoritesAndRecents();
+      setSelectedLink(link);
+    },
+    [recordRecent, syncFavoritesAndRecents]
+  );
+
+  const handleClearRecents = useCallback(() => {
+    clearRecents();
+    void syncFavoritesAndRecents();
+  }, [clearRecents, syncFavoritesAndRecents]);
+
+  const handleSelectUnitFromSearch = useCallback((unit: CampusUnit) => {
+    setActiveTab('campus');
+    setSelectedCampusUnit(unit);
+  }, []);
+
+  const handleSelectTab = useCallback((tab: TabKey) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const copy = COPY[language];
+
+  // 1. Splash Screen (matches manifest #0B1F4B / #1D4ED8)
+  if (showSplash) {
+    return (
+      <div
+        className="min-h-[100dvh] flex flex-col items-center justify-center text-white px-6"
+        style={{
+          background:
+            'radial-gradient(circle at 75% 22%, rgba(250, 204, 21, 0.25), transparent 46%), linear-gradient(155deg, #0B1F4B 0%, #1D4ED8 100%)',
+        }}
+      >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+          className="flex flex-col items-center text-center"
+        >
+          <HeronBadgeSvg className="h-24 w-24 rounded-3xl shadow-2xl" />
+          <h1 className="mt-5 text-3xl font-extrabold tracking-tight">UMak One</h1>
+          <p className="mt-1 text-xs font-semibold tracking-widest text-[#FACC15] uppercase">
+            Aim High, UMak
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // 2. Onboarding Flow (3 slides with Skip)
+  if (!hasCompletedOnboarding) {
+    return <OnboardingScreen onComplete={completeOnboarding} />;
+  }
+
+  // 3. Firebase UMak Google Sign-In & Offline Student Number Login
+  if (!studentNumber) {
+    return (
+      <>
+        <LoginScreen
+          onLogin={(num, name) => {
+            signIn(num, name);
+            pushToast('Welcome to UMak One!', 'success');
+          }}
+          onGoogleSignIn={handleGoogleSignIn}
+          isSigningIn={isSigningIn}
+        />
+        <ToastHost
+          toasts={toasts}
+          onDismiss={dismissToast}
+          updateAvailable={needRefresh}
+          updateText={copy.updateBanner}
+          updateActionLabel={copy.updateAction}
+          onApplyUpdate={applyUpdate}
+          onDismissUpdate={dismissUpdate}
+        />
+      </>
+    );
+  }
+
+  // 4. Main Adaptive Native-Feel App Shell (Desktop Sidebar on lg+, Floating Bottom Tab Bar on <lg)
+  return (
+    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 dark:bg-[#060E21] dark:text-slate-100 transition-colors">
+      {/* Desktop Left Navigation Sidebar (>= 1024px) */}
+      <DesktopSidebar
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenHeron={() => setHeronOpen(true)}
+        onGoogleSignIn={() => void handleGoogleSignIn(true)}
+        isSigningIn={isSigningIn}
+        language={language}
+        studentName={studentName}
+        studentNumber={studentNumber}
+        email={email}
+        photoURL={photoURL}
+        isUmakAccount={isUmakAccount}
+        authMode={authMode}
+      />
+
+      {/* Main Content Region */}
+      <div className="lg:pl-64 xl:pl-72 min-h-[100dvh] flex flex-col">
+        {/* Offline Banner */}
+        <AnimatePresence>
+          {!isOnline && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              role="status"
+              className="bg-amber-500 text-[#0B1F4B] px-4 py-2 text-center text-xs font-bold flex items-center justify-center gap-2 pt-safe"
+            >
+              <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{copy.offlineBanner}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Active Screen */}
+        <div className="flex-1 min-w-0">
+          <Suspense fallback={<ScreenSkeleton />}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+              >
+                {activeTab === 'home' && (
+                  <HomeScreen
+                    newsItems={newsItems}
+                    onOpenSearch={() => setSearchOpen(true)}
+                    onSelectLink={handleSelectLink}
+                    onNavigateTab={handleSelectTab}
+                    onToast={pushToast}
+                    onGoogleSignIn={() => void handleGoogleSignIn(true)}
+                    isSigningIn={isSigningIn}
+                    onClearRecents={handleClearRecents}
+                  />
+                )}
+                {activeTab === 'services' && (
+                  <ServicesScreen
+                    onSelectLink={handleSelectLink}
+                    onOpenSearch={() => setSearchOpen(true)}
+                    onToast={pushToast}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                )}
+                {activeTab === 'campus' && (
+                  <CampusScreen
+                    onOpenSearch={() => setSearchOpen(true)}
+                    externalSelectedUnit={selectedCampusUnit}
+                    onClearExternalUnit={() => setSelectedCampusUnit(null)}
+                  />
+                )}
+                {activeTab === 'news' && (
+                  <NewsScreen
+                    newsItems={newsItems}
+                    isRefreshing={isRefreshingNews}
+                    isOnline={isOnline}
+                    onRefresh={refreshNews}
+                  />
+                )}
+                {activeTab === 'profile' && (
+                  <ProfileScreen
+                    onSelectLink={handleSelectLink}
+                    onToast={pushToast}
+                    onToggleFavorite={handleToggleFavorite}
+                    onPreferencesChanged={syncPreferences}
+                    onIdentityChanged={syncStudentIdentity}
+                    onGoogleSignIn={handleGoogleSignIn}
+                    isSigningIn={isSigningIn}
+                    onSignOut={handleSignOutAll}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </Suspense>
+        </div>
+      </div>
+
+      {/* Floating Ask Heron AI Button (Mobile & Tablet; Desktop uses Sidebar CTA) */}
+      <button
+        type="button"
+        onClick={() => setHeronOpen(true)}
+        aria-label="Open Ask Heron AI assistant"
+        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[46px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2.5 pr-3.5 sm:pl-3.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/40 hover:brightness-110 active:scale-[0.95] transition cursor-pointer"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FACC15] text-[#0B1F4B]">
+          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+        </span>
+        <span className="text-xs font-bold tracking-tight whitespace-nowrap">
+          {copy.heron.title}
+        </span>
+      </button>
+
+      {/* Floating Glass Bottom Tab Bar (Mobile & Tablet only) */}
+      <BottomTabBar
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        language={language}
+      />
+
+      {/* Global Overlays */}
+      <ServiceDetailSheet
+        link={selectedLink}
+        onClose={() => setSelectedLink(null)}
+        isFavorite={selectedLink ? favorites.includes(selectedLink.id) : false}
+        onToggleFavorite={handleToggleFavorite}
+        onToast={pushToast}
+        language={language}
+        studentEmail={email}
+        studentNumber={studentNumber}
+        isUmakAccount={isUmakAccount}
+        onGoogleSignIn={() => void handleGoogleSignIn(true)}
+        isSigningIn={isSigningIn}
+      />
+
+      <GlobalSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        newsItems={newsItems}
+        onSelectLink={handleSelectLink}
+        onSelectUnit={handleSelectUnitFromSearch}
+        onOpenOffice={() => handleSelectTab('campus')}
+      />
+
+      <AskHeronSheet
+        open={heronOpen}
+        onClose={() => setHeronOpen(false)}
+        isOnline={isOnline}
+        language={language}
+      />
+
+      <ToastHost
+        toasts={toasts}
+        onDismiss={dismissToast}
+        updateAvailable={needRefresh}
+        updateText={copy.updateBanner}
+        updateActionLabel={copy.updateAction}
+        onApplyUpdate={applyUpdate}
+        onDismissUpdate={dismissUpdate}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <AppContent />
+      </MotionConfig>
+    </ErrorBoundary>
+  );
+}

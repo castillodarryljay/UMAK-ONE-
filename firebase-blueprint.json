@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated UMak One student profile, Digital ID metadata, synced favorites, recents, and app preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID of the student."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Google account email address (supports @umak.edu.ph UMak Google Workspace accounts)."
+        },
+        "isUmakAccount": {
+          "type": "boolean",
+          "description": "True when the signed-in Google email belongs to @umak.edu.ph."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Student display name shown on greeting and Digital ID."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Google account avatar URL or empty string."
+        },
+        "studentNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9\\-]+$",
+          "description": "University of Makati student number."
+        },
+        "college": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student college or institute."
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student degree program or SHS track."
+        },
+        "yearLevel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Academic year level or grade."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["system", "light", "dark"],
+          "description": "Preferred visual theme."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "fil"],
+          "description": "Preferred interface language."
+        },
+        "favorites": {
+          "type": "array",
+          "description": "Bounded list (max 40) of favorited UMak service link IDs."
+        },
+        "recents": {
+          "type": "array",
+          "description": "Bounded list (max 12) of recently opened UMak service link IDs."
+        },
+        "enrollmentAlerts": {
+          "type": "boolean",
+          "description": "Preference toggle for enrollment alerts."
+        },
+        "scanToPayReminders": {
+          "type": "boolean",
+          "description": "Preference toggle for Scan to Pay operating hour reminders."
+        },
+        "campusAdvisories": {
+          "type": "boolean",
+          "description": "Preference toggle for UMak campus advisories."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "isUmakAccount",
+        "displayName",
+        "photoURL",
+        "studentNumber",
+        "college",
+        "program",
+        "yearLevel",
+        "theme",
+        "language",
+        "favorites",
+        "recents",
+        "enrollmentAlerts",
+        "scanToPayReminders",
+        "campusAdvisories",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeedbackSubmission": {
+      "title": "FeedbackSubmission",
+      "description": "Student feedback or broken-link report stored under the submitting user's subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Submitting user's UID."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1000,
+          "description": "Feedback message body."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["broken-link", "suggestion", "bug", "other"],
+          "description": "Feedback category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submitted."
+        }
+      },
+      "required": ["uid", "message", "category", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile, Digital ID fields, synced favorites, recents, and preferences. Accessible only by the authenticated owner."
+    },
+    "/users/{userId}/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackSubmission" },
+      "description": "Student feedback and broken-link reports owned by the submitting user."
+    }
+  }
+}

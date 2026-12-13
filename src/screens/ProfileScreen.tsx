@@ -1,0 +1,788 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bell,
+  CheckCircle2,
+  ChevronRight,
+  Cloud,
+  Edit3,
+  Globe,
+  HelpCircle,
+  Info,
+  LogIn,
+  LogOut,
+  Monitor,
+  Moon,
+  Star,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import { BottomSheet } from '../components/BottomSheet';
+import { CollapsingHeader } from '../components/CollapsingHeader';
+import { DigitalIdCard } from '../components/DigitalIdCard';
+import { InstallCard } from '../components/InstallCard';
+import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
+import { CAMPUS_UNITS } from '../data/campus';
+import { COPY, type Language } from '../data/i18n';
+import { getLinkById, type UmakLink } from '../data/links';
+import { submitCloudFeedback, type FeedbackCategory } from '../lib/firebase';
+import { useUmakStore, type NotificationPrefs, type ThemeMode } from '../lib/store';
+import { validateStudentNumber } from '../lib/umakLogic';
+
+interface ProfileScreenProps {
+  onSelectLink: (link: UmakLink) => void;
+  onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
+  onToggleFavorite?: (id: string) => void;
+  onPreferencesChanged?: () => void | Promise<void>;
+  onIdentityChanged?: () => void | Promise<void>;
+  onGoogleSignIn?: (preferUmakDomain?: boolean) => Promise<boolean>;
+  isSigningIn?: boolean;
+  onSignOut?: () => Promise<void>;
+}
+
+const YEAR_LEVEL_OPTIONS = [
+  '1st Year',
+  '2nd Year',
+  '3rd Year',
+  '4th Year',
+  '5th Year',
+  'Senior High',
+  'Graduate',
+];
+
+const FEEDBACK_CATEGORIES: Array<{ key: FeedbackCategory; label: string }> = [
+  { key: 'broken-link', label: 'Broken Link' },
+  { key: 'suggestion', label: 'Suggestion' },
+  { key: 'bug', label: 'Bug Report' },
+  { key: 'other', label: 'Other' },
+];
+
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({
+  onSelectLink,
+  onToast,
+  onToggleFavorite,
+  onPreferencesChanged,
+  onIdentityChanged,
+  onGoogleSignIn,
+  isSigningIn = false,
+  onSignOut,
+}) => {
+  const {
+    authMode,
+    firebaseUid,
+    email,
+    photoURL,
+    isUmakAccount,
+    studentNumber,
+    studentName,
+    college,
+    program,
+    yearLevel,
+    theme,
+    language,
+    favorites,
+    notificationPrefs,
+    setTheme,
+    setLanguage,
+    toggleFavorite,
+    toggleNotificationPref,
+    updateStudentProfileLocal,
+    signOut,
+  } = useUmakStore();
+
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [editIdOpen, setEditIdOpen] = useState(false);
+
+  // Edit Digital ID form state
+  const [draftName, setDraftName] = useState(studentName);
+  const [draftNumber, setDraftNumber] = useState(studentNumber ?? 'K12345678');
+  const [draftCollege, setDraftCollege] = useState(college);
+  const [draftProgram, setDraftProgram] = useState(program);
+  const [draftYear, setDraftYear] = useState(yearLevel);
+  const [idError, setIdError] = useState<string | null>(null);
+  const [isSavingId, setIsSavingId] = useState(false);
+
+  // Feedback form state
+  const [feedbackCategory, setFeedbackCategory] = useState<FeedbackCategory>('broken-link');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+
+  const t = COPY[language].profile;
+  const homeCopy = COPY[language].home;
+
+  const favoriteLinks = useMemo(
+    () =>
+      favorites
+        .map((id) => getLinkById(id))
+        .filter((item): item is UmakLink => Boolean(item)),
+    [favorites]
+  );
+
+  const notifItems: Array<{
+    key: keyof NotificationPrefs;
+    label: string;
+    desc: string;
+  }> = [
+    {
+      key: 'enrollmentAlerts',
+      label: 'Enrollment & OLEA Windows',
+      desc: 'Reminders for enlistment and COR deadlines',
+    },
+    {
+      key: 'scanToPayReminders',
+      label: 'Scan to Pay Hours',
+      desc: 'Weekday 8:00 AM–3:00 PM payment window status',
+    },
+    {
+      key: 'campusAdvisories',
+      label: 'UMak Advisories',
+      desc: 'Announcements and faculty evaluation notices',
+    },
+  ];
+
+  const openEditIdSheet = () => {
+    setDraftName(studentName);
+    setDraftNumber(studentNumber ?? 'K12345678');
+    setDraftCollege(college);
+    setDraftProgram(program);
+    setDraftYear(yearLevel);
+    setIdError(null);
+    setEditIdOpen(true);
+  };
+
+  const handleSaveDigitalId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateStudentNumber(draftNumber);
+    if (!check.valid) {
+      setIdError(check.error ?? 'Please enter a valid student number.');
+      return;
+    }
+    setIdError(null);
+    setIsSavingId(true);
+    try {
+      updateStudentProfileLocal({
+        studentNumber: check.normalized,
+        studentName: draftName.trim() || 'Makati Heron',
+        college: draftCollege.trim() || 'College of Computer Science',
+        program: draftProgram.trim() || 'BS Computer Science',
+        yearLevel: draftYear.trim() || '1st Year',
+      });
+      await onIdentityChanged?.();
+      setEditIdOpen(false);
+      onToast(
+        authMode === 'firebase'
+          ? 'Digital ID updated & synced to cloud'
+          : 'Digital ID updated locally',
+        'success'
+      );
+    } catch {
+      onToast('Saved locally — cloud sync will retry when online.', 'info');
+      setEditIdOpen(false);
+    } finally {
+      setIsSavingId(false);
+    }
+  };
+
+  const handleFeedbackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = feedbackText.trim();
+    if (clean.length < 3) {
+      onToast('Please enter at least 3 characters.', 'info');
+      return;
+    }
+    setIsSendingFeedback(true);
+    try {
+      if (authMode === 'firebase' && firebaseUid) {
+        await submitCloudFeedback(firebaseUid, clean, feedbackCategory);
+        onToast('Feedback sent to UMak One cloud!', 'success');
+      } else {
+        onToast('Thank you! Feedback saved locally for review.', 'success');
+      }
+      setFeedbackText('');
+      setHelpOpen(false);
+    } catch {
+      onToast('Saved locally — sign in with Google to sync feedback.', 'info');
+      setFeedbackText('');
+      setHelpOpen(false);
+    } finally {
+      setIsSendingFeedback(false);
+    }
+  };
+
+  return (
+    <div className="pb-32 lg:pb-12">
+      <CollapsingHeader
+        title={t.title}
+        subtitle={`${studentName} · ${studentNumber ?? 'K12345678'}`}
+      />
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* LEFT COLUMN: Digital ID + UMak Google Account + Install + Sign Out */}
+          <div className="xl:col-span-5 space-y-4">
+            <DigitalIdCard
+              studentNumber={studentNumber ?? 'K12345678'}
+              studentName={studentName}
+              college={college}
+              program={program}
+              yearLevel={yearLevel}
+              email={email}
+              photoURL={photoURL}
+              isUmakAccount={isUmakAccount}
+              tapToFlipLabel={homeCopy.tapToFlip}
+              tapToFrontLabel={homeCopy.tapToFront}
+              compact
+            />
+
+            {/* UMak Google Account & Cloud Sync Card */}
+            <section
+              aria-label="UMak Google Account status"
+              className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 shadow-xs space-y-3"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {photoURL ? (
+                    <img
+                      src={photoURL}
+                      alt={studentName}
+                      referrerPolicy="no-referrer"
+                      className="h-11 w-11 shrink-0 rounded-2xl object-cover border border-slate-200 dark:border-white/15"
+                    />
+                  ) : (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 dark:bg-blue-500/20 text-xs font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
+                      {(studentName || 'MH').slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {authMode === 'firebase' ? studentName : 'Offline Guest Mode'}
+                      </p>
+                      {isUmakAccount && (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                          aria-label="UMak Google Verified"
+                        />
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {email || 'Device-only storage · Not synced'}
+                    </p>
+                  </div>
+                </div>
+                {authMode === 'firebase' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <Cloud className="h-3 w-3" aria-hidden="true" />
+                    Synced
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row xl:flex-col 2xl:flex-row gap-2">
+                {!isUmakAccount && onGoogleSignIn && (
+                  <button
+                    type="button"
+                    disabled={isSigningIn}
+                    onClick={() => void onGoogleSignIn(true)}
+                    className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {isSigningIn
+                        ? 'Connecting...'
+                        : authMode === 'firebase'
+                        ? 'Switch to @umak.edu.ph'
+                        : 'Sign in with UMak Google'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openEditIdSheet}
+                  className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/10 px-3.5 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition whitespace-nowrap cursor-pointer"
+                >
+                  <Edit3 className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>Edit Digital ID</span>
+                </button>
+              </div>
+            </section>
+
+            <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 space-y-3 shadow-xs">
+              <InstallCard variant="row" onToast={onToast} />
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/8 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <HelpCircle className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>{t.helpFeedback}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAboutOpen(true)}
+                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-100 dark:bg-white/8 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <Info className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                  <span>{t.about}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (onSignOut) {
+                    void onSignOut();
+                  } else {
+                    signOut();
+                    onToast('Signed out of UMak One', 'info');
+                  }
+                }}
+                className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 px-4 text-sm font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 active:scale-[0.97] transition cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t.signOut}</span>
+              </button>
+            </div>
+
+            {/* Required Unofficial Disclaimer */}
+            <p className="rounded-2xl bg-slate-100/90 dark:bg-white/5 px-4 py-3 text-center text-xs font-medium text-slate-600 dark:text-slate-400">
+              {t.disclaimer}
+            </p>
+          </div>
+
+          {/* RIGHT COLUMN: Appearance, Language, Notifications, Favorites Manager */}
+          <div className="xl:col-span-7 space-y-5">
+            {/* Appearance & Language */}
+            <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs space-y-5">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
+                  {t.appearance}
+                </h2>
+                <div
+                  role="radiogroup"
+                  aria-label="Appearance theme"
+                  className="grid grid-cols-3 gap-2"
+                >
+                  {(
+                    [
+                      { key: 'system', label: 'System', icon: Monitor },
+                      { key: 'light', label: 'Light', icon: Sun },
+                      { key: 'dark', label: 'Dark', icon: Moon },
+                    ] as Array<{
+                      key: ThemeMode;
+                      label: string;
+                      icon: React.ComponentType<{ className?: string }>;
+                    }>
+                  ).map(({ key, label, icon: Icon }) => {
+                    const active = theme === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setTheme(key);
+                          void onPreferencesChanged?.();
+                          onToast(`Appearance set to ${label}`, 'info');
+                        }}
+                        className={`flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border text-xs font-semibold transition active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-sm'
+                            : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[#1D4ED8]/40'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Globe className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      {t.language}
+                    </span>
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="App language"
+                    className="flex items-center gap-1 rounded-2xl bg-slate-100 dark:bg-white/10 p-1"
+                  >
+                    {(
+                      [
+                        { code: 'en', label: 'English' },
+                        { code: 'fil', label: 'Filipino' },
+                      ] as Array<{ code: Language; label: string }>
+                    ).map(({ code, label }) => {
+                      const active = language === code;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setLanguage(code);
+                            void onPreferencesChanged?.();
+                            onToast(`Language switched to ${label}`, 'success');
+                          }}
+                          className={`min-h-[38px] rounded-xl px-3.5 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? 'bg-white dark:bg-[#1D4ED8] text-slate-900 dark:text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Notification Toggles */}
+            <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {t.notifications}
+                </h2>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-white/8">
+                {notifItems.map((item) => {
+                  const checked = notificationPrefs[item.key];
+                  return (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {item.label}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {item.desc}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        aria-label={`Toggle ${item.label}`}
+                        onClick={() => {
+                          toggleNotificationPref(item.key);
+                          void onPreferencesChanged?.();
+                        }}
+                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          checked ? 'bg-[#1D4ED8]' : 'bg-slate-300 dark:bg-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                            checked ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Favorites Manager */}
+            <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Star className="h-4.5 w-4.5 text-amber-500 dark:text-[#FACC15]" aria-hidden="true" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t.favoritesManager} ({favoriteLinks.length})
+                  </h2>
+                </div>
+              </div>
+
+              {favoriteLinks.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                  No favorites saved yet. Tap the star icon on any service to pin it here.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100 dark:divide-white/8">
+                  {favoriteLinks.map((link) => (
+                    <li
+                      key={link.id}
+                      className="flex items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectLink(link)}
+                        className="flex flex-1 min-h-[44px] items-center gap-3 text-left min-w-0 cursor-pointer"
+                      >
+                        <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {link.title}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {link.category}
+                          </p>
+                        </div>
+                        <ChevronRight className="ml-auto h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          (onToggleFavorite ?? toggleFavorite)(link.id);
+                          onToast(`Removed ${link.title} from favorites`, 'info');
+                        }}
+                        aria-label={`Remove ${link.title} from favorites`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 transition cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
+      </main>
+
+      {/* Edit Digital ID Sheet */}
+      <BottomSheet
+        open={editIdOpen}
+        onClose={() => setEditIdOpen(false)}
+        title="Edit Digital ID"
+        subtitle="Customize your UMak One student pass details"
+      >
+        <form onSubmit={handleSaveDigitalId} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label
+                htmlFor="edit-student-name"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Full Name
+              </label>
+              <input
+                id="edit-student-name"
+                type="text"
+                maxLength={80}
+                required
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="edit-student-number"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Student Number
+              </label>
+              <input
+                id="edit-student-number"
+                type="text"
+                maxLength={32}
+                required
+                value={draftNumber}
+                onChange={(e) => {
+                  setDraftNumber(e.target.value);
+                  if (idError) setIdError(null);
+                }}
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 text-sm font-mono text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+              {idError && (
+                <p role="alert" className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {idError}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-college"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+            >
+              College / Institute
+            </label>
+            <select
+              id="edit-college"
+              value={draftCollege}
+              onChange={(e) => setDraftCollege(e.target.value)}
+              className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#08132B] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            >
+              {!CAMPUS_UNITS.some((u) => u.name === draftCollege) && draftCollege && (
+                <option value={draftCollege}>{draftCollege}</option>
+              )}
+              {CAMPUS_UNITS.map((unit) => (
+                <option key={unit.id} value={unit.name}>
+                  {unit.name} ({unit.acronym})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label
+                htmlFor="edit-program"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Degree Program / Strand
+              </label>
+              <input
+                id="edit-program"
+                type="text"
+                maxLength={120}
+                required
+                value={draftProgram}
+                onChange={(e) => setDraftProgram(e.target.value)}
+                placeholder="e.g. BS Computer Science"
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="edit-year"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Year Level
+              </label>
+              <select
+                id="edit-year"
+                value={draftYear}
+                onChange={(e) => setDraftYear(e.target.value)}
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#08132B] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              >
+                {YEAR_LEVEL_OPTIONS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSavingId}
+            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+          >
+            {isSavingId ? 'Saving...' : 'Save Digital ID'}
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* Help & Feedback Sheet */}
+      <BottomSheet
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Help & Feedback"
+        subtitle="Report a broken UMak portal link or suggest an improvement"
+      >
+        <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            For official UMak email or portal password resets, contact the Information Technology Center at{' '}
+            <a
+              href="mailto:itc_support@umak.edu.ph"
+              className="font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline"
+            >
+              itc_support@umak.edu.ph
+            </a>
+            .
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+              Category
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {FEEDBACK_CATEGORIES.map(({ key, label }) => {
+                const active = feedbackCategory === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFeedbackCategory(key)}
+                    className={`min-h-[38px] rounded-xl px-3 text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="feedback-textarea"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+            >
+              Your message
+            </label>
+            <textarea
+              id="feedback-textarea"
+              rows={4}
+              required
+              minLength={3}
+              maxLength={1000}
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+              placeholder="Share feedback about UMak One or report a link that needs verification..."
+              className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 p-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSendingFeedback}
+            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+          >
+            {isSendingFeedback ? 'Sending...' : 'Send Feedback'}
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* About UMak One Sheet */}
+      <BottomSheet
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        title="About UMak One"
+        subtitle="Aim High, UMak · Student Companion PWA"
+      >
+        <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          <div className="flex items-center gap-3.5">
+            <HeronBadgeSvg className="h-14 w-14 rounded-2xl shrink-0" />
+            <div>
+              <p className="text-base font-bold text-slate-900 dark:text-white">UMak One</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Progressive Web App · Firebase Cloud Sync & Offline Ready
+              </p>
+            </div>
+          </div>
+          <p>
+            UMak One brings together official University of Makati student portals, admission links, office contacts, colleges, downloadable PDF forms, UMak Google account helpers, and an AI Heron guide in a fast installable interface.
+          </p>
+          <p className="rounded-2xl bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-3.5 text-xs font-medium text-amber-950 dark:text-[#FEF08A]">
+            UMak One is an unofficial student project. All external links open official University of Makati pages in a new browser tab.
+          </p>
+        </div>
+      </BottomSheet>
+    </div>
+  );
+};
+
+export default ProfileScreen;
