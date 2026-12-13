@@ -12,7 +12,6 @@ import {
   MagicWand,
   QrCode,
   ShieldCheck,
-  SlidersHorizontal,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -22,18 +21,20 @@ import {
   captureSchoolIdFromVideo,
   extractQrFromUploadedFile,
   processUploadedSchoolIdFile,
-  recropSchoolIdFromRaw,
+  recropSchoolIdFromQuad,
   scanLiveVideoFrameForQr,
 } from '../lib/virtualIdBrowser';
 import {
   buildScannableQrSvgData,
   extractStudentNumberFromQr,
   maskSensitiveQrPreview,
-  type CropAdjustments,
+  quadFromRect,
+  type CardQuad,
   type DetectedCardBounds,
 } from '../lib/virtualIdScanner';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
+import { IdCornerCropEditor } from './IdCornerCropEditor';
 
 interface VirtualIdScannerSheetProps {
   open: boolean;
@@ -70,20 +71,17 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     }))
   );
 
-  // Draft images & auto-crop / digital studio state
+  // Draft images & auto-crop / 4-corner perspective studio state
   const [draftDigitalImage, setDraftDigitalImage] = useState<string | null>(null);
   const [draftOriginalImage, setDraftOriginalImage] = useState<string | null>(null);
   const [rawSourceImage, setRawSourceImage] = useState<string | null>(null);
+  const [rawSourceAspect, setRawSourceAspect] = useState<number>(0.75);
   const [detectedBounds, setDetectedBounds] = useState<DetectedCardBounds | null>(null);
+  const [activeQuad, setActiveQuad] = useState<CardQuad | null>(null);
+  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
   const [autoCroppedFlag, setAutoCroppedFlag] = useState(false);
   const [useDigitalFilter, setUseDigitalFilter] = useState(true);
-  const [showCropTools, setShowCropTools] = useState(false);
-  const [cropAdjust, setCropAdjust] = useState<CropAdjustments>({
-    zoom: 1,
-    offsetX: 0,
-    offsetY: 0,
-    rotationDeg: 0,
-  });
+  const [showCornerEditor, setShowCornerEditor] = useState(false);
 
   const [draftQr, setDraftQr] = useState<string | null>(null);
   const [draftQrSource, setDraftQrSource] = useState<string | null>(null);
@@ -132,10 +130,11 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       setDraftOriginalImage(customIdFrontImage);
       setRawSourceImage(null);
       setDetectedBounds(null);
+      setActiveQuad(null);
+      setRotationDeg(0);
       setAutoCroppedFlag(false);
       setUseDigitalFilter(true);
-      setShowCropTools(false);
-      setCropAdjust({ zoom: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 });
+      setShowCornerEditor(false);
       setDraftQr(customQrPayload);
       setDraftQrSource(customQrSourceLabel);
       setDraftUsePhoto(usePhotoIdAsFront);
@@ -167,20 +166,46 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     };
   }, []);
 
-  // Re-render portrait crop smoothly whenever user rotates or nudges manual crop sliders
-  const applyManualRecrop = useCallback(
-    async (nextAdjust: CropAdjustments) => {
-      setCropAdjust(nextAdjust);
-      if (!rawSourceImage || !detectedBounds) return;
+  // Re-warp & re-digitize cleanly whenever user rotates 90° or applies dragged 4-corner crop
+  const applyQuadTransform = useCallback(
+    async (nextQuad: CardQuad, nextRot: 0 | 90 | 180 | 270, closeEditor = false) => {
+      setActiveQuad(nextQuad);
+      setRotationDeg(nextRot);
+      if (!rawSourceImage) return;
+      setIsProcessing(true);
       try {
-        const updated = await recropSchoolIdFromRaw(rawSourceImage, detectedBounds, nextAdjust);
+        const updated = await recropSchoolIdFromQuad(
+          rawSourceImage,
+          nextQuad,
+          nextRot,
+          !draftQr
+        );
         setDraftDigitalImage(updated.digitalDataUrl);
         setDraftOriginalImage(updated.originalCroppedDataUrl);
+        if (updated.qr?.valid && !draftQr) {
+          setDraftQr(updated.qr.payload);
+          setDraftQrSource('Auto-extracted from Cropped ID');
+          setReplaceAccountQr(true);
+          if (updated.qr.extractedStudentNumber) {
+            setDetectedIdFromQr(updated.qr.extractedStudentNumber);
+            if (updated.qr.extractedStudentNumber !== studentNumber) {
+              setApplyDetectedNumber(true);
+            }
+          }
+          onToast('School ID cropped & QR code detected!', 'success');
+        } else if (closeEditor) {
+          onToast('Corner crop & digital straighten applied!', 'success');
+        }
+        if (closeEditor) {
+          setShowCornerEditor(false);
+        }
       } catch {
-        // ignore transient canvas errors
+        setScanError('Could not update crop. Please try adjusting the corners again.');
+      } finally {
+        setIsProcessing(false);
       }
     },
-    [rawSourceImage, detectedBounds]
+    [rawSourceImage, draftQr, studentNumber, onToast]
   );
 
   const startCamera = useCallback(
@@ -240,7 +265,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     [facingMode]
   );
 
-  // Lightweight live QR polling (650ms in qr-only, 950ms in id-capture) so camera stays smooth 60fps
+  // Lightweight live QR polling (600ms in qr-only, 950ms in id-capture) so camera stays smooth 60fps
   useEffect(() => {
     if (!cameraMode) return;
     if (!scratchCanvasRef.current) {
@@ -282,16 +307,13 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setDraftDigitalImage(result.digitalDataUrl);
     setDraftOriginalImage(result.originalCroppedDataUrl);
     setRawSourceImage(result.rawSourceDataUrl);
+    setRawSourceAspect(result.rawSourceAspect);
     setDetectedBounds(result.bounds);
+    setActiveQuad(result.quad);
+    setRotationDeg(result.appliedRotation);
     setAutoCroppedFlag(result.autoCropped);
     setUseDigitalFilter(true);
-    setShowCropTools(false);
-    setCropAdjust({
-      zoom: 1,
-      offsetX: 0,
-      offsetY: 0,
-      rotationDeg: result.appliedRotation,
-    });
+    setShowCornerEditor(false);
     setDraftUsePhoto(true);
 
     const detectedQr = result.qr?.valid ? result.qr.payload : sourceKind === 'capture' ? liveQrDetected : null;
@@ -312,12 +334,12 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         setApplyDetectedNumber(true);
       }
       setScanNote(
-        `${cropLabel}, and your School ID QR code was detected! It will replace your account QR when saved.`
+        `${cropLabel}, and your School ID QR code was detected! Tap "Adjust Corners" anytime if you want to fine-tune the edges.`
       );
       onToast('School ID auto-cropped & QR detected!', 'success');
     } else {
       setScanNote(
-        `${cropLabel}! If your QR code is on the back of your ID, scan or upload the back side below.`
+        `${cropLabel}! Tap "Adjust Corners" if any edge needs fine-tuning, or scan the back of your ID for its QR code below.`
       );
       onToast(
         sourceKind === 'capture' ? 'School ID captured & digitized!' : 'School ID auto-cropped & digitized!',
@@ -405,8 +427,9 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   };
 
   const handleRotate90 = () => {
-    const nextRot = ((cropAdjust.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270;
-    void applyManualRecrop({ ...cropAdjust, rotationDeg: nextRot });
+    if (!activeQuad) return;
+    const nextRot = ((rotationDeg + 90) % 360) as 0 | 90 | 180 | 270;
+    void applyQuadTransform(activeQuad, nextRot, false);
   };
 
   const handleSave = () => {
@@ -437,6 +460,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setDraftOriginalImage(null);
     setRawSourceImage(null);
     setDetectedBounds(null);
+    setActiveQuad(null);
+    setShowCornerEditor(false);
     setDraftQr(null);
     setDraftQrSource(null);
     setReplaceAccountQr(false);
@@ -721,6 +746,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                   setDraftDigitalImage(null);
                   setDraftOriginalImage(null);
                   setRawSourceImage(null);
+                  setActiveQuad(null);
+                  setShowCornerEditor(false);
                 }}
                 className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0"
               >
@@ -728,148 +755,75 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               </button>
             </div>
 
-            {/* Portrait CR80 Card Display */}
-            <div className="flex justify-center py-1">
-              <div
-                data-testid="portrait-id-preview"
-                className="relative w-[190px] sm:w-[214px] aspect-[54/85.6] overflow-hidden rounded-2xl border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#0B1F4B] shadow-lg"
-              >
-                <img
-                  src={activeDraftImage}
-                  alt="Digitized Portrait UMak School ID preview"
-                  className="h-full w-full object-cover"
-                />
-                {/* Subtle studio sheen highlight */}
-                {useDigitalFilter && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/15"
+            {/* Interactive 4-Corner Crop Editor OR Portrait CR80 Card Preview */}
+            {showCornerEditor && rawSourceImage && activeQuad && detectedBounds ? (
+              <IdCornerCropEditor
+                rawSourceDataUrl={rawSourceImage}
+                rawSourceAspect={rawSourceAspect}
+                quad={activeQuad}
+                autoDetectedQuad={detectedBounds.quad}
+                onChangeQuad={(next) => setActiveQuad(next)}
+                onApply={(finalQuad) => void applyQuadTransform(finalQuad, rotationDeg, true)}
+                onResetFull={() => setActiveQuad(quadFromRect(0.01, 0.01, 0.98, 0.98))}
+              />
+            ) : (
+              <div className="flex justify-center py-1">
+                <div
+                  data-testid="portrait-id-preview"
+                  className="relative w-[190px] sm:w-[214px] aspect-[54/85.6] overflow-hidden rounded-2xl border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#0B1F4B] shadow-lg"
+                >
+                  <img
+                    src={activeDraftImage}
+                    alt="Digitized Portrait UMak School ID preview"
+                    className="h-full w-full object-cover"
                   />
-                )}
-              </div>
-            </div>
-
-            {/* Instant Digital Studio Controls (Enhance / Rotate / Fine-Tune Crop) */}
-            {rawSourceImage && (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setUseDigitalFilter((prev) => !prev)}
-                    className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
-                      useDigitalFilter
-                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                        : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <MagicWand className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
-                    <span>{useDigitalFilter ? 'Digital On' : 'Original'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRotate90}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/8 px-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer"
-                  >
-                    <ArrowClockwise className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
-                    <span>Rotate 90°</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCropTools((prev) => !prev)}
-                    className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
-                      showCropTools
-                        ? 'bg-amber-100 dark:bg-amber-400/20 border-amber-300 dark:border-amber-400/35 text-amber-900 dark:text-[#FEF08A]'
-                        : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                    <span>Adjust</span>
-                  </button>
+                  {/* Subtle studio sheen highlight */}
+                  {useDigitalFilter && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/15"
+                    />
+                  )}
                 </div>
+              </div>
+            )}
 
-                {showCropTools && (
-                  <div className="rounded-xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-3 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        Fine-Tune Auto-Crop
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void applyManualRecrop({
-                            zoom: 1,
-                            offsetX: 0,
-                            offsetY: 0,
-                            rotationDeg: detectedBounds?.needsRotate90 ? 90 : 0,
-                          })
-                        }
-                        className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                    <label className="block space-y-1">
-                      <span className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>Zoom</span>
-                        <span className="font-mono">{cropAdjust.zoom.toFixed(2)}×</span>
-                      </span>
-                      <input
-                        type="range"
-                        min={0.8}
-                        max={1.8}
-                        step={0.05}
-                        value={cropAdjust.zoom}
-                        onChange={(e) =>
-                          void applyManualRecrop({
-                            ...cropAdjust,
-                            zoom: parseFloat(e.target.value),
-                          })
-                        }
-                        className="w-full accent-[#1D4ED8]"
-                      />
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block space-y-1">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Left / Right
-                        </span>
-                        <input
-                          type="range"
-                          min={-0.25}
-                          max={0.25}
-                          step={0.02}
-                          value={cropAdjust.offsetX}
-                          onChange={(e) =>
-                            void applyManualRecrop({
-                              ...cropAdjust,
-                              offsetX: parseFloat(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[#1D4ED8]"
-                        />
-                      </label>
-                      <label className="block space-y-1">
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Up / Down
-                        </span>
-                        <input
-                          type="range"
-                          min={-0.25}
-                          max={0.25}
-                          step={0.02}
-                          value={cropAdjust.offsetY}
-                          onChange={(e) =>
-                            void applyManualRecrop({
-                              ...cropAdjust,
-                              offsetY: parseFloat(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[#1D4ED8]"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
+            {/* Instant Digital Studio Controls (Digital Filter / Rotate / 4-Corner Adjust) */}
+            {rawSourceImage && activeQuad && (
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setUseDigitalFilter((prev) => !prev)}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                    useDigitalFilter
+                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                      : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <MagicWand className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+                  <span>{useDigitalFilter ? 'Digital On' : 'Original'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={handleRotate90}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/8 px-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer disabled:opacity-50"
+                >
+                  <ArrowClockwise className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
+                  <span>Rotate 90°</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCornerEditor((prev) => !prev)}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                    showCornerEditor
+                      ? 'bg-amber-100 dark:bg-amber-400/20 border-amber-300 dark:border-amber-400/35 text-amber-900 dark:text-[#FEF08A]'
+                      : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <Crop className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                  <span>{showCornerEditor ? 'Preview' : 'Adjust Corners'}</span>
+                </button>
               </div>
             )}
 

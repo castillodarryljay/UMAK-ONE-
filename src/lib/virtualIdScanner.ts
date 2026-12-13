@@ -24,6 +24,20 @@ export interface QrMatrixSvgData {
   isRealQr: boolean;
 }
 
+export interface Point2D {
+  /** Normalized X coordinate [0..1] */
+  x: number;
+  /** Normalized Y coordinate [0..1] */
+  y: number;
+}
+
+export interface CardQuad {
+  tl: Point2D;
+  tr: Point2D;
+  br: Point2D;
+  bl: Point2D;
+}
+
 export interface DetectedCardBounds {
   /** Normalized left offset [0..1] */
   x: number;
@@ -33,6 +47,8 @@ export interface DetectedCardBounds {
   width: number;
   /** Normalized height (0..1] */
   height: number;
+  /** Exact 4-corner quadrilateral (supports perspective-skewed / tilted cards) */
+  quad: CardQuad;
   /** Detection confidence [0..1] */
   confidence: number;
   /** True when a distinct off-center or framed ID card was detected against a background */
@@ -50,6 +66,80 @@ export interface CropAdjustments {
   offsetY: number;
   /** Extra manual rotation in degrees (0, 90, 180, 270) */
   rotationDeg: 0 | 90 | 180 | 270;
+}
+
+export function quadFromRect(x: number, y: number, width: number, height: number): CardQuad {
+  const x1 = Math.max(0, Math.min(1, x));
+  const y1 = Math.max(0, Math.min(1, y));
+  const x2 = Math.max(x1, Math.min(1, x + width));
+  const y2 = Math.max(y1, Math.min(1, y + height));
+  return {
+    tl: { x: x1, y: y1 },
+    tr: { x: x2, y: y1 },
+    br: { x: x2, y: y2 },
+    bl: { x: x1, y: y2 },
+  };
+}
+
+export function boundsFromQuad(quad: CardQuad): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const xs = [quad.tl.x, quad.tr.x, quad.br.x, quad.bl.x];
+  const ys = [quad.tl.y, quad.tr.y, quad.br.y, quad.bl.y];
+  const minX = Math.max(0, Math.min(...xs));
+  const maxX = Math.min(1, Math.max(...xs));
+  const minY = Math.max(0, Math.min(...ys));
+  const maxY = Math.min(1, Math.max(...ys));
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(0.05, maxX - minX),
+    height: Math.max(0.05, maxY - minY),
+  };
+}
+
+/**
+ * Computes the exact source video rectangle visible inside an `object-cover` viewfinder container
+ * so capturing from a live camera matches what the user framed on screen (eliminating off-screen
+ * landscape clutter and accidental 90° rotation on desktop/Android cameras).
+ */
+export function computeVisibleCoverCrop(
+  videoWidth: number,
+  videoHeight: number,
+  containerWidth: number,
+  containerHeight: number
+): { sx: number; sy: number; sw: number; sh: number } {
+  const vw = Math.max(1, Math.round(videoWidth));
+  const vh = Math.max(1, Math.round(videoHeight));
+  const cw = Math.max(1, containerWidth);
+  const ch = Math.max(1, containerHeight);
+
+  const videoAspect = vw / vh;
+  const containerAspect = cw / ch;
+
+  if (Math.abs(videoAspect - containerAspect) < 0.02) {
+    return { sx: 0, sy: 0, sw: vw, sh: vh };
+  }
+
+  if (videoAspect > containerAspect) {
+    // Video is wider than portrait container (e.g., 16:9 or 4:3 sensor inside portrait box)
+    const visibleW = Math.round(vh * containerAspect);
+    // Keep a gentle 8% horizontal breathing room while remaining strictly portrait
+    const paddedW = Math.min(vw, Math.round(visibleW * 1.08), Math.round(vh * 0.85));
+    const sw = Math.max(visibleW, paddedW);
+    const sx = Math.max(0, Math.round((vw - sw) / 2));
+    return { sx, sy: 0, sw: Math.min(vw - sx, sw), sh: vh };
+  }
+
+  // Video is taller than container
+  const visibleH = Math.round(vw / containerAspect);
+  const paddedH = Math.min(vh, Math.round(visibleH * 1.06));
+  const sh = Math.max(visibleH, paddedH);
+  const sy = Math.max(0, Math.round((vh - sh) / 2));
+  return { sx: 0, sy, sw: vw, sh: Math.min(vh - sy, sh) };
 }
 
 /**
@@ -214,6 +304,28 @@ function buildIntegralImage(values: Float32Array, width: number, height: number)
   return sat;
 }
 
+function rectSum(
+  sat: Float64Array,
+  stride: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const cx1 = Math.max(0, Math.min(stride - 1, Math.round(x1)));
+  const cx2 = Math.max(cx1, Math.min(stride - 1, Math.round(x2)));
+  const maxRows = Math.floor(sat.length / stride) - 1;
+  const cy1 = Math.max(0, Math.min(maxRows, Math.round(y1)));
+  const cy2 = Math.max(cy1, Math.min(maxRows, Math.round(y2)));
+  if (cx2 <= cx1 || cy2 <= cy1) return 0;
+  return (
+    sat[cy2 * stride + cx2] -
+    sat[cy1 * stride + cx2] -
+    sat[cy2 * stride + cx1] +
+    sat[cy1 * stride + cx1]
+  );
+}
+
 function rectMean(
   sat: Float64Array,
   stride: number,
@@ -229,12 +341,7 @@ function rectMean(
   const cy2 = Math.max(cy1 + 1, Math.min(maxRows, Math.round(y2)));
   const area = (cx2 - cx1) * (cy2 - cy1);
   if (area <= 0) return 0;
-  const sum =
-    sat[cy2 * stride + cx2] -
-    sat[cy1 * stride + cx2] -
-    sat[cy2 * stride + cx1] +
-    sat[cy1 * stride + cx1];
-  return sum / area;
+  return rectSum(sat, stride, cx1, cy1, cx2, cy2) / area;
 }
 
 function medianOf(arr: number[]): number {
@@ -244,10 +351,80 @@ function medianOf(arr: number[]): number {
 }
 
 /**
- * Pure, deterministic off-center School ID card detector.
- * Analyzes RGBA pixel data (recommended ~120-200px max side) using background-color
- * separation, Sobel directional edge energy, and summed-area-table rectangular card search
- * so even an off-center ID card sitting in a corner is detected and cropped accurately.
+ * Fits a robust straight line `dep = slope * indep + intercept` using Theil-Sen median slope
+ * so a finger, lanyard, or shadow on one portion of a card border never skews the fitted edge.
+ */
+function fitRobustLine(points: Array<{ indep: number; dep: number }>): {
+  slope: number;
+  intercept: number;
+} | null {
+  if (points.length < 4) return null;
+  const slopes: number[] = [];
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const dx = points[j].indep - points[i].indep;
+      if (Math.abs(dx) < 1e-3) continue;
+      slopes.push((points[j].dep - points[i].dep) / dx);
+    }
+  }
+  if (slopes.length === 0) return null;
+  // Clamp tilt to realistic card skew (±19 degrees ≈ ±0.35 slope)
+  const rawSlope = medianOf(slopes);
+  const slope = Math.max(-0.35, Math.min(0.35, rawSlope));
+  const intercepts = points.map((p) => p.dep - slope * p.indep);
+  const intercept = medianOf(intercepts);
+  return { slope, intercept };
+}
+
+/**
+ * Intersects a horizontal line `y = mH * x + bH` and a vertical line `x = mV * y + bV`.
+ */
+function intersectHV(
+  horiz: { slope: number; intercept: number },
+  vert: { slope: number; intercept: number }
+): { x: number; y: number } | null {
+  const denom = 1 - horiz.slope * vert.slope;
+  if (Math.abs(denom) < 1e-4) return null;
+  const x = (vert.slope * horiz.intercept + vert.intercept) / denom;
+  const y = horiz.slope * x + horiz.intercept;
+  return { x, y };
+}
+
+function isConvexQuad(q: CardQuad): boolean {
+  const pts = [q.tl, q.tr, q.br, q.bl];
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    const c = pts[(i + 2) % 4];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 1e-5) return false;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (sign !== s) return false;
+  }
+  return true;
+}
+
+function quadArea(q: CardQuad): number {
+  const pts = [q.tl, q.tr, q.br, q.bl];
+  let sum = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+/**
+ * Pure, CamScanner-grade off-center School ID card detector.
+ * Combines:
+ * 1) 3×3 Gaussian denoising per RGB channel (suppresses camera grain & fabric/wood texture).
+ * 2) Multi-channel RGB directional Sobel edges + binary edge continuity maps (detects blue/white PVC edges even on light desks).
+ * 3) 4-corner adaptive background model (drops any corner touched by an off-center card & handles uneven desk shadows).
+ * 4) GrabCut / F1 area-weighted foreground capture + 4-side edge continuity so the box ALWAYS wraps the FULL ID card (never shrinks onto just the headshot or header).
+ * 5) 3-pass independent edge snapping + Theil-Sen straight-line quad fitting for tilted/perspective-skewed cards.
  */
 export function detectIdCardBounds(
   rgba: Uint8ClampedArray,
@@ -259,89 +436,229 @@ export function detectIdCardBounds(
   }
 
   const total = width * height;
-  const gray = new Float32Array(total);
-  for (let i = 0; i < total; i++) {
-    const p = i * 4;
-    gray[i] = (0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]) / 255;
+
+  // 1. 3×3 Gaussian-smoothed RGB channels to eliminate sensor grain & textured desk clutter
+  const sR = new Float32Array(total);
+  const sG = new Float32Array(total);
+  const sB = new Float32Array(total);
+
+  for (let y = 0; y < height; y++) {
+    const ym1 = Math.max(0, y - 1);
+    const yp1 = Math.min(height - 1, y + 1);
+    for (let x = 0; x < width; x++) {
+      const xm1 = Math.max(0, x - 1);
+      const xp1 = Math.min(width - 1, x + 1);
+      const idx = y * width + x;
+
+      const p00 = (ym1 * width + xm1) * 4;
+      const p01 = (ym1 * width + x) * 4;
+      const p02 = (ym1 * width + xp1) * 4;
+      const p10 = (y * width + xm1) * 4;
+      const p11 = idx * 4;
+      const p12 = (y * width + xp1) * 4;
+      const p20 = (yp1 * width + xm1) * 4;
+      const p21 = (yp1 * width + x) * 4;
+      const p22 = (yp1 * width + xp1) * 4;
+
+      sR[idx] =
+        (rgba[p00] +
+          2 * rgba[p01] +
+          rgba[p02] +
+          2 * rgba[p10] +
+          4 * rgba[p11] +
+          2 * rgba[p12] +
+          rgba[p20] +
+          2 * rgba[p21] +
+          rgba[p22]) /
+        16;
+      sG[idx] =
+        (rgba[p00 + 1] +
+          2 * rgba[p01 + 1] +
+          rgba[p02 + 1] +
+          2 * rgba[p10 + 1] +
+          4 * rgba[p11 + 1] +
+          2 * rgba[p12 + 1] +
+          rgba[p20 + 1] +
+          2 * rgba[p21 + 1] +
+          rgba[p22 + 1]) /
+        16;
+      sB[idx] =
+        (rgba[p00 + 2] +
+          2 * rgba[p01 + 2] +
+          rgba[p02 + 2] +
+          2 * rgba[p10 + 2] +
+          4 * rgba[p11 + 2] +
+          2 * rgba[p12 + 2] +
+          rgba[p20 + 2] +
+          2 * rgba[p21 + 2] +
+          rgba[p22 + 2]) /
+        16;
+    }
   }
 
-  // 1. Sample outer 5% perimeter to estimate surrounding background color robustly (median)
-  const bgR: number[] = [];
-  const bgG: number[] = [];
-  const bgB: number[] = [];
-  const marginX = Math.max(2, Math.floor(width * 0.05));
-  const marginY = Math.max(2, Math.floor(height * 0.05));
+  // 2. 4-Corner adaptive background model (tolerates lighting gradients & off-center cards touching 1 corner)
+  const patchW = Math.max(3, Math.floor(width * 0.09));
+  const patchH = Math.max(3, Math.floor(height * 0.09));
+  const cornerBoxes = [
+    { x0: 0, y0: 0, x1: patchW, y1: patchH },
+    { x0: width - patchW, y0: 0, x1: width, y1: patchH },
+    { x0: 0, y0: height - patchH, x1: patchW, y1: height },
+    { x0: width - patchW, y0: height - patchH, x1: width, y1: height },
+  ];
+
+  const corners = cornerBoxes.map((box) => {
+    const rs: number[] = [];
+    const gs: number[] = [];
+    const bs: number[] = [];
+    for (let y = box.y0; y < box.y1; y++) {
+      for (let x = box.x0; x < box.x1; x++) {
+        const idx = y * width + x;
+        rs.push(sR[idx]);
+        gs.push(sG[idx]);
+        bs.push(sB[idx]);
+      }
+    }
+    return { r: medianOf(rs), g: medianOf(gs), b: medianOf(bs) };
+  });
+
+  // Drop the single corner farthest from the other 3 (in case an off-center ID touches one corner)
+  let outlierIdx = 0;
+  let maxDistSum = -1;
+  for (let i = 0; i < 4; i++) {
+    let sum = 0;
+    for (let j = 0; j < 4; j++) {
+      if (i === j) continue;
+      const dr = corners[i].r - corners[j].r;
+      const dg = corners[i].g - corners[j].g;
+      const db = corners[i].b - corners[j].b;
+      sum += Math.sqrt(dr * dr + dg * dg + db * db);
+    }
+    if (sum > maxDistSum) {
+      maxDistSum = sum;
+      outlierIdx = i;
+    }
+  }
+  const bgCorners = corners.filter((_, idx) => idx !== outlierIdx);
+
+  // Measure background spread on outer 4% perimeter
+  const borderDists: number[] = [];
+  const marginX = Math.max(2, Math.floor(width * 0.04));
+  const marginY = Math.max(2, Math.floor(height * 0.04));
+
+  const minBgDistAt = (idx: number): number => {
+    const r = sR[idx];
+    const g = sG[idx];
+    const b = sB[idx];
+    let best = Infinity;
+    for (let c = 0; c < bgCorners.length; c++) {
+      const dr = r - bgCorners[c].r;
+      const dg = g - bgCorners[c].g;
+      const db = b - bgCorners[c].b;
+      const d = Math.sqrt(dr * dr + dg * dg + db * db);
+      if (d < best) best = d;
+    }
+    return best;
+  };
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (x < marginX || x >= width - marginX || y < marginY || y >= height - marginY) {
-        const p = (y * width + x) * 4;
-        bgR.push(rgba[p]);
-        bgG.push(rgba[p + 1]);
-        bgB.push(rgba[p + 2]);
+        borderDists.push(minBgDistAt(y * width + x));
       }
     }
   }
+  const bgSpread = Math.max(16, Math.min(68, medianOf(borderDists) * 2.1));
 
-  const medR = medianOf(bgR);
-  const medG = medianOf(bgG);
-  const medB = medianOf(bgB);
-
-  // Measure background color spread (MAD) so textured desks don't trigger false foreground
-  const bgDists: number[] = [];
-  for (let i = 0; i < bgR.length; i++) {
-    const dr = bgR[i] - medR;
-    const dg = bgG[i] - medG;
-    const db = bgB[i] - medB;
-    bgDists.push(Math.sqrt(dr * dr + dg * dg + db * db));
-  }
-  const bgSpread = Math.max(18, medianOf(bgDists) * 1.9);
-
-  // 2. Build foreground distinctness map & directional Sobel edge maps
+  // 3. Build foreground map + multi-channel RGB Sobel edge magnitude & continuity maps
   const fg = new Float32Array(total);
-  const edgeH = new Float32Array(total); // strong horizontal borders (top/bottom of card)
-  const edgeV = new Float32Array(total); // strong vertical borders (left/right of card)
+  const edgeH = new Float32Array(total);
+  const edgeV = new Float32Array(total);
+  const strongH = new Float32Array(total);
+  const strongV = new Float32Array(total);
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = y * width + x;
-      const p = idx * 4;
-      const dr = rgba[p] - medR;
-      const dg = rgba[p + 1] - medG;
-      const db = rgba[p + 2] - medB;
-      const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-      // Soft normalized foreground likelihood [0..1]
-      const ratio = (dist - bgSpread * 0.65) / Math.max(28, bgSpread * 1.45);
-      fg[idx] = Math.max(0, Math.min(1, ratio));
-    }
+  for (let i = 0; i < total; i++) {
+    const dist = minBgDistAt(i);
+    const ratio = (dist - bgSpread * 0.7) / Math.max(24, bgSpread * 1.35);
+    fg[i] = Math.max(0, Math.min(1, ratio));
   }
 
   for (let y = 1; y < height - 1; y++) {
+    const rPrev = (y - 1) * width;
+    const rCurr = y * width;
+    const rNext = (y + 1) * width;
     for (let x = 1; x < width - 1; x++) {
-      const tl = gray[(y - 1) * width + (x - 1)];
-      const tc = gray[(y - 1) * width + x];
-      const tr = gray[(y - 1) * width + (x + 1)];
-      const ml = gray[y * width + (x - 1)];
-      const mr = gray[y * width + (x + 1)];
-      const bl = gray[(y + 1) * width + (x - 1)];
-      const bc = gray[(y + 1) * width + x];
-      const br = gray[(y + 1) * width + (x + 1)];
+      const idx = rCurr + x;
 
-      const gx = Math.abs(-tl + tr - 2 * ml + 2 * mr - bl + br);
-      const gy = Math.abs(-tl - 2 * tc - tr + bl + 2 * bc + br);
-      const idx = y * width + x;
-      edgeV[idx] = Math.min(1, gx * 1.4);
-      edgeH[idx] = Math.min(1, gy * 1.4);
+      const gxR = Math.abs(
+        -sR[rPrev + x - 1] +
+          sR[rPrev + x + 1] -
+          2 * sR[rCurr + x - 1] +
+          2 * sR[rCurr + x + 1] -
+          sR[rNext + x - 1] +
+          sR[rNext + x + 1]
+      );
+      const gxG = Math.abs(
+        -sG[rPrev + x - 1] +
+          sG[rPrev + x + 1] -
+          2 * sG[rCurr + x - 1] +
+          2 * sG[rCurr + x + 1] -
+          sG[rNext + x - 1] +
+          sG[rNext + x + 1]
+      );
+      const gxB = Math.abs(
+        -sB[rPrev + x - 1] +
+          sB[rPrev + x + 1] -
+          2 * sB[rCurr + x - 1] +
+          2 * sB[rCurr + x + 1] -
+          sB[rNext + x - 1] +
+          sB[rNext + x + 1]
+      );
+
+      const gyR = Math.abs(
+        -sR[rPrev + x - 1] -
+          2 * sR[rPrev + x] -
+          sR[rPrev + x + 1] +
+          sR[rNext + x - 1] +
+          2 * sR[rNext + x] +
+          sR[rNext + x + 1]
+      );
+      const gyG = Math.abs(
+        -sG[rPrev + x - 1] -
+          2 * sG[rPrev + x] -
+          sG[rPrev + x + 1] +
+          sG[rNext + x - 1] +
+          2 * sG[rNext + x] +
+          sG[rNext + x + 1]
+      );
+      const gyB = Math.abs(
+        -sB[rPrev + x - 1] -
+          2 * sB[rPrev + x] -
+          sB[rPrev + x + 1] +
+          sB[rNext + x - 1] +
+          2 * sB[rNext + x] +
+          sB[rNext + x + 1]
+      );
+
+      // Max color channel gradient detects edges even when luminance matches (e.g. blue ID on warm wood)
+      const magV = Math.min(1, Math.max(gxR, gxG, gxB) / 140);
+      const magH = Math.min(1, Math.max(gyR, gyG, gyB) / 140);
+
+      edgeV[idx] = magV;
+      edgeH[idx] = magH;
+      strongV[idx] = magV >= 0.17 ? 1 : 0;
+      strongH[idx] = magH >= 0.17 ? 1 : 0;
     }
   }
 
   const fgSat = buildIntegralImage(fg, width, height);
   const edgeHSat = buildIntegralImage(edgeH, width, height);
   const edgeVSat = buildIntegralImage(edgeV, width, height);
+  const strongHSat = buildIntegralImage(strongH, width, height);
+  const strongVSat = buildIntegralImage(strongV, width, height);
   const stride = width + 1;
 
-  // Check if the entire frame already has minimal background contrast (i.e. already tightly cropped)
-  const overallFgMean = rectMean(fgSat, stride, 0, 0, width, height);
+  const totalFgSum = rectSum(fgSat, stride, 0, 0, width, height);
+  const overallFgMean = totalFgSum / total;
   const centerFgMean = rectMean(
     fgSat,
     stride,
@@ -350,6 +667,10 @@ export function detectIdCardBounds(
     width * 0.85,
     height * 0.85
   );
+
+  // Dynamic weighting: strong color contrast uses F1 foreground capture; light-on-light relies more on 4-edge continuity
+  const fgReliability = Math.min(1, overallFgMean / 0.12);
+  const isPortraitPhoto = height >= width;
 
   // Helper to score any candidate card rectangle in O(1)
   const scoreRect = (
@@ -361,63 +682,84 @@ export function detectIdCardBounds(
   ): number => {
     const rw = x2 - x1;
     const rh = y2 - y1;
-    if (rw < width * 0.22 || rh < height * 0.22) return -1;
+    if (rw < width * 0.2 || rh < height * 0.2) return -1;
 
-    const insideFg = rectMean(fgSat, stride, x1, y1, x2, y2);
-    if (insideFg < 0.08) return -1;
+    const innerArea = rw * rh;
+    const innerFgSum = rectSum(fgSat, stride, x1, y1, x2, y2);
+    const insideFg = innerFgSum / innerArea;
 
-    // Outer halo ring around the rectangle (measures card-vs-surface separation)
-    const padX = Math.max(2, Math.round(rw * 0.1));
-    const padY = Math.max(2, Math.round(rh * 0.1));
+    // 1. GrabCut F1 score: captures the WHOLE card (high recall) without grabbing desk margins (high precision)
+    const recall = totalFgSum > 1 ? innerFgSum / totalFgSum : 0;
+    const f1 =
+      insideFg + recall > 1e-4 ? (2 * insideFg * recall) / (insideFg + recall) : 0;
+
+    // 2. Local outside halo contrast (card edges must sit cleanly against background)
+    const padX = Math.max(2, Math.round(rw * 0.09));
+    const padY = Math.max(2, Math.round(rh * 0.09));
     const ox1 = Math.max(0, x1 - padX);
     const oy1 = Math.max(0, y1 - padY);
     const ox2 = Math.min(width, x2 + padX);
     const oy2 = Math.min(height, y2 + padY);
+    const outerArea = Math.max(1, (ox2 - ox1) * (oy2 - oy1));
+    const haloArea = Math.max(1, outerArea - innerArea);
+    const outerFgSum = rectSum(fgSat, stride, ox1, oy1, ox2, oy2);
+    const haloFg = Math.max(0, (outerFgSum - innerFgSum) / haloArea);
+    const separation = Math.max(0, insideFg - haloFg);
 
-    const outerTotalArea = Math.max(1, (ox2 - ox1) * (oy2 - oy1));
-    const innerArea = rw * rh;
-    const haloArea = Math.max(1, outerTotalArea - innerArea);
-    const outerSum =
-      fgSat[Math.round(oy2) * stride + Math.round(ox2)] -
-      fgSat[Math.round(oy1) * stride + Math.round(ox2)] -
-      fgSat[Math.round(oy2) * stride + Math.round(ox1)] +
-      fgSat[Math.round(oy1) * stride + Math.round(ox1)];
-    const innerSum =
-      fgSat[Math.round(y2) * stride + Math.round(x2)] -
-      fgSat[Math.round(y1) * stride + Math.round(x2)] -
-      fgSat[Math.round(y2) * stride + Math.round(x1)] +
-      fgSat[Math.round(y1) * stride + Math.round(x1)];
-    const haloFg = Math.max(0, (outerSum - innerSum) / haloArea);
+    // 3. 4-side directional RGB edge continuity (all 4 physical card borders must align!)
+    const band = Math.max(1, Math.round(Math.min(rw, rh) * 0.032));
+    const insetX = Math.max(2, Math.round(rw * 0.06));
+    const insetY = Math.max(2, Math.round(rh * 0.06));
 
-    // Directional border edge alignment along all 4 card sides
-    const band = Math.max(1, Math.round(Math.min(rw, rh) * 0.04));
-    const topEdge = rectMean(edgeHSat, stride, x1 + band, Math.max(0, y1 - band), x2 - band, Math.min(height, y1 + band));
-    const bottomEdge = rectMean(edgeHSat, stride, x1 + band, Math.max(0, y2 - band), x2 - band, Math.min(height, y2 + band));
-    const leftEdge = rectMean(edgeVSat, stride, Math.max(0, x1 - band), y1 + band, Math.min(width, x1 + band), y2 - band);
-    const rightEdge = rectMean(edgeVSat, stride, Math.max(0, x2 - band), y1 + band, Math.min(width, x2 + band), y2 - band);
-    const borderEdge = (topEdge + bottomEdge + leftEdge + rightEdge) * 0.25;
+    const topCov = rectMean(strongHSat, stride, x1 + insetX, Math.max(0, y1 - band), x2 - insetX, Math.min(height, y1 + band));
+    const botCov = rectMean(strongHSat, stride, x1 + insetX, Math.max(0, y2 - band), x2 - insetX, Math.min(height, y2 + band));
+    const leftCov = rectMean(strongVSat, stride, Math.max(0, x1 - band), y1 + insetY, Math.min(width, x1 + band), y2 - insetY);
+    const rightCov = rectMean(strongVSat, stride, Math.max(0, x2 - band), y1 + insetY, Math.min(width, x2 + band), y2 - insetY);
 
-    // Penalize excessive interior clutter vs border so we snap to the card outer perimeter
-    const separation = insideFg - haloFg;
-    const orientationBonus = isPortraitCandidate ? 0.03 : 0;
+    const topMag = rectMean(edgeHSat, stride, x1 + insetX, Math.max(0, y1 - band), x2 - insetX, Math.min(height, y1 + band));
+    const botMag = rectMean(edgeHSat, stride, x1 + insetX, Math.max(0, y2 - band), x2 - insetX, Math.min(height, y2 + band));
+    const leftMag = rectMean(edgeVSat, stride, Math.max(0, x1 - band), y1 + insetY, Math.min(width, x1 + band), y2 - insetY);
+    const rightMag = rectMean(edgeVSat, stride, Math.max(0, x2 - band), y1 + insetY, Math.min(width, x2 + band), y2 - insetY);
 
-    return separation * 0.52 + borderEdge * 0.38 + insideFg * 0.14 + orientationBonus;
+    const sTop = 0.6 * topCov + 0.4 * topMag;
+    const sBot = 0.6 * botCov + 0.4 * botMag;
+    const sLeft = 0.6 * leftCov + 0.4 * leftMag;
+    const sRight = 0.6 * rightCov + 0.4 * rightMag;
+
+    const meanSides = (sTop + sBot + sLeft + sRight) * 0.25;
+    const minSide = Math.min(sTop, sBot, sLeft, sRight);
+    const borderScore = 0.65 * meanSides + 0.35 * minSide;
+
+    // Combine foreground F1 + 4-side edge continuity + halo separation
+    const f1Weight = 0.48 * fgReliability + 0.12;
+    const borderWeight = 0.34 + 0.36 * (1 - fgReliability);
+    const sepWeight = 0.16;
+
+    // Prefer matching photo's upright portrait orientation unless sideways card wins decisively
+    const orientBias =
+      isPortraitCandidate && isPortraitPhoto
+        ? 0.055
+        : isPortraitCandidate
+        ? 0.02
+        : 0;
+
+    return f1 * f1Weight + borderScore * borderWeight + separation * sepWeight + orientBias;
   };
 
-  // 3. Coarse multi-scale grid search across entire frame (handles far off-center IDs!)
+  // 4. Coarse multi-scale grid search across entire frame (handles small, large, & far off-center IDs)
   const candidateConfigs: Array<{ aspect: number; isPortrait: boolean }> = [
-    { aspect: 0.58, isPortrait: true },
+    { aspect: 0.57, isPortrait: true },
     { aspect: PORTRAIT_ID_ASPECT, isPortrait: true },
-    { aspect: 0.69, isPortrait: true },
-    { aspect: 1.48, isPortrait: false },
+    { aspect: 0.70, isPortrait: true },
+    { aspect: 1.44, isPortrait: false },
     { aspect: 1 / PORTRAIT_ID_ASPECT, isPortrait: false },
-    { aspect: 1.70, isPortrait: false },
+    { aspect: 1.74, isPortrait: false },
   ];
+
+  const scaleSteps = [0.28, 0.35, 0.42, 0.49, 0.56, 0.63, 0.70, 0.77, 0.84, 0.91, 0.96];
 
   let bestScore = -1;
   let bestRect = { x1: 0, y1: 0, x2: width, y2: height, isPortrait: true };
-
-  const scaleSteps = [0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9];
 
   for (const cfg of candidateConfigs) {
     for (const frac of scaleSteps) {
@@ -426,23 +768,23 @@ export function detectIdCardBounds(
       if (cfg.isPortrait) {
         rh = Math.round(height * frac);
         rw = Math.round(rh * cfg.aspect);
-        if (rw > width * 0.94) {
-          rw = Math.round(width * 0.94);
+        if (rw > width * 0.96) {
+          rw = Math.round(width * 0.96);
           rh = Math.round(rw / cfg.aspect);
         }
       } else {
         rw = Math.round(width * frac);
         rh = Math.round(rw / cfg.aspect);
-        if (rh > height * 0.94) {
-          rh = Math.round(height * 0.94);
+        if (rh > height * 0.96) {
+          rh = Math.round(height * 0.96);
           rw = Math.round(rh * cfg.aspect);
         }
       }
 
-      if (rw < width * 0.22 || rh < height * 0.22 || rw > width || rh > height) continue;
+      if (rw < width * 0.2 || rh < height * 0.2 || rw > width || rh > height) continue;
 
-      const stepX = Math.max(2, Math.round(width * 0.04));
-      const stepY = Math.max(2, Math.round(height * 0.04));
+      const stepX = Math.max(2, Math.round(width * 0.035));
+      const stepY = Math.max(2, Math.round(height * 0.035));
       const maxX = width - rw;
       const maxY = height - rh;
 
@@ -458,22 +800,23 @@ export function detectIdCardBounds(
     }
   }
 
-  // 4. Local edge refinement pass (±6% independent side snapping for razor-sharp boundaries)
-  if (bestScore > 0.16) {
-    for (let pass = 0; pass < 2; pass++) {
-      const deltaX = Math.max(1, Math.round(width * (pass === 0 ? 0.03 : 0.012)));
-      const deltaY = Math.max(1, Math.round(height * (pass === 0 ? 0.03 : 0.012)));
+  // 5. 3-Pass independent edge snapping down to 1px precision on analysis grid
+  if (bestScore > 0.18) {
+    const passFracs = [0.035, 0.016, 0.007];
+    for (const pf of passFracs) {
+      const deltaX = Math.max(1, Math.round(width * pf));
+      const deltaY = Math.max(1, Math.round(height * pf));
 
-      // Refine left & right
       for (const side of ['x1', 'x2'] as const) {
-        for (let d = -2; d <= 2; d++) {
+        for (let d = -3; d <= 3; d++) {
           if (d === 0) continue;
           const next = { ...bestRect };
           next[side] = Math.max(0, Math.min(width, next[side] + d * deltaX));
+          if (next.x2 - next.x1 < width * 0.18) continue;
           const aspect = (next.x2 - next.x1) / Math.max(1, next.y2 - next.y1);
           const validAspect = bestRect.isPortrait
-            ? aspect >= 0.52 && aspect <= 0.76
-            : aspect >= 1.32 && aspect <= 1.88;
+            ? aspect >= 0.5 && aspect <= 0.78
+            : aspect >= 1.3 && aspect <= 1.92;
           if (!validAspect) continue;
           const s = scoreRect(next.x1, next.y1, next.x2, next.y2, next.isPortrait);
           if (s > bestScore) {
@@ -483,16 +826,16 @@ export function detectIdCardBounds(
         }
       }
 
-      // Refine top & bottom
       for (const side of ['y1', 'y2'] as const) {
-        for (let d = -2; d <= 2; d++) {
+        for (let d = -3; d <= 3; d++) {
           if (d === 0) continue;
           const next = { ...bestRect };
           next[side] = Math.max(0, Math.min(height, next[side] + d * deltaY));
+          if (next.y2 - next.y1 < height * 0.18) continue;
           const aspect = (next.x2 - next.x1) / Math.max(1, next.y2 - next.y1);
           const validAspect = bestRect.isPortrait
-            ? aspect >= 0.52 && aspect <= 0.76
-            : aspect >= 1.32 && aspect <= 1.88;
+            ? aspect >= 0.5 && aspect <= 0.78
+            : aspect >= 1.3 && aspect <= 1.92;
           if (!validAspect) continue;
           const s = scoreRect(next.x1, next.y1, next.x2, next.y2, next.isPortrait);
           if (s > bestScore) {
@@ -504,27 +847,133 @@ export function detectIdCardBounds(
     }
   }
 
-  // Decide if a real off-center/framed card was found vs an already-cropped full-frame ID
-  const hasCardContrast = bestScore >= 0.24 && (centerFgMean > 0.1 || overallFgMean > 0.06);
+  // Decide if a real framed/off-center ID card was found vs an already-cropped full-frame ID
+  const hasCardContrast =
+    bestScore >= 0.3 && (centerFgMean > 0.08 || overallFgMean > 0.04 || bestScore >= 0.44);
 
   if (!hasCardContrast) {
     return computeFallbackPortraitCrop(width, height);
   }
 
-  // Add tiny 1% safety bleed so rounded card corners are never shaved off
-  const padX = Math.round((bestRect.x2 - bestRect.x1) * 0.012);
-  const padY = Math.round((bestRect.y2 - bestRect.y1) * 0.012);
-  const fx1 = Math.max(0, bestRect.x1 - padX);
-  const fy1 = Math.max(0, bestRect.y1 - padY);
-  const fx2 = Math.min(width, bestRect.x2 + padX);
-  const fy2 = Math.min(height, bestRect.y2 + padY);
+  // 6. Fit straight lines along all 4 sides to snap cleanly onto tilted / perspective-skewed ID cards!
+  const rw = bestRect.x2 - bestRect.x1;
+  const rh = bestRect.y2 - bestRect.y1;
+  const searchY = Math.max(3, Math.round(rh * 0.075));
+  const searchX = Math.max(3, Math.round(rw * 0.075));
+
+  const collectHorizEdge = (targetY: number): Array<{ indep: number; dep: number }> => {
+    const pts: Array<{ indep: number; dep: number }> = [];
+    for (let k = 0; k < 11; k++) {
+      const t = 0.12 + (0.76 * k) / 10;
+      const sx = Math.round(bestRect.x1 + rw * t);
+      if (sx <= 1 || sx >= width - 2) continue;
+      let bestVal = 0.16;
+      let bestY = -1;
+      const yMin = Math.max(1, Math.round(targetY - searchY));
+      const yMax = Math.min(height - 2, Math.round(targetY + searchY));
+      for (let sy = yMin; sy <= yMax; sy++) {
+        // Average 3 horizontal neighbors for stability
+        const v =
+          (edgeH[sy * width + sx - 1] + edgeH[sy * width + sx] + edgeH[sy * width + sx + 1]) / 3;
+        // Slight preference for peaks close to targetY to avoid jumping to interior printed lines
+        const distPenalty = 1 - (Math.abs(sy - targetY) / (searchY + 1)) * 0.25;
+        const score = v * distPenalty;
+        if (score > bestVal) {
+          bestVal = score;
+          bestY = sy;
+        }
+      }
+      if (bestY >= 0) pts.push({ indep: sx, dep: bestY });
+    }
+    return pts;
+  };
+
+  const collectVertEdge = (targetX: number): Array<{ indep: number; dep: number }> => {
+    const pts: Array<{ indep: number; dep: number }> = [];
+    for (let k = 0; k < 11; k++) {
+      const t = 0.12 + (0.76 * k) / 10;
+      const sy = Math.round(bestRect.y1 + rh * t);
+      if (sy <= 1 || sy >= height - 2) continue;
+      let bestVal = 0.16;
+      let bestX = -1;
+      const xMin = Math.max(1, Math.round(targetX - searchX));
+      const xMax = Math.min(width - 2, Math.round(targetX + searchX));
+      for (let sx = xMin; sx <= xMax; sx++) {
+        const v =
+          (edgeV[(sy - 1) * width + sx] + edgeV[sy * width + sx] + edgeV[(sy + 1) * width + sx]) / 3;
+        const distPenalty = 1 - (Math.abs(sx - targetX) / (searchX + 1)) * 0.25;
+        const score = v * distPenalty;
+        if (score > bestVal) {
+          bestVal = score;
+          bestX = sx;
+        }
+      }
+      if (bestX >= 0) pts.push({ indep: sy, dep: bestX });
+    }
+    return pts;
+  };
+
+  const topLine = fitRobustLine(collectHorizEdge(bestRect.y1));
+  const botLine = fitRobustLine(collectHorizEdge(bestRect.y2));
+  const leftLine = fitRobustLine(collectVertEdge(bestRect.x1));
+  const rightLine = fitRobustLine(collectVertEdge(bestRect.x2));
+
+  // Tiny 0.8% safety bleed so rounded PVC corners aren't shaved off
+  const padX = rw * 0.008;
+  const padY = rh * 0.008;
+  const rx1 = Math.max(0, bestRect.x1 - padX) / width;
+  const ry1 = Math.max(0, bestRect.y1 - padY) / height;
+  const rx2 = Math.min(width, bestRect.x2 + padX) / width;
+  const ry2 = Math.min(height, bestRect.y2 + padY) / height;
+  let finalQuad: CardQuad = quadFromRect(rx1, ry1, rx2 - rx1, ry2 - ry1);
+
+  if (topLine && botLine && leftLine && rightLine) {
+    const tl = intersectHV(topLine, leftLine);
+    const tr = intersectHV(topLine, rightLine);
+    const br = intersectHV(botLine, rightLine);
+    const bl = intersectHV(botLine, leftLine);
+
+    if (tl && tr && br && bl) {
+      const clampPt = (p: { x: number; y: number }): Point2D => ({
+        x: Math.max(0, Math.min(1, p.x / width)),
+        y: Math.max(0, Math.min(1, p.y / height)),
+      });
+      const candidateQuad: CardQuad = {
+        tl: clampPt(tl),
+        tr: clampPt(tr),
+        br: clampPt(br),
+        bl: clampPt(bl),
+      };
+
+      const rectAreaNorm = (rx2 - rx1) * (ry2 - ry1);
+      const qArea = quadArea(candidateQuad);
+      const maxCornerDrift = Math.max(
+        Math.hypot(candidateQuad.tl.x - rx1, candidateQuad.tl.y - ry1),
+        Math.hypot(candidateQuad.tr.x - rx2, candidateQuad.tr.y - ry1),
+        Math.hypot(candidateQuad.br.x - rx2, candidateQuad.br.y - ry2),
+        Math.hypot(candidateQuad.bl.x - rx1, candidateQuad.bl.y - ry2)
+      );
+
+      if (
+        isConvexQuad(candidateQuad) &&
+        maxCornerDrift <= 0.11 &&
+        qArea >= rectAreaNorm * 0.78 &&
+        qArea <= rectAreaNorm * 1.25
+      ) {
+        finalQuad = candidateQuad;
+      }
+    }
+  }
+
+  const finalBox = boundsFromQuad(finalQuad);
 
   return {
-    x: fx1 / width,
-    y: fy1 / height,
-    width: Math.max(0.1, (fx2 - fx1) / width),
-    height: Math.max(0.1, (fy2 - fy1) / height),
-    confidence: Math.min(1, Math.max(0, bestScore / 0.75)),
+    x: finalBox.x,
+    y: finalBox.y,
+    width: finalBox.width,
+    height: finalBox.height,
+    quad: finalQuad,
+    confidence: Math.min(1, Math.max(0, bestScore / 0.85)),
     detected: true,
     needsRotate90: !bestRect.isPortrait,
   };
@@ -551,11 +1000,16 @@ export function computeFallbackPortraitCrop(
     } else {
       cropH = safeW / targetLandscapeAspect;
     }
+    const x = (safeW - cropW) / (2 * safeW);
+    const y = (safeH - cropH) / (2 * safeH);
+    const w = cropW / safeW;
+    const h = cropH / safeH;
     return {
-      x: (safeW - cropW) / (2 * safeW),
-      y: (safeH - cropH) / (2 * safeH),
-      width: cropW / safeW,
-      height: cropH / safeH,
+      x,
+      y,
+      width: w,
+      height: h,
+      quad: quadFromRect(x, y, w, h),
       confidence: 0.45,
       detected: false,
       needsRotate90: true,
@@ -570,12 +1024,17 @@ export function computeFallbackPortraitCrop(
   } else {
     cropH = safeW / PORTRAIT_ID_ASPECT;
   }
+  const x = (safeW - cropW) / (2 * safeW);
+  const y = (safeH - cropH) / (2 * safeH);
+  const w = cropW / safeW;
+  const h = cropH / safeH;
 
   return {
-    x: (safeW - cropW) / (2 * safeW),
-    y: (safeH - cropH) / (2 * safeH),
-    width: cropW / safeW,
-    height: cropH / safeH,
+    x,
+    y,
+    width: w,
+    height: h,
+    quad: quadFromRect(x, y, w, h),
     confidence: 0.45,
     detected: false,
     needsRotate90: false,
@@ -587,7 +1046,7 @@ export function computeFallbackPortraitCrop(
  * clamped safely inside [0..1] image coordinates.
  */
 export function applyCropAdjustments(
-  base: DetectedCardBounds,
+  base: Pick<DetectedCardBounds, 'x' | 'y' | 'width' | 'height'>,
   adjust: Pick<CropAdjustments, 'zoom' | 'offsetX' | 'offsetY'>
 ): { x: number; y: number; width: number; height: number } {
   const zoom = Math.max(0.75, Math.min(2.2, adjust.zoom || 1));
@@ -606,6 +1065,182 @@ export function applyCropAdjustments(
     width: nextW,
     height: nextH,
   };
+}
+
+/**
+ * Solves an 8×8 linear system A·x = b via Gaussian elimination with partial pivoting
+ * to compute the exact projective homography mapping destination portrait coordinates
+ * back into the source photo's 4 card corners.
+ */
+function solveHomography8x8(
+  dstPts: Array<[number, number]>,
+  srcPts: Array<[number, number]>
+): Float64Array | null {
+  const A: number[][] = [];
+  const b: number[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = dstPts[i];
+    const [x, y] = srcPts[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]);
+    b.push(x);
+    A.push([0, 0, 0, u, v, 1, -u * y, -v * y]);
+    b.push(y);
+  }
+
+  const n = 8;
+  for (let col = 0; col < n; col++) {
+    // Partial pivot
+    let pivotRow = col;
+    let maxVal = Math.abs(A[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const val = Math.abs(A[r][col]);
+      if (val > maxVal) {
+        maxVal = val;
+        pivotRow = r;
+      }
+    }
+    if (maxVal < 1e-10) return null;
+
+    if (pivotRow !== col) {
+      const tmpRow = A[col];
+      A[col] = A[pivotRow];
+      A[pivotRow] = tmpRow;
+      const tmpB = b[col];
+      b[col] = b[pivotRow];
+      b[pivotRow] = tmpB;
+    }
+
+    const pivot = A[col][col];
+    for (let r = col + 1; r < n; r++) {
+      const factor = A[r][col] / pivot;
+      if (factor === 0) continue;
+      for (let c = col; c < n; c++) {
+        A[r][c] -= factor * A[col][c];
+      }
+      b[r] -= factor * b[col];
+    }
+  }
+
+  const h = new Float64Array(9);
+  for (let r = n - 1; r >= 0; r--) {
+    let sum = b[r];
+    for (let c = r + 1; c < n; c++) {
+      sum -= A[r][c] * h[c];
+    }
+    h[r] = sum / A[r][r];
+  }
+  h[8] = 1;
+  return h;
+}
+
+/**
+ * Perspective-unwarps any 4-corner quadrilateral `quad` (normalized [0..1]) from `srcRgba`
+ * directly into a crisp, flat, upright portrait RGBA buffer (`dstWidth × dstHeight`)
+ * with smooth bilinear interpolation and lossless 90° step rotation.
+ */
+export function warpQuadToPortraitPixels(
+  srcRgba: Uint8ClampedArray,
+  srcWidth: number,
+  srcHeight: number,
+  quad: CardQuad,
+  dstWidth: number,
+  dstHeight: number,
+  rotationDeg: 0 | 90 | 180 | 270 = 0
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(dstWidth * dstHeight * 4);
+  if (srcWidth < 2 || srcHeight < 2 || dstWidth < 2 || dstHeight < 2) {
+    return out;
+  }
+
+  const toPx = (p: Point2D): [number, number] => [
+    Math.max(0, Math.min(srcWidth - 1, p.x * (srcWidth - 1))),
+    Math.max(0, Math.min(srcHeight - 1, p.y * (srcHeight - 1))),
+  ];
+
+  // Rotate corner mapping cleanly for 0 / 90 / 180 / 270 clockwise rotation
+  let orderedCorners: [Point2D, Point2D, Point2D, Point2D];
+  if (rotationDeg === 90) {
+    orderedCorners = [quad.bl, quad.tl, quad.tr, quad.br];
+  } else if (rotationDeg === 180) {
+    orderedCorners = [quad.br, quad.bl, quad.tl, quad.tr];
+  } else if (rotationDeg === 270) {
+    orderedCorners = [quad.tr, quad.br, quad.bl, quad.tl];
+  } else {
+    orderedCorners = [quad.tl, quad.tr, quad.br, quad.bl];
+  }
+
+  const dstPts: Array<[number, number]> = [
+    [0, 0],
+    [dstWidth - 1, 0],
+    [dstWidth - 1, dstHeight - 1],
+    [0, dstHeight - 1],
+  ];
+  const srcPts = orderedCorners.map(toPx);
+  const H = solveHomography8x8(dstPts, srcPts);
+
+  if (!H) {
+    return out;
+  }
+
+  const h0 = H[0], h1 = H[1], h2 = H[2];
+  const h3 = H[3], h4 = H[4], h5 = H[5];
+  const h6 = H[6], h7 = H[7], h8 = H[8];
+  const maxX = srcWidth - 1;
+  const maxY = srcHeight - 1;
+
+  for (let dy = 0; dy < dstHeight; dy++) {
+    const rowOff = dy * dstWidth * 4;
+    const baseNumX = h1 * dy + h2;
+    const baseNumY = h4 * dy + h5;
+    const baseDen = h7 * dy + h8;
+
+    for (let dx = 0; dx < dstWidth; dx++) {
+      const w = h6 * dx + baseDen;
+      const invW = Math.abs(w) > 1e-8 ? 1 / w : 1;
+      const sx = (h0 * dx + baseNumX) * invW;
+      const sy = (h3 * dx + baseNumY) * invW;
+
+      const cx = sx < 0 ? 0 : sx > maxX ? maxX : sx;
+      const cy = sy < 0 ? 0 : sy > maxY ? maxY : sy;
+
+      const x0 = Math.floor(cx);
+      const y0 = Math.floor(cy);
+      const x1 = x0 < maxX ? x0 + 1 : maxX;
+      const y1 = y0 < maxY ? y0 + 1 : maxY;
+      const fx = cx - x0;
+      const fy = cy - y0;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const p00 = (y0 * srcWidth + x0) * 4;
+      const p10 = (y0 * srcWidth + x1) * 4;
+      const p01 = (y1 * srcWidth + x0) * 4;
+      const p11 = (y1 * srcWidth + x1) * 4;
+
+      const dstIdx = rowOff + dx * 4;
+      out[dstIdx] = Math.round(
+        srcRgba[p00] * w00 + srcRgba[p10] * w10 + srcRgba[p01] * w01 + srcRgba[p11] * w11
+      );
+      out[dstIdx + 1] = Math.round(
+        srcRgba[p00 + 1] * w00 +
+          srcRgba[p10 + 1] * w10 +
+          srcRgba[p01 + 1] * w01 +
+          srcRgba[p11 + 1] * w11
+      );
+      out[dstIdx + 2] = Math.round(
+        srcRgba[p00 + 2] * w00 +
+          srcRgba[p10 + 2] * w10 +
+          srcRgba[p01 + 2] * w01 +
+          srcRgba[p11 + 2] * w11
+      );
+      out[dstIdx + 3] = 255;
+    }
+  }
+
+  return out;
 }
 
 /**

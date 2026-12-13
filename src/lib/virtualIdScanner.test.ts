@@ -7,11 +7,13 @@ import {
   buildScanRegions,
   buildScannableQrSvgData,
   calculateScaledDimensions,
+  computeVisibleCoverCrop,
   detectIdCardBounds,
   enhanceDigitalIdPixels,
   extractStudentNumberFromQr,
   maskSensitiveQrPreview,
   normalizeScannedQrPayload,
+  warpQuadToPortraitPixels,
 } from './virtualIdScanner';
 
 test('buildScannableQrSvgData encodes a valid ISO QR code that jsQR decodes identically', () => {
@@ -204,4 +206,115 @@ test('enhanceDigitalIdPixels brightens dim photos and preserves valid RGBA bound
     assert.equal(out[p + 3], 255);
   }
   assert.ok(outAvg > rawAvg, 'Expected digital studio filter to brighten dim ID card photo');
+});
+
+test('detectIdCardBounds wraps full off-center card on uneven gradient desk (never shrinks onto header/headshot)', () => {
+  const W = 160;
+  const H = 200;
+  const cardX = 22;
+  const cardY = 66;
+  const cardW = 76;
+  const cardH = 120;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      const inCard = x >= cardX && x < cardX + cardW && y >= cardY && y < cardY + cardH;
+      if (inCard) {
+        const rx = (x - cardX) / cardW;
+        const ry = (y - cardY) / cardH;
+        if (ry < 0.18) {
+          // Royal blue header
+          rgba[p] = 22; rgba[p + 1] = 62; rgba[p + 2] = 180;
+        } else if (ry > 0.25 && ry < 0.56 && rx > 0.28 && rx < 0.72) {
+          // Darker student headshot inside card
+          rgba[p] = 74; rgba[p + 1] = 58; rgba[p + 2] = 52;
+        } else {
+          // White card body
+          rgba[p] = 244; rgba[p + 1] = 246; rgba[p + 2] = 250;
+        }
+      } else {
+        // Unevenly lit wooden table (darker on left, brighter on right)
+        const grad = Math.round((x / W) * 42);
+        rgba[p] = 62 + grad;
+        rgba[p + 1] = 48 + Math.round(grad * 0.8);
+        rgba[p + 2] = 38 + Math.round(grad * 0.6);
+      }
+      rgba[p + 3] = 255;
+    }
+  }
+
+  const bounds = detectIdCardBounds(rgba, W, H);
+  assert.equal(bounds.detected, true);
+  assert.equal(bounds.needsRotate90, false);
+
+  // Must wrap nearly the full width & height of the card (not collapse onto the header or headshot!)
+  const detW = bounds.width * W;
+  const detH = bounds.height * H;
+  assert.ok(detW >= cardW * 0.85 && detW <= cardW * 1.15, `Expected width ~${cardW}, got ${detW}`);
+  assert.ok(detH >= cardH * 0.85 && detH <= cardH * 1.15, `Expected height ~${cardH}, got ${detH}`);
+});
+
+test('computeVisibleCoverCrop crops landscape camera stream to upright portrait viewfinder slice', () => {
+  // Desktop/Android 16:9 landscape sensor displayed inside a portrait CR80 viewfinder (250×396)
+  const crop = computeVisibleCoverCrop(1280, 720, 250, 396);
+  assert.equal(crop.sh, 720);
+  assert.ok(crop.sw < crop.sh, `Expected upright portrait slice (sw < sh), got ${crop.sw}x${crop.sh}`);
+  assert.ok(crop.sx > 250 && crop.sx + crop.sw <= 1280);
+});
+
+test('warpQuadToPortraitPixels straightens a perspective-skewed card cleanly with zero desk corners', () => {
+  const W = 200;
+  const H = 240;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+
+  // Fill entire background bright red (desk)
+  for (let i = 0; i < W * H; i++) {
+    rgba[i * 4] = 220;
+    rgba[i * 4 + 1] = 20;
+    rgba[i * 4 + 2] = 20;
+    rgba[i * 4 + 3] = 255;
+  }
+
+  // Draw a tilted/perspective-trapezoid ID card:
+  // top edge y=30 from x=50..140, bottom edge y=210 from x=30..170
+  for (let y = 30; y <= 210; y++) {
+    const t = (y - 30) / 180;
+    const leftX = Math.round(50 + (30 - 50) * t);
+    const rightX = Math.round(140 + (170 - 140) * t);
+    for (let x = leftX; x <= rightX; x++) {
+      const p = (y * W + x) * 4;
+      if (t < 0.25) {
+        // Blue top band
+        rgba[p] = 20; rgba[p + 1] = 70; rgba[p + 2] = 220;
+      } else {
+        // White card bottom
+        rgba[p] = 245; rgba[p + 1] = 248; rgba[p + 2] = 252;
+      }
+      rgba[p + 3] = 255;
+    }
+  }
+
+  const quad = {
+    tl: { x: 50 / (W - 1), y: 30 / (H - 1) },
+    tr: { x: 140 / (W - 1), y: 30 / (H - 1) },
+    br: { x: 170 / (W - 1), y: 210 / (H - 1) },
+    bl: { x: 30 / (W - 1), y: 210 / (H - 1) },
+  };
+
+  const dstW = 60;
+  const dstH = 96;
+  const warped = warpQuadToPortraitPixels(rgba, W, H, quad, dstW, dstH, 0);
+
+  // Check top-left corner inside warped card is BLUE (not red desk!)
+  const tlIdx = (4 * dstW + 4) * 4;
+  assert.ok(warped[tlIdx + 2] > 180 && warped[tlIdx] < 60, 'Expected blue top-left after perspective unwarp');
+
+  // Check bottom-right corner inside warped card is WHITE (not red desk!)
+  const brIdx = ((dstH - 5) * dstW + (dstW - 5)) * 4;
+  assert.ok(
+    warped[brIdx] > 210 && warped[brIdx + 1] > 210 && warped[brIdx + 2] > 210,
+    'Expected crisp white bottom-right after perspective unwarp'
+  );
 });
