@@ -9,28 +9,34 @@ interface CollapsingHeaderProps {
 export const CollapsingHeader: React.FC<CollapsingHeaderProps> = React.memo(
   ({ title, subtitle, rightAction }) => {
     const [scrolled, setScrolled] = useState(false);
-    const lastScrolledRef = useRef(false);
+    const sentinelRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-      const onScroll = () => {
-        const next = window.scrollY > 28;
-        if (next !== lastScrolledRef.current) {
-          lastScrolledRef.current = next;
-          setScrolled(next);
-        }
-      };
-      onScroll();
-      window.addEventListener('scroll', onScroll, { passive: true });
-      return () => window.removeEventListener('scroll', onScroll);
+      const node = sentinelRef.current;
+      if (!node || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry) {
+            setScrolled(!entry.isIntersecting);
+          }
+        },
+        { threshold: 0 }
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
     }, []);
 
     return (
       <>
-        {/* Compact Sticky Blurred Bar */}
+        {/* 1px Intersection sentinel — zero JS scroll listeners! */}
+        <div ref={sentinelRef} className="h-px w-full pointer-events-none" aria-hidden="true" />
+
+        {/* Compact Sticky Bar (crisp opaque surface — zero mobile backdrop-blur jank) */}
         <header
           className={`sticky top-0 z-30 pt-safe transition-colors duration-150 transform-gpu ${
             scrolled
-              ? 'bg-white/92 dark:bg-[#060E21]/92 backdrop-blur-md border-b border-slate-200/75 dark:border-white/10 shadow-xs'
+              ? 'bg-white/97 dark:bg-[#060E21]/97 border-b border-slate-200/80 dark:border-white/10 shadow-xs'
               : 'bg-transparent border-b border-transparent'
           }`}
         >

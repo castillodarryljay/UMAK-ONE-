@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Clock,
   MagnifyingGlass,
@@ -32,7 +32,13 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   onToast,
   onToggleFavorite,
 }) => {
-  const { favorites, toggleFavorite, language } = useUmakStore();
+  const { favorites, toggleFavorite, language } = useUmakStore(
+    useShallow((s) => ({
+      favorites: s.favorites,
+      toggleFavorite: s.toggleFavorite,
+      language: s.language,
+    }))
+  );
   const [selectedCategory, setSelectedCategory] =
     useState<ServiceCategory>('Student Portals');
   const [localFilter, setLocalFilter] = useState('');
@@ -85,19 +91,12 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedCategory(category)}
-                className={`relative min-h-[42px] shrink-0 flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`relative min-h-[42px] shrink-0 flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                   active
-                    ? 'text-[#0B1F4B] dark:text-white'
+                    ? 'bg-white dark:bg-[#1D4ED8] text-[#0B1F4B] dark:text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="services-segment-bg"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-white dark:bg-[#1D4ED8] shadow-xs"
-                  />
-                )}
                 <span className="relative z-10">{category}</span>
               </button>
             );

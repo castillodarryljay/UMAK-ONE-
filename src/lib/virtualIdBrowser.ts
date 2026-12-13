@@ -1,13 +1,35 @@
 import jsQR from 'jsqr';
 import {
+  applyCropAdjustments,
   buildScanRegions,
   calculateScaledDimensions,
+  detectIdCardBounds,
+  enhanceDigitalIdPixels,
   normalizeScannedQrPayload,
+  PORTRAIT_ID_ASPECT,
+  type CropAdjustments,
+  type DetectedCardBounds,
   type NormalizedQrResult,
 } from './virtualIdScanner';
 
+/** Target digital portrait CR80 output dimensions (crisp text + fast storage ~50-95 KB) */
+const DIGITAL_PORTRAIT_WIDTH = 540;
+const DIGITAL_PORTRAIT_HEIGHT = Math.round(DIGITAL_PORTRAIT_WIDTH / PORTRAIT_ID_ASPECT); // 856px
+
 export interface ProcessedSchoolIdResult {
-  imageDataUrl: string;
+  /** Auto-cropped & studio-enhanced portrait Digital ID image */
+  digitalDataUrl: string;
+  /** Auto-cropped portrait ID image without digital studio filter */
+  originalCroppedDataUrl: string;
+  /** Lightweight raw source image kept in sheet memory for instant rotate/crop fine-tuning */
+  rawSourceDataUrl: string;
+  /** Detected card bounding box */
+  bounds: DetectedCardBounds;
+  /** True when the ID card was automatically located & cropped from its background */
+  autoCropped: boolean;
+  /** Initial rotation applied to ensure upright portrait orientation */
+  appliedRotation: 0 | 90 | 180 | 270;
+  /** Decoded physical School ID QR code if detected on this image */
   qr: NormalizedQrResult | null;
 }
 
@@ -20,7 +42,8 @@ function createHighContrastCopy(source: ImageData): Uint8ClampedArray {
   const out = new Uint8ClampedArray(src.length);
   for (let i = 0; i < src.length; i += 4) {
     const lum = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
-    const boosted = lum < 128 ? Math.max(0, lum * 0.72) : Math.min(255, 128 + (lum - 128) * 1.45);
+    const boosted =
+      lum < 128 ? Math.max(0, lum * 0.72) : Math.min(255, 128 + (lum - 128) * 1.45);
     out[i] = boosted;
     out[i + 1] = boosted;
     out[i + 2] = boosted;
@@ -70,60 +93,218 @@ export function detectQrFromCanvas(canvas: HTMLCanvasElement): NormalizedQrResul
 }
 
 /**
- * Loads a File or Blob into an HTMLImageElement safely and revokes object URLs after draw.
+ * Loads a File, Blob, or data URL into an HTMLImageElement safely.
  */
-function loadImageFromBlob(file: Blob): Promise<HTMLImageElement> {
+function loadImageFromSource(source: Blob | string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
+    const isBlob = typeof source !== 'string';
+    const url = isBlob ? URL.createObjectURL(source) : source;
     const img = new Image();
     img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
+      if (isBlob) URL.revokeObjectURL(url);
       resolve(img);
     };
     img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error('Could not read the selected image file.'));
+      if (isBlob) URL.revokeObjectURL(url);
+      reject(new Error('Could not read the selected image.'));
     };
-    img.src = objectUrl;
+    img.src = url;
   });
 }
 
 /**
- * Compresses a canvas cleanly to fit comfortably inside browser localStorage
- * while keeping school ID text crisp and legible.
+ * Runs fast downsampled off-center ID card boundary detection on any HTMLCanvasElement.
  */
-function exportCompressedIdDataUrl(sourceCanvas: HTMLCanvasElement): string {
-  const previewDims = calculateScaledDimensions(sourceCanvas.width, sourceCanvas.height, 920);
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = previewDims.width;
-  outCanvas.height = previewDims.height;
-
-  const outCtx = outCanvas.getContext('2d');
-  if (!outCtx) {
-    return sourceCanvas.toDataURL('image/jpeg', 0.8);
+function detectBoundsOnCanvas(sourceCanvas: HTMLCanvasElement): DetectedCardBounds {
+  const analysisDims = calculateScaledDimensions(sourceCanvas.width, sourceCanvas.height, 180);
+  const smallCanvas = document.createElement('canvas');
+  smallCanvas.width = analysisDims.width;
+  smallCanvas.height = analysisDims.height;
+  const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
+  if (!sCtx) {
+    return {
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+      confidence: 0,
+      detected: false,
+      needsRotate90: false,
+    };
   }
-  outCtx.fillStyle = '#0B1F4B';
-  outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-  outCtx.drawImage(sourceCanvas, 0, 0, outCanvas.width, outCanvas.height);
+  sCtx.drawImage(sourceCanvas, 0, 0, smallCanvas.width, smallCanvas.height);
+  const imgData = sCtx.getImageData(0, 0, smallCanvas.width, smallCanvas.height);
+  return detectIdCardBounds(imgData.data, smallCanvas.width, smallCanvas.height);
+}
 
-  // Adaptive quality so each saved ID image stays compact (~90-180 KB) for localStorage safety
-  let dataUrl = outCanvas.toDataURL('image/jpeg', 0.82);
-  if (dataUrl.length > 260_000) {
-    dataUrl = outCanvas.toDataURL('image/jpeg', 0.68);
+/**
+ * Crops the detected ID card region from sourceCanvas, applies rotation so the output is
+ * crisp upright portrait CR80 (540×856), and returns both original-cropped and studio-digitized canvases.
+ */
+function renderCroppedPortraitCanvases(
+  sourceCanvas: HTMLCanvasElement,
+  bounds: DetectedCardBounds,
+  adjustments: CropAdjustments
+): {
+  originalCanvas: HTMLCanvasElement;
+  digitalCanvas: HTMLCanvasElement;
+} {
+  const rect = applyCropAdjustments(bounds, adjustments);
+  const sx = Math.max(0, Math.round(rect.x * sourceCanvas.width));
+  const sy = Math.max(0, Math.round(rect.y * sourceCanvas.height));
+  const sw = Math.max(16, Math.min(sourceCanvas.width - sx, Math.round(rect.width * sourceCanvas.width)));
+  const sh = Math.max(16, Math.min(sourceCanvas.height - sy, Math.round(rect.height * sourceCanvas.height)));
+
+  // Output is ALWAYS upright portrait CR80 (540 × 856)
+  const originalCanvas = document.createElement('canvas');
+  originalCanvas.width = DIGITAL_PORTRAIT_WIDTH;
+  originalCanvas.height = DIGITAL_PORTRAIT_HEIGHT;
+  const ctx = originalCanvas.getContext('2d', { willReadFrequently: true });
+
+  if (ctx) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, originalCanvas.width, originalCanvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const rot = adjustments.rotationDeg;
+    ctx.save();
+    ctx.translate(originalCanvas.width / 2, originalCanvas.height / 2);
+    if (rot !== 0) {
+      ctx.rotate((rot * Math.PI) / 180);
+    }
+
+    const rotatedQuarter = rot === 90 || rot === 270;
+    const drawW = rotatedQuarter ? originalCanvas.height : originalCanvas.width;
+    const drawH = rotatedQuarter ? originalCanvas.width : originalCanvas.height;
+
+    // Cover-fit the cropped card cleanly into the exact portrait CR80 frame
+    const srcAspect = sw / sh;
+    const dstAspect = drawW / drawH;
+    let finalW = drawW;
+    let finalH = drawH;
+    if (srcAspect > dstAspect) {
+      finalW = drawH * srcAspect;
+    } else {
+      finalH = drawW / srcAspect;
+    }
+
+    ctx.drawImage(sourceCanvas, sx, sy, sw, sh, -finalW / 2, -finalH / 2, finalW, finalH);
+    ctx.restore();
+  }
+
+  // Create digitized studio-enhanced clone
+  const digitalCanvas = document.createElement('canvas');
+  digitalCanvas.width = DIGITAL_PORTRAIT_WIDTH;
+  digitalCanvas.height = DIGITAL_PORTRAIT_HEIGHT;
+  const dCtx = digitalCanvas.getContext('2d', { willReadFrequently: true });
+  if (dCtx && ctx) {
+    const rawPixels = ctx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
+    const enhanced = enhanceDigitalIdPixels(rawPixels.data, originalCanvas.width, originalCanvas.height);
+    const outImgData = dCtx.createImageData(originalCanvas.width, originalCanvas.height);
+    outImgData.data.set(enhanced);
+    dCtx.putImageData(outImgData, 0, 0);
+  }
+
+  return { originalCanvas, digitalCanvas };
+}
+
+function exportCompactJpeg(canvas: HTMLCanvasElement, maxChars = 190_000): string {
+  let dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  if (dataUrl.length > maxChars) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.72);
   }
   return dataUrl;
 }
 
 /**
+ * Shared on-device pipeline for BOTH Camera Capture AND Upload ID Photo:
+ * 1) Automatically detects the School ID card (even when off-center or rotated).
+ * 2) Auto-crops & aligns it to crisp portrait CR80 dimensions (540×856).
+ * 3) Applies Digital ID studio enhancement (auto white-balance, brightness, sharpness).
+ * 4) Extracts any embedded QR code from both raw and cropped passes.
+ */
+function runAutoCropAndDigitizePipeline(
+  sourceCanvas: HTMLCanvasElement
+): ProcessedSchoolIdResult {
+  // Detect card boundaries automatically (works even when off-center!)
+  const bounds = detectBoundsOnCanvas(sourceCanvas);
+  const initialRotation: 0 | 90 | 180 | 270 = bounds.needsRotate90 ? 90 : 0;
+
+  const { originalCanvas, digitalCanvas } = renderCroppedPortraitCanvases(
+    sourceCanvas,
+    bounds,
+    { zoom: 1, offsetX: 0, offsetY: 0, rotationDeg: initialRotation }
+  );
+
+  // Extract QR: try cropped high-contrast portrait card first (faster & sharper), then full frame
+  const qr = detectQrFromCanvas(digitalCanvas) ?? detectQrFromCanvas(sourceCanvas);
+
+  // Keep a modest raw source copy in memory (not saved to localStorage) for instant manual re-crop/rotate
+  const rawDims = calculateScaledDimensions(sourceCanvas.width, sourceCanvas.height, 960);
+  const rawCanvas = document.createElement('canvas');
+  rawCanvas.width = rawDims.width;
+  rawCanvas.height = rawDims.height;
+  const rCtx = rawCanvas.getContext('2d');
+  if (rCtx) {
+    rCtx.drawImage(sourceCanvas, 0, 0, rawCanvas.width, rawCanvas.height);
+  }
+
+  return {
+    digitalDataUrl: exportCompactJpeg(digitalCanvas),
+    originalCroppedDataUrl: exportCompactJpeg(originalCanvas),
+    rawSourceDataUrl: rawCanvas.toDataURL('image/jpeg', 0.82),
+    bounds,
+    autoCropped: bounds.detected,
+    appliedRotation: initialRotation,
+    qr,
+  };
+}
+
+/**
+ * Re-crops & re-digitizes the already-loaded raw capture/upload when the user taps
+ * Rotate 90° or tweaks manual crop zoom/pan — runs in <25ms on-device.
+ */
+export async function recropSchoolIdFromRaw(
+  rawSourceDataUrl: string,
+  bounds: DetectedCardBounds,
+  adjustments: CropAdjustments
+): Promise<{ digitalDataUrl: string; originalCroppedDataUrl: string }> {
+  const img = await loadImageFromSource(rawSourceDataUrl);
+  const sourceCanvas = document.createElement('canvas');
+  sourceCanvas.width = img.naturalWidth || img.width;
+  sourceCanvas.height = img.naturalHeight || img.height;
+  const ctx = sourceCanvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas unavailable');
+  }
+  ctx.drawImage(img, 0, 0);
+
+  const { originalCanvas, digitalCanvas } = renderCroppedPortraitCanvases(
+    sourceCanvas,
+    bounds,
+    adjustments
+  );
+
+  return {
+    digitalDataUrl: exportCompactJpeg(digitalCanvas),
+    originalCroppedDataUrl: exportCompactJpeg(originalCanvas),
+  };
+}
+
+/**
  * Processes an uploaded school ID photo file strictly on-device:
- * 1) Scans at high resolution (up to 1400px) to extract any embedded QR code.
- * 2) Produces a crisp compressed data URL for local-only Virtual ID display.
+ * Auto-detects off-center card -> crops to Portrait CR80 -> digitizes -> extracts QR.
  */
 export async function processUploadedSchoolIdFile(
   file: Blob
 ): Promise<ProcessedSchoolIdResult> {
-  const img = await loadImageFromBlob(file);
-  const scanDims = calculateScaledDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height, 1400);
+  const img = await loadImageFromSource(file);
+  const scanDims = calculateScaledDimensions(
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    1400
+  );
 
   const scanCanvas = document.createElement('canvas');
   scanCanvas.width = scanDims.width;
@@ -137,21 +318,38 @@ export async function processUploadedSchoolIdFile(
   ctx.fillRect(0, 0, scanCanvas.width, scanCanvas.height);
   ctx.drawImage(img, 0, 0, scanCanvas.width, scanCanvas.height);
 
-  const qr = detectQrFromCanvas(scanCanvas);
-  const imageDataUrl = exportCompressedIdDataUrl(scanCanvas);
-
-  return { imageDataUrl, qr };
+  return runAutoCropAndDigitizePipeline(scanCanvas);
 }
 
 /**
- * Captures the current live video frame from the camera viewfinder, scans for a QR code,
- * and returns the compressed Virtual ID photo + decoded QR payload.
+ * Extracts only the QR code from an uploaded Back-of-ID photo without altering the front ID image.
  */
-export function captureSchoolIdFromVideo(
-  video: HTMLVideoElement
-): ProcessedSchoolIdResult {
-  const rawW = video.videoWidth || 1280;
-  const rawH = video.videoHeight || 720;
+export async function extractQrFromUploadedFile(file: Blob): Promise<NormalizedQrResult | null> {
+  const img = await loadImageFromSource(file);
+  const scanDims = calculateScaledDimensions(
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    1400
+  );
+  const canvas = document.createElement('canvas');
+  canvas.width = scanDims.width;
+  canvas.height = scanDims.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return detectQrFromCanvas(canvas);
+}
+
+/**
+ * Captures the current live video frame from the portrait camera viewfinder,
+ * automatically detects & crops the School ID (even if off-center!), digitizes it,
+ * and extracts any embedded QR code.
+ */
+export function captureSchoolIdFromVideo(video: HTMLVideoElement): ProcessedSchoolIdResult {
+  const rawW = video.videoWidth || 720;
+  const rawH = video.videoHeight || 1280;
   const scanDims = calculateScaledDimensions(rawW, rawH, 1280);
 
   const canvas = document.createElement('canvas');
@@ -163,20 +361,19 @@ export function captureSchoolIdFromVideo(
   }
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-  const qr = detectQrFromCanvas(canvas);
-  const imageDataUrl = exportCompressedIdDataUrl(canvas);
-  return { imageDataUrl, qr };
+  return runAutoCropAndDigitizePipeline(canvas);
 }
 
 /**
  * Lightweight live frame QR scan while the camera viewfinder is active.
+ * Uses a compact 540px frame so the camera preview remains smooth 60fps on mobile devices.
  */
 export function scanLiveVideoFrameForQr(
   video: HTMLVideoElement,
   scratchCanvas: HTMLCanvasElement
 ): NormalizedQrResult | null {
   if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
-  const dims = calculateScaledDimensions(video.videoWidth, video.videoHeight, 720);
+  const dims = calculateScaledDimensions(video.videoWidth, video.videoHeight, 540);
   if (scratchCanvas.width !== dims.width || scratchCanvas.height !== dims.height) {
     scratchCanvas.width = dims.width;
     scratchCanvas.height = dims.height;

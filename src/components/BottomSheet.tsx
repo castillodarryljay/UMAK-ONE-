@@ -67,29 +67,29 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           aria-modal="true"
           aria-label={title || 'Details sheet'}
         >
-          {/* Backdrop */}
+          {/* Backdrop (solid translucent scrim — avoids full-screen mobile backdrop-blur jank) */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#060E21]/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#060E21]/68"
           />
 
           {/* Sheet panel — portaled to document.body so it always anchors to the live viewport */}
           <motion.div
-            initial={{ y: '100%', opacity: 0.96 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.96 }}
-            transition={{ type: 'spring', damping: 34, stiffness: 420 }}
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             drag="y"
             dragControls={dragControls}
             dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.45 }}
+            dragElastic={{ top: 0, bottom: 0.35 }}
             onDragEnd={handleDragEnd}
-            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[86dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/98 dark:bg-[#0B1733]/98 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden transform-gpu`}
+            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[88dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden transform-gpu`}
           >
             {/* Drag Handle (only handle initiates swipe-down dismiss so body always scrolls smoothly) */}
             <div

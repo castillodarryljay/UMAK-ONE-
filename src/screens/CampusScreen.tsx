@@ -40,7 +40,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
   externalSelectedUnit,
   onClearExternalUnit,
 }) => {
-  const { language } = useUmakStore();
+  const language = useUmakStore((s) => s.language);
   const [unitFilter, setUnitFilter] = useState<'All' | CampusUnitType>('All');
   const [localUnit, setLocalUnit] = useState<CampusUnit | null>(null);
 

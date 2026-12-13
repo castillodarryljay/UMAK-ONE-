@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import {
   Buildings,
   House,
@@ -64,7 +63,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
     return (
       <aside
         aria-label="Desktop navigation sidebar"
-        className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-64 xl:w-72 flex-col justify-between overflow-y-auto overscroll-contain border-r border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#08132B]/95 backdrop-blur-md px-4 py-5 transform-gpu"
+        className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-64 xl:w-72 flex-col justify-between overflow-y-auto overscroll-contain border-r border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#08132B] px-4 py-5 transform-gpu"
       >
         <div className="space-y-6">
           {/* Brand Header */}
@@ -106,19 +105,12 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onSelectTab(key)}
-                  className={`relative flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold transition-colors cursor-pointer ${
+                  className={`relative flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold transition-colors duration-150 cursor-pointer ${
                     isActive
-                      ? 'text-[#1D4ED8] dark:text-[#FACC15]'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/6 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-blue-50 dark:bg-[#1D4ED8]/28 border border-blue-200/60 dark:border-blue-400/20 text-[#1D4ED8] dark:text-[#FACC15]'
+                      : 'border border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/6 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {isActive && (
-                    <motion.span
-                      layoutId="desktop-nav-pill"
-                      transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                      className="absolute inset-0 rounded-2xl bg-blue-50 dark:bg-[#1D4ED8]/28 border border-blue-200/60 dark:border-blue-400/20"
-                    />
-                  )}
                   <Icon
                     size={21}
                     weight={isActive ? 'duotone' : 'regular'}

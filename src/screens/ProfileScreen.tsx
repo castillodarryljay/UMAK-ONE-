@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Bell,
   CaretRight,
@@ -97,7 +98,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     toggleNotificationPref,
     updateStudentProfileLocal,
     signOut,
-  } = useUmakStore();
+  } = useUmakStore(
+    useShallow((s) => ({
+      authMode: s.authMode,
+      firebaseUid: s.firebaseUid,
+      email: s.email,
+      photoURL: s.photoURL,
+      isUmakAccount: s.isUmakAccount,
+      studentNumber: s.studentNumber,
+      studentName: s.studentName,
+      college: s.college,
+      program: s.program,
+      yearLevel: s.yearLevel,
+      customIdFrontImage: s.customIdFrontImage,
+      customQrPayload: s.customQrPayload,
+      usePhotoIdAsFront: s.usePhotoIdAsFront,
+      theme: s.theme,
+      language: s.language,
+      favorites: s.favorites,
+      notificationPrefs: s.notificationPrefs,
+      setTheme: s.setTheme,
+      setLanguage: s.setLanguage,
+      setUsePhotoIdAsFront: s.setUsePhotoIdAsFront,
+      toggleFavorite: s.toggleFavorite,
+      toggleNotificationPref: s.toggleNotificationPref,
+      updateStudentProfileLocal: s.updateStudentProfileLocal,
+      signOut: s.signOut,
+    }))
+  );
 
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);

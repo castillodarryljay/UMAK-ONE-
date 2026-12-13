@@ -115,16 +115,17 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#060E21]/65 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#060E21]/68"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            initial={{ opacity: 0, y: -10, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ type: 'spring', damping: 32, stiffness: 420 }}
-            className="relative z-10 flex w-full max-w-2xl max-h-[82dvh] flex-col overflow-hidden rounded-3xl bg-white/97 dark:bg-[#0B1733]/97 backdrop-blur-md border border-slate-200 dark:border-white/12 shadow-2xl transform-gpu"
+            exit={{ opacity: 0, y: -8, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex w-full max-w-2xl max-h-[82dvh] flex-col overflow-hidden rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/12 shadow-2xl transform-gpu"
           >
             {/* Input Row */}
             <div className="flex items-center gap-3 border-b border-slate-100 dark:border-white/10 px-4 py-3">

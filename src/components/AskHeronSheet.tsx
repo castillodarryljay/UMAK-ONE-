@@ -109,6 +109,31 @@ function renderSafeHeronMessage(text: string): React.ReactNode {
   });
 }
 
+const HeronChatBubble = React.memo<{ msg: ChatMessage }>(({ msg }) => (
+  <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+    <div
+      className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+        msg.role === 'user'
+          ? 'bg-[#1D4ED8] text-white rounded-br-md'
+          : 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 rounded-bl-md'
+      }`}
+    >
+      {msg.role === 'assistant' ? (
+        msg.content ? (
+          renderSafeHeronMessage(msg.content)
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-300">
+            Thinking...
+          </span>
+        )
+      ) : (
+        msg.content
+      )}
+    </div>
+  </div>
+));
+HeronChatBubble.displayName = 'HeronChatBubble';
+
 export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
   open,
   onClose,
@@ -180,7 +205,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       return;
     }
 
-    // Smooth word-by-word local streaming reveal for native responsiveness
+    // Fast 5-step reveal (~160ms total) so replies feel snappy with zero main-thread jank
     const tokens = reply.text.split(/(\s+)/);
     setMessages([
       ...messages,
@@ -190,7 +215,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     setIsStreaming(true);
 
     let cursor = 0;
-    const chunkSize = Math.max(3, Math.ceil(tokens.length / 22));
+    const chunkSize = Math.max(8, Math.ceil(tokens.length / 5));
 
     timerRef.current = window.setInterval(() => {
       cursor = Math.min(tokens.length, cursor + chunkSize);
@@ -213,7 +238,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
         stopStreamingTimer();
         setIsStreaming(false);
       }
-    }, 14);
+    }, 34);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -318,30 +343,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
               </button>
             </div>
             {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
-                <div
-                  className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                    msg.role === 'user'
-                      ? 'bg-[#1D4ED8] text-white rounded-br-md'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 rounded-bl-md'
-                  }`}
-                >
-                  {msg.role === 'assistant' ? (
-                    msg.content ? (
-                      renderSafeHeronMessage(msg.content)
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-300">
-                        Thinking...
-                      </span>
-                    )
-                  ) : (
-                    msg.content
-                  )}
-                </div>
-              </div>
+              <HeronChatBubble key={msg.id} msg={msg} />
             ))}
 
             {/* Quick Contextual Follow-up Prompts */}

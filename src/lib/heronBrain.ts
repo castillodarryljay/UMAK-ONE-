@@ -266,6 +266,63 @@ const SYNONYM_MAP: Record<string, string[]> = {
   engineering: ['engineering', 'cite', 'colleges'],
   archi: ['architecture', 'colleges'],
   polsci: ['political', 'cgpp', 'colleges'],
+  makatizen: ['makatizen', 'non-makati', 'residency', 'rvf', 'tuition'],
+  blucard: ['makatizen', 'residency', 'rvf'],
+  yellowcard: ['makatizen', 'residency', 'rvf'],
+  nonmakati: ['non-makati', 'residency', 'tuition', 'fees'],
+  hpsb: ['buildings', 'hpsb', 'campus'],
+  admin: ['buildings', 'admin-building', 'campus'],
+  oval: ['buildings', 'oval', 'facilities', 'ufmo'],
+  theater: ['buildings', 'theater', 'facilities'],
+  auditorium: ['buildings', 'theater', 'facilities'],
+  gym: ['buildings', 'gym', 'facilities', 'chk'],
+  parking: ['facilities', 'parking', 'canteen', 'ufmo'],
+  canteen: ['facilities', 'canteen', 'food'],
+  food: ['facilities', 'canteen'],
+  lostfound: ['facilities', 'lost-found', 'csfd'],
+  probation: ['grading-scale', 'retention', 'failed'],
+  singko: ['grading-scale', 'failed', 'grades'],
+  tres: ['grading-scale', 'passing', 'grades'],
+  uno: ['grading-scale', 'honors', 'grades'],
+  midterm: ['exams', 'midterm', 'permit', 'olfp'],
+  midterms: ['exams', 'midterm', 'permit', 'olfp'],
+  finals: ['exams', 'finals', 'permit', 'olfp'],
+  departmental: ['exams', 'de', 'departmental'],
+  ched: ['scholarships-deep', 'ched', 'unifast', 'scholarship'],
+  unifast: ['scholarships-deep', 'ched', 'unifast', 'scholarship'],
+  dost: ['scholarships-deep', 'dost', 'scholarship'],
+  tes: ['scholarships-deep', 'ched', 'tes', 'scholarship'],
+  tdp: ['scholarships-deep', 'ched', 'tdp', 'scholarship'],
+  cav: ['doc-auth', 'cav', 'registrar', 'oltra'],
+  ctc: ['doc-auth', 'ctc', 'registrar', 'oltra'],
+  certified: ['doc-auth', 'ctc', 'registrar'],
+  apostille: ['doc-auth', 'cav', 'registrar'],
+  thesis: ['thesis', 'capstone', 'research', 'library'],
+  capstone: ['thesis', 'capstone', 'research'],
+  research: ['thesis', 'capstone', 'research', 'library'],
+  turnitin: ['thesis', 'plagiarism', 'library'],
+  plagiarism: ['thesis', 'plagiarism', 'handbook'],
+  irregular: ['irregular', 'prereq', 'summer', 'cross-enroll'],
+  irreg: ['irregular', 'prereq', 'summer', 'cross-enroll'],
+  prereq: ['irregular', 'prereq', 'olea'],
+  prerequisite: ['irregular', 'prereq', 'olea'],
+  summer: ['irregular', 'summer', 'midyear'],
+  midyear: ['irregular', 'summer', 'midyear'],
+  stress: ['study-wellness', 'guidance', 'mental'],
+  burnout: ['study-wellness', 'guidance', 'mental'],
+  anxious: ['study-wellness', 'guidance', 'mental'],
+  study: ['study-wellness', 'tips', 'library'],
+  shiro: ['creator-privacy', 'shiro', 'privacy'],
+  creator: ['creator-privacy', 'shiro', 'about'],
+  developer: ['creator-privacy', 'shiro', 'about'],
+  privacy: ['creator-privacy', 'privacy', 'virtual-id-studio'],
+  safe: ['creator-privacy', 'privacy', 'virtual-id-studio'],
+  crop: ['virtual-id-studio', 'virtual-id', 'qr'],
+  capture: ['virtual-id-studio', 'virtual-id', 'qr'],
+  upload: ['virtual-id-studio', 'virtual-id', 'qr'],
+  scanner: ['virtual-id-studio', 'virtual-id', 'qr'],
+  portrait: ['virtual-id-studio', 'virtual-id'],
+  qr: ['virtual-id-studio', 'virtual-id', 'qr'],
 };
 
 const FILIPINO_MARKERS = [
@@ -274,7 +331,8 @@ const FILIPINO_MARKERS = [
   'po', 'naman', 'lang', 'yung', 'ung', 'magbayad', 'bayad', 'grado', 'oras',
   'bukas', 'sarado', 'tulong', 'pumunta', 'balita', 'anunsyo', 'ipapasa',
   'kailangan', 'meron', 'mayroon', 'nawala', 'lipat', 'sakay', 'walang', 'pasok',
-  'bagyo', 'galing', 'nakalimutan', 'taga', 'hindi',
+  'bagyo', 'galing', 'nakalimutan', 'taga', 'hindi', 'may', 'kain', 'kainan',
+  'singko', 'tres', 'uno', 'bagsak', 'pasado', 'irreg', 'gusto', 'pwedeng',
 ];
 
 export function detectFilipino(text: string, appLanguage: Language): boolean {
@@ -1160,6 +1218,221 @@ const TRAINED_INTENTS: TrainedIntent[] = [
         ? `**Class Suspension / Weather Advisories:**\n- Palaging i-verify ang opisyal na anunsyo ng **University of Makati** at ng **City Government** bago mag-assume na walang pasok.\n- **Opisyal na Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **Tip:** I-check din ang **News** tab sa UMak One at i-tap ang **Refresh** kapag may internet para sa pinakabagong advisories.`
         : `**Class Suspension & Weather Advisories:**\n- Always verify official announcements from the **University of Makati** and **LGU advisories** regarding face-to-face suspensions or shift to asynchronous TBL Hub classes.\n- **Official Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **LMS Backup:** Check your courses on [TBL Hub](https://tbl.umak.edu.ph/) for asynchronous instructions.`,
       followUps: ['Latest UMak announcements', 'How do I access TBL Hub?', 'Academic Calendar'],
+    }),
+  },
+  {
+    id: 'virtual-id-studio',
+    phrases: [
+      'how to scan my school id', 'upload school id', 'capture school id', 'replace my qr',
+      'auto crop id', 'virtual school id studio', 'paano i-scan ang school id',
+      'paano mag upload ng id', 'safe ba ang school id ko', 'portrait id scan',
+    ],
+    keywords: ['virtual-id-studio', 'capture', 'upload', 'crop', 'scanner', 'portrait', 'qr', 'replace'],
+    requiredAny: ['virtual-id-studio', 'capture', 'upload', 'crop', 'scanner', 'portrait'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Virtual School ID Studio (Auto-Crop, Portrait Digital ID & QR Replace):**\n- **Paano gamitin:** I-tap ang **Scan / Upload School ID** sa ilalim ng iyong Digital ID card sa **Home** o **Profile**.\n- **Smart Portrait Auto-Crop:** Kahit hindi naka-center o nakatagilid ang kuha mo sa iyong UMak ID, awtomatikong hinahanap, kina-crop sa portrait, at ginagawang malinaw na digital card ng UMak One ang iyong ID (parehong gumagana sa **Capture** at **Upload**!).\n- **Real QR Replacement:** Awtomatikong binabasa ang QR code mula sa harap o likod ng ID mo para palitan ang default account QR.\n- **100% Private & Safe:** Lahat ng scan, crop, at QR data ay **nananatili lamang sa iyong device** at hindi kailanman ina-upload sa anumang server o cloud database.`
+        : `**Virtual School ID Studio (Portrait Auto-Crop, Digital Finish & QR Replace):**\n- **How to use:** Tap **Scan / Upload School ID** right below your Digital ID card on **Home** or **Profile**.\n- **Automatic Off-Center Portrait Crop:** Even if your ID photo isn't centered, UMak One automatically detects the card edges, crops it into upright portrait CR80 ratio, and enhances it into a crisp digital card (works for both **Capture Portrait ID** and **Upload ID Photo**).\n- **Real School ID QR Replacement:** Any QR code on the front or back of your ID is extracted offline to replace your default account QR.\n- **100% Private & On-Device:** Your School ID image and QR never leave your phone or get uploaded to any cloud server, and you can delete them anytime in 1 tap.`,
+      followUps: ['Is my data safe in UMak One?', 'Lost Student ID policy', 'Offline mode & PWA install'],
+    }),
+  },
+  {
+    id: 'makatizen-non-makati',
+    phrases: [
+      'non makati student', 'can non makati apply to umak', 'makatizen card', 'blu card',
+      'yellow card', 'makati resident discount', 'pwede ba non makati sa umak',
+      'taga taguig ba pwede sa umak', 'difference of makati and non makati tuition',
+    ],
+    keywords: ['makatizen', 'non-makati', 'blucard', 'yellowcard', 'resident', 'residency', 'taguig', 'rvf'],
+    requiredAny: ['makatizen', 'non-makati', 'blucard', 'yellowcard'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Makati Residents vs. Non-Makati Students sa UMak:**\n- **Pwedeng-pwede mag-apply kahit Non-Makati!** Tumatanggap ang University of Makati ng parehong Makati residents at non-Makati applicants (tulad ng Taguig, Pateros, Pasig, atbp.) basta makapasa sa admission screening.\n- **Makati Subsidized Rate:** Ang mga kwalipikadong residente/botante ng Makati (may Makatizen/Yellow/Blu Card o voter verification) ay kailangang mag-submit ng [Residency Verification Form (RVF)](https://umak.edu.ph/assets/pdf/RVForm.pdf) sa \`accounting_rvf@umak.edu.ph\`.\n- **Non-Makati Rates & Scholarships:** Tingnan ang kumpletong rate breakdown sa [Fees & Tuition FAQ](https://www.umak.edu.ph/admissions/admissions-faqs/fees/) at [Scholarships](https://sites.google.com/umak.edu.ph/admission).`
+        : `**Makati Residents vs. Non-Makati Students at UMak:**\n- **Both Makati & Non-Makati applicants are welcome!** Non-Makati students (including Taguig, Pateros, Pasig, and nearby cities) may apply through [OLCA Admissions](https://www.umak.edu.ph/?p=531).\n- **Makati Resident Subsidies:** Qualified Makati residents/voters should submit the [Residency Verification Form (RVF)](https://umak.edu.ph/assets/pdf/RVForm.pdf) with supporting IDs to \`accounting_rvf@umak.edu.ph\`.\n- **Non-Makati Fees & Grants:** Review official tuition brackets at the [Fees & Tuition FAQ](https://www.umak.edu.ph/admissions/admissions-faqs/fees/) and check scholarship options via **CAS** (\`cas@umak.edu.ph\`).`,
+      followUps: ['Residency Verification Form (RVF)', 'Scholarships (CHED / DOST / Makati)', 'How to apply to UMak (OLCA)'],
+    }),
+  },
+  {
+    id: 'campus-buildings',
+    phrases: [
+      'where is hpsb', 'hpsb building', 'admin building', 'academic building',
+      'umak oval', 'umak grand theater', 'umak gym', 'saan ang hpsb',
+      'campus buildings', 'umak map buildings', 'where is registrar building',
+    ],
+    keywords: ['buildings', 'hpsb', 'admin-building', 'oval', 'theater', 'gym', 'auditorium'],
+    requiredAny: ['buildings', 'hpsb', 'admin-building', 'oval', 'theater', 'gym'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Mga Pangunahing Gusali at Landmarks sa UMak Campus (West Rembo):**\n- **HPSB (Health and Physical Science Building):** Matatagpuan dito ang **CCS** (Computer Science), **IoN** (Nursing), **COAHS / Pharmacy / RadTech**, at science/computer labs.\n- **Admin Building:** Narito ang pangunahing administrative offices tulad ng **Office of the President**, **OVPAA**, **Registrar**, **Accounting**, at **CAS**.\n- **Academic Buildings (Acad 1–3):** Mga silid-aralan ng **CBFS**, **IoA**, **CAL**, **CGPP**, **CTHM**, **HSU (SHS)**, at iba pang kolehiyo.\n- **UMak Grand Theater, Track & Field Oval & Gymnasium:** Venue ng university events, PE/CHK classes, varsity training, at student assemblies.\n- **Campus Guide:** Buksan ang **Campus** tab sa UMak One o [Visit UMak](${CAMPUS_INFO.directoryUrl}).`
+        : `**Key University of Makati Campus Buildings & Landmarks:**\n- **HPSB (Health & Physical Science Building):** Houses **CCS** (Computer Science), **IoN** (Nursing), **COAHS / Pharmacy / Allied Health**, and specialized IT/science labs.\n- **Administration Building:** Main hub for the **University Registrar**, **Accounting Office**, **CAS (Admissions & Scholarships)**, **OVPAA**, and Executive Offices.\n- **Academic Buildings:** Lecture halls and departments for **CBFS**, **IoA**, **CAL**, **CGPP**, **CTHM**, **HSU (Senior High)**, and partner institutes.\n- **UMak Grand Theater, Track & Field Oval & Gymnasium:** Hosts major assemblies, CHK sports, varsity events, and student activities.\n- **Map & Directory:** Explore the **Campus** tab or open [Google Maps Directions](${CAMPUS_INFO.mapsUrl}).`,
+      followUps: ['How to commute to UMak?', 'Campus parking & canteen', 'List all UMak colleges'],
+    }),
+  },
+  {
+    id: 'grading-scale-retention',
+    phrases: [
+      'umak grading system', 'passing grade in umak', 'what is 3.00', 'what is 5.00',
+      'academic probation', 'failing grade', 'singko', 'tres', 'ano ang passing grade',
+      'ano yung grading scale', 'dropped vs withdrawn',
+    ],
+    keywords: ['grading-scale', 'singko', 'tres', 'uno', 'probation', 'passing', 'failed', 'retention'],
+    requiredAny: ['grading-scale', 'singko', 'tres', 'uno', 'probation'],
+    respond: ({ isFil }) => {
+      const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      const olrog = UMAK_LINKS.find((l) => l.id === 'olrog')!;
+      return {
+        text: isFil
+          ? `**UMak Grading System (1.00–5.00 Scale) & Retention Policy:**\n- **1.00 – 1.75:** Excellent / Very Good (mataas na marka para sa Dean's List / Latin Honors)\n- **2.00 – 2.75:** Good / Satisfactory\n- **3.00 (Tres):** Minimum Passing Grade\n- **5.00 (Singko):** Failed (kailangang i-retake ang subject)\n- **INC:** Incomplete (kailangang makumpleto sa itinakdang completion period)\n- **DRP / W:** Dropped / Officially Withdrawn\n- **Official Grades & Rules:** I-check ang grades sa ${formatLink(olrog)} at basahin ang exact college retention/probation rules sa ${formatLink(handbook)}.`
+          : `**UMak Numerical Grading Scale (1.00–5.00) & Academic Standing:**\n- **1.00 – 1.75:** Excellent / Superior (strong standing for Dean's List & Latin Honors)\n- **2.00 – 2.75:** Good / Satisfactory\n- **3.00:** Minimum Passing Grade\n- **5.00:** Failed (course must be retaken)\n- **INC:** Incomplete (must be cleared with the instructor within the official completion window)\n- **DRP / W:** Dropped / Officially Withdrawn\n- **Verify:** Check your official grades on ${formatLink(olrog)} and confirm college-specific retention grades in the ${formatLink(handbook)}.`,
+        followUps: ['How to compute GWA & Latin Honors', 'How do I check my grades (OLROG)?', 'Student Handbook'],
+      };
+    },
+  },
+  {
+    id: 'midterm-final-exams',
+    phrases: [
+      'midterm exam', 'final exam', 'departmental exam', 'missed exam', 'special exam',
+      'when are midterms', 'exam permit requirements', 'paano pag na-miss ang exam',
+      'special exam requirements',
+    ],
+    keywords: ['exams', 'midterm', 'finals', 'de', 'departmental', 'special'],
+    requiredAny: ['exams', 'midterm', 'finals', 'departmental'],
+    respond: ({ isFil }) => {
+      const olfp = UMAK_LINKS.find((l) => l.id === 'olfp')!;
+      const de = UMAK_LINKS.find((l) => l.id === 'de')!;
+      const cal = UMAK_LINKS.find((l) => l.id === 'academic-calendar')!;
+      return {
+        text: isFil
+          ? `**Midterm, Final & Departmental Exams sa UMak:**\n- **Schedule:** Tingnan ang opisyal na Midterm at Final Exam weeks sa ${formatLink(cal)}.\n- **Exam Permit (OLFP):** Tapusin muna ang [Online Faculty Evaluation (OLF)](https://umak.edu.ph/olf) at tiyaking settled ang tuition/promissory note bago i-download ang permit sa ${formatLink(olfp)}.\n- **Departmental Exams:** Buksan ang ${formatLink(de)}.\n- **Na-miss ang Exam (Special Exam)?** Magpasa agad ng excuse letter na may medical certificate o valid proof sa iyong professor at College Dean para sa special exam approval.`
+          : `**Midterm, Final & Departmental Examinations:**\n- **Exam Dates:** Confirm official Midterm and Final exam weeks on the ${formatLink(cal)}.\n- **Exam Permits (OLFP):** Complete [Faculty Evaluation (OLF)](https://umak.edu.ph/olf) and settle tuition or file a Promissory Note first, then download your permit at ${formatLink(olfp)}.\n- **Departmental Exams:** Access via ${formatLink(de)}.\n- **Missed an Exam?** Submit a written request with a medical certificate or valid documentation to your instructor and College Dean promptly for special exam endorsement.`,
+        followUps: ['Online Faculty Evaluation & Permit', 'Promissory Note guidelines', 'Academic Calendar'],
+      };
+    },
+  },
+  {
+    id: 'scholarships-deep',
+    phrases: [
+      'ched scholarship', 'unifast', 'tes scholarship', 'tdp scholarship', 'dost scholarship',
+      'makati city scholarship', 'academic scholar', 'how to apply for scholarship',
+      'paano maging scholar sa umak', 'requirements ng scholarship',
+    ],
+    keywords: ['scholarships-deep', 'ched', 'unifast', 'dost', 'tes', 'tdp', 'scholarship'],
+    requiredAny: ['scholarships-deep', 'ched', 'unifast', 'dost', 'tes', 'tdp'],
+    respond: ({ isFil }) => {
+      const schol = UMAK_LINKS.find((l) => l.id === 'scholarships')!;
+      return {
+        text: isFil
+          ? `**Mga Scholarship Grants sa UMak (CAS, CHED UniFAST & DOST):**\n- **UMak / Makati Scholarships & Tuition Exemption:** Kabilang dito ang Academic Scholars (high GWA), Athletic/Varsity Scholars, Cultural/Band Scholars, at Makati City assistance. Tingnan ang ${formatLink(schol)}.\n- **CHED UniFAST (TES / TDP) & DOST-SEI:** Abangan ang opisyal na application windows at coordination notices mula sa **Center for Admission & Scholarship (CAS)**.\n- **Karaniwang Requirements:** Updated COR, Official Grades (OLROG), Good Moral, Certificate of Indigency/Income (kung financial grant), at Student ID.\n- **Contact CAS:** \`cas@umak.edu.ph\` (Mon–Fri, 8:00 AM–5:00 PM).`
+          : `**UMak Scholarships & External Grants (CAS, CHED UniFAST, DOST):**\n- **University & City Grants:** Includes Academic Scholarship (Dean's/President's List), Varsity/Athletic Grants, Cultural Scholars, and Makati tuition exemptions — see ${formatLink(schol)}.\n- **CHED UniFAST (TES / TDP) & DOST-SEI:** Watch for official endorsement windows posted by the **Center for Admission & Scholarship (CAS)**.\n- **Common Requirements:** Latest COR, OLROG grades, Good Moral certificate, Student ID, and residency/income documents (for need-based grants).\n- **Contact CAS:** \`cas@umak.edu.ph\` (Mon–Fri, 8:00 AM–5:00 PM).`,
+        followUps: ['Fees & Tuition FAQ', 'How to compute GWA & Latin Honors', 'Latest UMak announcements'],
+      };
+    },
+  },
+  {
+    id: 'doc-auth',
+    phrases: [
+      'cav', 'certified true copy', 'ctc', 'apostille', 'authentication of diploma',
+      'english medium of instruction', 'verify umak graduate', 'filpass verification',
+      'paano magpa-ctc', 'paano kumuha ng cav',
+    ],
+    keywords: ['doc-auth', 'cav', 'ctc', 'certified', 'apostille', 'filpass', 'authentication'],
+    requiredAny: ['doc-auth', 'cav', 'ctc', 'apostille', 'filpass'],
+    respond: ({ isFil }) => {
+      const oltra = UMAK_LINKS.find((l) => l.id === 'oltra')!;
+      const filpass = UMAK_LINKS.find((l) => l.id === 'filpass-programs')!;
+      return {
+        text: isFil
+          ? `**CAV, Certified True Copy (CTC), Apostille & Document Verification:**\n- **Request via OLTRA:** Para sa **Certified True Copy (CTC)** ng COR/Grades/TOR, **Certificate of Enrollment**, **English as Medium of Instruction**, o **CAV** endorsement, mag-book sa ${formatLink(oltra)}.\n- **Digital Verification (FilPass):** I-verify ang credentials at programa ng UMak sa ${formatLink(filpass)}.\n- **Registrar Hours:** Mon–Fri, 8:00 AM–5:00 PM (\`registrar@umak.edu.ph\`).`
+          : `**CAV, Certified True Copy (CTC) & Credential Verification:**\n- **Request via OLTRA:** Book an appointment at ${formatLink(oltra)} for **Certified True Copies (CTC)**, **Certificate of Enrollment/Graduation**, **Medium of Instruction**, or **CAV** processing.\n- **Digital Verification:** Verify UMak programs and credentials online via ${formatLink(filpass)}.\n- **University Registrar:** Mon–Fri, 8:00 AM–5:00 PM (\`registrar@umak.edu.ph\`).`,
+        followUps: ['How do I request a TOR?', 'What are Scan to Pay hours?', 'All UMak offices'],
+      };
+    },
+  },
+  {
+    id: 'thesis-research',
+    phrases: [
+      'thesis guidelines', 'capstone project', 'turnitin', 'plagiarism check',
+      'obe syllabus', 'research ethics', 'library journals', 'paano ang thesis sa umak',
+    ],
+    keywords: ['thesis', 'capstone', 'research', 'turnitin', 'plagiarism', 'obe', 'syllabus'],
+    requiredAny: ['thesis', 'capstone', 'research', 'turnitin', 'plagiarism', 'obe'],
+    respond: ({ isFil }) => {
+      const tbl = UMAK_LINKS.find((l) => l.id === 'tbl-hub')!;
+      const obe = UMAK_LINKS.find((l) => l.id === 'obe-syllabi')!;
+      const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      return {
+        text: isFil
+          ? `**Thesis, Capstone, Research & OBE Syllabi:**\n- **e-Library & Journals:** Buksan ang ${formatLink(tbl)} gamit ang iyong \`@umak.edu.ph\` email para sa online journals at research databases.\n- **OBE Course Syllabi:** Tingnan ang opisyal na curriculum guides sa ${formatLink(obe)}.\n- **Academic Integrity & Defense:** Sundin ang format ng iyong College Research Adviser at mga anti-plagiarism rules sa ${formatLink(handbook)}.`
+          : `**Thesis, Capstone, Research & OBE Resources:**\n- **Digital Research Databases:** Access e-Library journals and references via ${formatLink(tbl)} with your \`@umak.edu.ph\` account.\n- **OBE Syllabi:** Browse official course syllabi at ${formatLink(obe)}.\n- **Academic Integrity:** Follow your department's Capstone/Thesis manual and anti-plagiarism standards in the ${formatLink(handbook)}.`,
+        followUps: ['How do I access TBL Hub?', 'Student Handbook', 'Campus Wi-Fi & Library'],
+      };
+    },
+  },
+  {
+    id: 'campus-facilities-canteen-parking',
+    phrases: [
+      'is there parking in umak', 'student parking', 'umak canteen', 'where to eat in umak',
+      'lost and found', 'reserve venue', 'ufmo', 'may parking ba sa umak',
+      'saan ang kainan sa umak', 'nawala gamit ko sa campus',
+    ],
+    keywords: ['facilities', 'parking', 'canteen', 'food', 'lost-found', 'ufmo'],
+    requiredAny: ['parking', 'canteen', 'food', 'lost-found', 'ufmo'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Campus Facilities, Canteen, Parking & Lost and Found:**\n- **Canteen & Food Areas:** May campus canteen sa loob ng UMak at maraming student-friendly na kainan sa labas ng gate sa West Rembo / J.P. Rizal.\n- **Parking & Facility Reservations:** Pinamamahalaan ng **UFMO (University Facilities Management Office)** at Campus Security — sundin ang gate sticker at visitor parking rules.\n- **Lost & Found:** I-report o i-claim ang nawawalang gamit sa **Campus Security / Main Gate** o sa **CSFD (Student Discipline Office)**.\n- **Directory:** [Visit UMak & Offices](${CAMPUS_INFO.directoryUrl})`
+        : `**Campus Facilities, Canteen, Parking & Lost and Found:**\n- **Canteen & Dining:** Enjoy affordable meals at the on-campus student canteen or nearby eateries right outside the West Rembo / J.P. Rizal gate.\n- **Parking & Venue Reservations:** Managed by the **University Facilities Management Office (UFMO)** and Campus Security — check sticker/pass rules before bringing vehicles.\n- **Lost & Found:** Report or claim lost belongings at the **Main Gate Security Desk** or **CSFD (Student Affairs)**.\n- **Office Directory:** [Visit UMak](${CAMPUS_INFO.directoryUrl})`,
+      followUps: ['UMak Campus Buildings', 'How to commute to UMak?', 'All UMak offices'],
+    }),
+  },
+  {
+    id: 'irregular-summer-prereq',
+    phrases: [
+      'irregular student enrollment', 'irregular student', 'irreg student', 'im an irregular student',
+      'prerequisites', 'summer classes', 'midyear term', 'cross enrollment',
+      'paano mag enroll ang irreg', 'paano mag enroll ang irregular', 'may summer class ba sa umak',
+    ],
+    keywords: ['irregular', 'irreg', 'prereq', 'prerequisite', 'summer', 'midyear', 'cross-enroll', 'enroll'],
+    requiredAny: ['irregular', 'irreg', 'prereq', 'prerequisite', 'summer', 'midyear'],
+    respond: ({ isFil }) => {
+      const olea = UMAK_LINKS.find((l) => l.id === 'olea')!;
+      const olcmat = UMAK_LINKS.find((l) => l.id === 'olcmat')!;
+      return {
+        text: isFil
+          ? `**Irregular Students, Prerequisites & Summer / Midyear Classes:**\n- **Irregular Enlistment:** Bago mag-enroll sa ${formatLink(olea)}, magpa-advise muna sa iyong College Department Chair/Adviser para ma-verify ang prerequisites at ma-tag ang iyong available subjects.\n- **Subject Adjustments:** Gamitin ang ${formatLink(olcmat)} sa loob ng Add/Drop window kung may schedule conflict.\n- **Summer / Midyear & Cross-Enrollment:** Ang pagbubukas ng summer/midyear subjects ay nakadepende sa college petition at approval ng **OVPAA / Registrar**.`
+          : `**Irregular Students, Prerequisites & Summer / Midyear Classes:**\n- **Irregular Advisement:** Coordinate with your College Adviser / Department Chair before ${formatLink(olea)} enlistment to confirm prerequisite clearances and open sections.\n- **Schedule Adjustments:** Use ${formatLink(olcmat)} during the official Adding/Dropping period if you need to switch sections.\n- **Summer / Midyear & Cross-Enrollment:** Subject to minimum class petition and formal approval from your College Dean, **OVPAA**, and the **Registrar**.`,
+        followUps: ['How to add or drop subjects (OLCMAT)?', 'How do I log in to OLEA?', 'Academic Calendar'],
+      };
+    },
+  },
+  {
+    id: 'study-wellness',
+    phrases: [
+      'study tips', 'exam stress', 'im stressed with school', 'burnout', 'time management',
+      'mental health support', 'pagod na ako mag-aral', 'tips para pumasa sa exam',
+    ],
+    keywords: ['study-wellness', 'stress', 'burnout', 'anxious', 'tips'],
+    requiredAny: ['study-wellness', 'stress', 'burnout', 'anxious'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Kaya mo 'yan, Heron! Study & Wellness Support:**\n- **Huminga muna:** Hatiin ang reviewers sa maliliit na 25-minute focus sessions (Pomodoro) at unahin ang subjects na may pinakamalapit na exam o pinakamataas na units.\n- **Active Recall:** Mag-practice ng sample problems at i-review ang modules sa [TBL Hub](https://tbl.umak.edu.ph/) kaysa ulit-uliting basahin lang.\n- **Hindi ka nag-iisa:** Kung mabigat ang nararamdaman o sobrang stress, bukas ang **UMak Center for Guidance Services** para sa libre at confidential na pakikipag-usap (Mon–Fri, 8:00 AM–5:00 PM).`
+        : `**You've got this, Heron! Study & Wellness Tips:**\n- **Pace yourself:** Break heavy subjects into focused 25-minute sessions with short breaks, prioritizing high-unit or upcoming exams first.\n- **Active recall:** Practice explaining concepts aloud or solving sample questions from your [TBL Hub](https://tbl.umak.edu.ph/) modules instead of passive rereading.\n- **Confidential Support:** If stress or burnout feels overwhelming, the **UMak Center for Guidance Services** offers free, confidential counseling for students (Mon–Fri, 8:00 AM–5:00 PM).`,
+      followUps: ['Campus Clinic & Guidance Office', 'How do I access TBL Hub?', 'UMak Grading System'],
+    }),
+  },
+  {
+    id: 'creator-privacy',
+    phrases: [
+      'who made umak one', 'who created this app', 'shiro', 'is my data safe',
+      'privacy policy', 'terms and conditions', 'sino gumawa ng umak one',
+      'safe ba ang data ko dito',
+    ],
+    keywords: ['creator-privacy', 'shiro', 'creator', 'developer', 'privacy', 'safe', 'terms'],
+    requiredAny: ['creator-privacy', 'shiro', 'creator', 'developer', 'privacy', 'terms'],
+    respond: ({ isFil }) => ({
+      text: isFil
+        ? `**Tungkol sa UMak One, Creator (SHIRO) & Data Privacy:**\n- **Created by SHIRO:** Ang UMak One ay isang unofficial student companion PWA na idinisenyo ni **SHIRO** para gawing mas mabilis at madali ang buhay ng mga UMak Herons (online man o offline).\n- **100% Ligtas ang Data Mo:** Hindi kailanman hinihingi o sino-store ng UMak One ang iyong **OLEA / OLROG / UMak portal password**. Ang iyong **Virtual School ID photo at QR code** ay nakatago lamang nang lokal sa iyong device at hindi ina-upload sa anumang server.\n- **Terms & Privacy:** Mababasa ang buong **Terms & Conditions** at **Privacy Policy** sa **Profile → Legal & Privacy** o sa ibaba ng Login screen.`
+        : `**About UMak One, Creator (SHIRO) & Your Data Privacy:**\n- **Created by SHIRO:** UMak One is an independent, unofficial student companion PWA crafted by **SHIRO** to make UMak student life faster and smoother — online and offline.\n- **Privacy-First Architecture:** UMak One **never asks for or stores your OLEA, OLROG, or UMak passwords**. Your **Virtual School ID photo and QR code** stay 100% locally on your device and are never uploaded to any server.\n- **Legal Docs:** Read the complete **Terms & Conditions** and **Privacy Policy** anytime under **Profile → Legal & Privacy** or on the Login screen.`,
+      followUps: ['Virtual School ID Studio', 'Offline mode & PWA install', 'Who are you?'],
     }),
   },
 ];

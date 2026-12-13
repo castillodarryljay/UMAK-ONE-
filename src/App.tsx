@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { useShallow } from 'zustand/react/shallow';
 import { Sparkle, WifiSlash } from '@phosphor-icons/react';
 import { AskHeronSheet } from './components/AskHeronSheet';
 import { BottomTabBar } from './components/BottomTabBar';
@@ -42,7 +43,25 @@ function AppContent() {
     toggleFavorite,
     recordRecent,
     clearRecents,
-  } = useUmakStore();
+  } = useUmakStore(
+    useShallow((s) => ({
+      hasCompletedOnboarding: s.hasCompletedOnboarding,
+      authMode: s.authMode,
+      studentNumber: s.studentNumber,
+      studentName: s.studentName,
+      email: s.email,
+      photoURL: s.photoURL,
+      isUmakAccount: s.isUmakAccount,
+      theme: s.theme,
+      language: s.language,
+      favorites: s.favorites,
+      completeOnboarding: s.completeOnboarding,
+      signIn: s.signIn,
+      toggleFavorite: s.toggleFavorite,
+      recordRecent: s.recordRecent,
+      clearRecents: s.clearRecents,
+    }))
+  );
 
   const isOnline = useOnlineStatus();
   const { needRefresh, applyUpdate, dismissUpdate } = usePWAUpdate();

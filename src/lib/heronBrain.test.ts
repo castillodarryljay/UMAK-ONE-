@@ -95,3 +95,39 @@ test('Newly trained UMak intents answer shifting, commute, Good Moral, GWA/honor
   assert.equal(suspension.intent, 'class-suspension');
   assert.match(suspension.text, /Announcements/i);
 });
+
+test('Expanded Ask Heron training answers Virtual ID Studio, HPSB buildings, Makatizen/non-Makati, grading scale, CHED scholarships, parking, irregular enrollment, and SHIRO privacy', () => {
+  const idScan = answerWithHeronBrain('Paano i-scan ang school id at auto crop?');
+  assert.equal(idScan.intent, 'virtual-id-studio');
+  assert.match(idScan.text, /portrait/i);
+  assert.match(idScan.text, /device/i);
+
+  const nonMakati = answerWithHeronBrain('Pwede ba non makati student sa UMak?');
+  assert.equal(nonMakati.intent, 'makatizen-non-makati');
+  assert.match(nonMakati.text, /Non-Makati/i);
+
+  const hpsb = answerWithHeronBrain('Saan ang HPSB building sa UMak?');
+  assert.equal(hpsb.intent, 'campus-buildings');
+  assert.match(hpsb.text, /HPSB/);
+
+  const grading = answerWithHeronBrain('Ano ang passing grade o tres at singko sa UMak?');
+  assert.equal(grading.intent, 'grading-scale-retention');
+  assert.match(grading.text, /3\.00/);
+  assert.match(grading.text, /5\.00/);
+
+  const ched = answerWithHeronBrain('How to apply for CHED UniFAST or DOST scholarship?');
+  assert.equal(ched.intent, 'scholarships-deep');
+  assert.match(ched.text, /CAS/);
+
+  const parking = answerWithHeronBrain('May parking ba at canteen sa UMak?');
+  assert.equal(parking.intent, 'campus-facilities-canteen-parking');
+  assert.match(parking.text, /UFMO/);
+
+  const irreg = answerWithHeronBrain('Paano mag-enroll ang irregular student sa UMak?');
+  assert.equal(irreg.intent, 'irregular-summer-prereq');
+  assert.match(irreg.text, /OLEA/);
+
+  const shiro = answerWithHeronBrain('Who created UMak One and is my data safe?');
+  assert.equal(shiro.intent, 'creator-privacy');
+  assert.match(shiro.text, /SHIRO/);
+});

@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
+  ArrowClockwise,
   Camera,
   CameraRotate,
   CheckCircle,
   CircleNotch,
+  Crop,
   IdentificationCard,
   LockKey,
+  MagicWand,
   QrCode,
   ShieldCheck,
+  SlidersHorizontal,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -15,13 +20,17 @@ import {
 } from '@phosphor-icons/react';
 import {
   captureSchoolIdFromVideo,
+  extractQrFromUploadedFile,
   processUploadedSchoolIdFile,
+  recropSchoolIdFromRaw,
   scanLiveVideoFrameForQr,
 } from '../lib/virtualIdBrowser';
 import {
   buildScannableQrSvgData,
   extractStudentNumberFromQr,
   maskSensitiveQrPreview,
+  type CropAdjustments,
+  type DetectedCardBounds,
 } from '../lib/virtualIdScanner';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
@@ -49,9 +58,33 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     usePhotoIdAsFront,
     saveVirtualIdVault,
     clearVirtualIdVault,
-  } = useUmakStore();
+  } = useUmakStore(
+    useShallow((s) => ({
+      studentNumber: s.studentNumber,
+      customIdFrontImage: s.customIdFrontImage,
+      customQrPayload: s.customQrPayload,
+      customQrSourceLabel: s.customQrSourceLabel,
+      usePhotoIdAsFront: s.usePhotoIdAsFront,
+      saveVirtualIdVault: s.saveVirtualIdVault,
+      clearVirtualIdVault: s.clearVirtualIdVault,
+    }))
+  );
 
-  const [draftImage, setDraftImage] = useState<string | null>(null);
+  // Draft images & auto-crop / digital studio state
+  const [draftDigitalImage, setDraftDigitalImage] = useState<string | null>(null);
+  const [draftOriginalImage, setDraftOriginalImage] = useState<string | null>(null);
+  const [rawSourceImage, setRawSourceImage] = useState<string | null>(null);
+  const [detectedBounds, setDetectedBounds] = useState<DetectedCardBounds | null>(null);
+  const [autoCroppedFlag, setAutoCroppedFlag] = useState(false);
+  const [useDigitalFilter, setUseDigitalFilter] = useState(true);
+  const [showCropTools, setShowCropTools] = useState(false);
+  const [cropAdjust, setCropAdjust] = useState<CropAdjustments>({
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+    rotationDeg: 0,
+  });
+
   const [draftQr, setDraftQr] = useState<string | null>(null);
   const [draftQrSource, setDraftQrSource] = useState<string | null>(null);
   const [draftUsePhoto, setDraftUsePhoto] = useState(true);
@@ -76,6 +109,10 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
   const backQrFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const activeDraftImage = useDigitalFilter
+    ? draftDigitalImage ?? draftOriginalImage
+    : draftOriginalImage ?? draftDigitalImage;
+
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -91,7 +128,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   // Initialize drafts whenever sheet opens; stop camera cleanly when closing
   useEffect(() => {
     if (open) {
-      setDraftImage(customIdFrontImage);
+      setDraftDigitalImage(customIdFrontImage);
+      setDraftOriginalImage(customIdFrontImage);
+      setRawSourceImage(null);
+      setDetectedBounds(null);
+      setAutoCroppedFlag(false);
+      setUseDigitalFilter(true);
+      setShowCropTools(false);
+      setCropAdjust({ zoom: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 });
       setDraftQr(customQrPayload);
       setDraftQrSource(customQrSourceLabel);
       setDraftUsePhoto(usePhotoIdAsFront);
@@ -123,6 +167,22 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     };
   }, []);
 
+  // Re-render portrait crop smoothly whenever user rotates or nudges manual crop sliders
+  const applyManualRecrop = useCallback(
+    async (nextAdjust: CropAdjustments) => {
+      setCropAdjust(nextAdjust);
+      if (!rawSourceImage || !detectedBounds) return;
+      try {
+        const updated = await recropSchoolIdFromRaw(rawSourceImage, detectedBounds, nextAdjust);
+        setDraftDigitalImage(updated.digitalDataUrl);
+        setDraftOriginalImage(updated.originalCroppedDataUrl);
+      } catch {
+        // ignore transient canvas errors
+      }
+    },
+    [rawSourceImage, detectedBounds]
+  );
+
   const startCamera = useCallback(
     async (mode: Exclude<CameraMode, null>, facing: 'environment' | 'user' = facingMode) => {
       setCameraError(null);
@@ -147,17 +207,22 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       try {
         let stream: MediaStream;
         try {
+          // Request portrait-oriented video stream for vertical UMak School IDs
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: facing },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              width: { ideal: 720 },
+              height: { ideal: 1280 },
+              aspectRatio: { ideal: 54 / 85.6 },
             },
             audio: false,
           });
         } catch {
-          // Fallback to any available camera (e.g., laptop webcam)
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          // Graceful fallback for laptops / browsers that ignore portrait aspectRatio
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facing } },
+            audio: false,
+          });
         }
 
         streamRef.current = stream;
@@ -175,13 +240,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     [facingMode]
   );
 
-  // Live background QR polling while camera is open
+  // Lightweight live QR polling (650ms in qr-only, 950ms in id-capture) so camera stays smooth 60fps
   useEffect(() => {
     if (!cameraMode) return;
     if (!scratchCanvasRef.current) {
       scratchCanvasRef.current = document.createElement('canvas');
     }
 
+    const pollMs = cameraMode === 'qr-only' ? 600 : 950;
     const interval = window.setInterval(() => {
       const video = videoRef.current;
       const canvas = scratchCanvasRef.current;
@@ -204,10 +270,61 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           onToast('School ID QR code scanned!', 'success');
         }
       }
-    }, 350);
+    }, pollMs);
 
     return () => window.clearInterval(interval);
   }, [cameraMode, onToast, stopCamera, studentNumber]);
+
+  const applyProcessedResult = (
+    result: ReturnType<typeof captureSchoolIdFromVideo>,
+    sourceKind: 'capture' | 'upload'
+  ) => {
+    setDraftDigitalImage(result.digitalDataUrl);
+    setDraftOriginalImage(result.originalCroppedDataUrl);
+    setRawSourceImage(result.rawSourceDataUrl);
+    setDetectedBounds(result.bounds);
+    setAutoCroppedFlag(result.autoCropped);
+    setUseDigitalFilter(true);
+    setShowCropTools(false);
+    setCropAdjust({
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+      rotationDeg: result.appliedRotation,
+    });
+    setDraftUsePhoto(true);
+
+    const detectedQr = result.qr?.valid ? result.qr.payload : sourceKind === 'capture' ? liveQrDetected : null;
+    const cropLabel = result.autoCropped
+      ? 'Auto-cropped to portrait & digitized'
+      : 'Framed in portrait & digitized';
+
+    if (detectedQr) {
+      setDraftQr(detectedQr);
+      setDraftQrSource(
+        sourceKind === 'capture' ? 'Auto-extracted from Captured ID' : 'Auto-extracted from Uploaded ID'
+      );
+      setReplaceAccountQr(true);
+      const extractedId =
+        result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr);
+      setDetectedIdFromQr(extractedId);
+      if (extractedId && extractedId !== studentNumber) {
+        setApplyDetectedNumber(true);
+      }
+      setScanNote(
+        `${cropLabel}, and your School ID QR code was detected! It will replace your account QR when saved.`
+      );
+      onToast('School ID auto-cropped & QR detected!', 'success');
+    } else {
+      setScanNote(
+        `${cropLabel}! If your QR code is on the back of your ID, scan or upload the back side below.`
+      );
+      onToast(
+        sourceKind === 'capture' ? 'School ID captured & digitized!' : 'School ID auto-cropped & digitized!',
+        'success'
+      );
+    }
+  };
 
   const handleCapturePhoto = () => {
     const video = videoRef.current;
@@ -215,38 +332,18 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setIsProcessing(true);
     setScanError(null);
 
-    try {
-      const result = captureSchoolIdFromVideo(video);
-      setDraftImage(result.imageDataUrl);
-      setDraftUsePhoto(true);
-
-      const detectedQr = result.qr?.valid
-        ? result.qr.payload
-        : liveQrDetected;
-
-      if (detectedQr) {
-        setDraftQr(detectedQr);
-        setDraftQrSource('Auto-extracted from Captured ID');
-        setReplaceAccountQr(true);
-        const extractedId = result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr);
-        setDetectedIdFromQr(extractedId);
-        if (extractedId && extractedId !== studentNumber) {
-          setApplyDetectedNumber(true);
-        }
-        setScanNote('ID captured and QR code detected! Your account QR will be replaced with your School ID QR.');
-        onToast('School ID captured & QR detected!', 'success');
-      } else {
-        setScanNote(
-          'School ID photo captured! If your QR code is on the back of your ID, scan or upload the back side below.'
-        );
-        onToast('School ID photo captured!', 'success');
+    // Yield 1 frame so the processing spinner paints smoothly before canvas work
+    window.requestAnimationFrame(() => {
+      try {
+        const result = captureSchoolIdFromVideo(video);
+        applyProcessedResult(result, 'capture');
+        stopCamera();
+      } catch {
+        setScanError('Could not capture photo from camera. Please try again or upload an image.');
+      } finally {
+        setIsProcessing(false);
       }
-      stopCamera();
-    } catch {
-      setScanError('Could not capture photo from camera. Please try again or upload an image.');
-    } finally {
-      setIsProcessing(false);
-    }
+    });
   };
 
   const handleFrontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -265,29 +362,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
     try {
       const result = await processUploadedSchoolIdFile(file);
-      setDraftImage(result.imageDataUrl);
-      setDraftUsePhoto(true);
-
-      if (result.qr?.valid) {
-        setDraftQr(result.qr.payload);
-        setDraftQrSource('Auto-extracted from School ID');
-        setReplaceAccountQr(true);
-        setDetectedIdFromQr(result.qr.extractedStudentNumber);
-        if (
-          result.qr.extractedStudentNumber &&
-          result.qr.extractedStudentNumber !== studentNumber
-        ) {
-          setApplyDetectedNumber(true);
-        }
-        setScanNote(
-          'School ID loaded and QR code detected! Your account QR will be replaced with your School ID QR.'
-        );
-        onToast('School ID & QR detected!', 'success');
-      } else {
-        setScanNote(
-          'School ID photo loaded! No QR code was detected on this side — if your QR is on the back of your ID, upload or scan the back side below.'
-        );
-      }
+      applyProcessedResult(result, 'upload');
     } catch {
       setScanError('Unable to read that image. Please try another photo of your School ID.');
     } finally {
@@ -304,16 +379,13 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     setScanError(null);
 
     try {
-      const result = await processUploadedSchoolIdFile(file);
-      if (result.qr?.valid) {
-        setDraftQr(result.qr.payload);
+      const qr = await extractQrFromUploadedFile(file);
+      if (qr?.valid) {
+        setDraftQr(qr.payload);
         setDraftQrSource('Extracted from Back of School ID');
         setReplaceAccountQr(true);
-        setDetectedIdFromQr(result.qr.extractedStudentNumber);
-        if (
-          result.qr.extractedStudentNumber &&
-          result.qr.extractedStudentNumber !== studentNumber
-        ) {
+        setDetectedIdFromQr(qr.extractedStudentNumber);
+        if (qr.extractedStudentNumber && qr.extractedStudentNumber !== studentNumber) {
           setApplyDetectedNumber(true);
         }
         setScanNote(
@@ -332,13 +404,18 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     }
   };
 
+  const handleRotate90 = () => {
+    const nextRot = ((cropAdjust.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270;
+    void applyManualRecrop({ ...cropAdjust, rotationDeg: nextRot });
+  };
+
   const handleSave = () => {
     const finalQr = replaceAccountQr && draftQr ? draftQr : null;
     saveVirtualIdVault({
-      customIdFrontImage: draftImage,
+      customIdFrontImage: activeDraftImage,
       customQrPayload: finalQr,
       customQrSourceLabel: finalQr ? draftQrSource || 'School ID QR' : null,
-      usePhotoIdAsFront: Boolean(draftImage) && draftUsePhoto,
+      usePhotoIdAsFront: Boolean(activeDraftImage) && draftUsePhoto,
     });
 
     if (applyDetectedNumber && detectedIdFromQr && onStudentNumberDetected) {
@@ -347,8 +424,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
     onToast(
       finalQr
-        ? 'Virtual School ID & replaced QR saved privately on this device'
-        : 'Virtual School ID saved privately on this device',
+        ? 'Portrait Virtual ID & replaced QR saved privately on this device'
+        : 'Portrait Virtual ID saved privately on this device',
       'success'
     );
     onClose();
@@ -356,7 +433,10 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
   const handleClearVault = () => {
     clearVirtualIdVault();
-    setDraftImage(null);
+    setDraftDigitalImage(null);
+    setDraftOriginalImage(null);
+    setRawSourceImage(null);
+    setDetectedBounds(null);
     setDraftQr(null);
     setDraftQrSource(null);
     setReplaceAccountQr(false);
@@ -373,14 +453,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   );
 
   const hasSavedVault = Boolean(customIdFrontImage || customQrPayload);
-  const canSave = Boolean(draftImage || (replaceAccountQr && draftQr));
+  const canSave = Boolean(activeDraftImage || (replaceAccountQr && draftQr));
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
       title="Virtual School ID Studio"
-      subtitle="Upload or capture your physical UMak ID & replace your QR"
+      subtitle="Portrait auto-crop, digital finish & School ID QR sync"
       footer={
         <div className="flex items-center gap-2.5">
           {hasSavedVault && (
@@ -421,8 +501,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 Your ID &amp; Data Stay 100% Private on This Device
               </p>
               <p className="mt-0.5 text-[11.5px] text-emerald-900/90 dark:text-emerald-100/85 leading-relaxed">
-                Your School ID photo and QR code are scanned locally inside your browser and{' '}
-                <strong>never uploaded to any server or cloud database</strong>. Everything stays safely stored on this device and can be deleted anytime in one tap.
+                Auto-cropping, digitalization, and QR scanning happen{' '}
+                <strong>100% locally inside your browser</strong> — never uploaded to any server or cloud database. Delete anytime in one tap.
               </p>
             </div>
           </div>
@@ -432,12 +512,12 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               Zero Cloud Upload
             </span>
             <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-emerald-500/15 px-2 py-0.5">
-              <QrCode className="h-3 w-3" weight="bold" aria-hidden="true" />
-              Offline QR Scanner
+              <Crop className="h-3 w-3" weight="bold" aria-hidden="true" />
+              Smart Auto-Crop
             </span>
             <span className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-emerald-500/15 px-2 py-0.5">
-              <Trash className="h-3 w-3" weight="bold" aria-hidden="true" />
-              1-Tap Delete
+              <QrCode className="h-3 w-3" weight="bold" aria-hidden="true" />
+              Offline QR Scanner
             </span>
           </div>
         </section>
@@ -469,10 +549,46 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           className="hidden"
         />
 
-        {/* Live Camera Viewfinder */}
+        {/* PORTRAIT Live Camera Viewfinder */}
         {cameraMode ? (
-          <div className="rounded-2xl overflow-hidden bg-[#071433] border border-slate-700/80 shadow-lg space-y-3 p-3">
-            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-black">
+          <div className="rounded-2xl overflow-hidden bg-[#071433] border border-slate-700/80 shadow-lg space-y-3 p-3.5">
+            {/* Clean Header Bar ABOVE Viewfinder (zero overlap on guide frame!) */}
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-bold ${
+                  liveQrDetected
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-white/10 text-blue-100'
+                }`}
+              >
+                <QrCode className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
+                <span>
+                  {liveQrDetected
+                    ? 'QR Code Detected!'
+                    : cameraMode === 'qr-only'
+                    ? 'Point camera at School ID QR'
+                    : 'Portrait ID Mode · Auto-crops off-center IDs'}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={stopCamera}
+                aria-label="Close camera viewfinder"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20 cursor-pointer"
+              >
+                <X className="h-4 w-4" weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Vertical Portrait CR80 Viewfinder (54:85.6 ratio) */}
+            <div
+              data-testid="portrait-id-viewfinder"
+              className={`relative mx-auto w-full overflow-hidden rounded-2xl bg-black border border-white/10 ${
+                cameraMode === 'qr-only'
+                  ? 'max-w-[260px] aspect-square'
+                  : 'max-w-[250px] aspect-[54/85.6]'
+              }`}
+            >
               <video
                 ref={videoRef}
                 playsInline
@@ -480,34 +596,23 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 autoPlay
                 className="h-full w-full object-cover"
               />
-              {/* Alignment Frame */}
-              <div className="pointer-events-none absolute inset-4 rounded-2xl border-2 border-dashed border-[#FACC15]/80 shadow-[0_0_0_9999px_rgba(7,20,51,0.35)]" />
 
-              {/* Live QR Status Badge */}
-              <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-md ${
-                    liveQrDetected
-                      ? 'bg-emerald-500/90 text-white'
-                      : 'bg-black/60 text-white'
-                  }`}
-                >
-                  <QrCode className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                  {liveQrDetected
-                    ? 'QR Code Detected!'
-                    : cameraMode === 'qr-only'
-                    ? 'Point camera at School ID QR...'
-                    : 'Align your School ID inside the frame'}
-                </span>
-                <button
-                  type="button"
-                  onClick={stopCamera}
-                  aria-label="Close camera viewfinder"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/80 cursor-pointer"
-                >
-                  <X className="h-4 w-4" weight="bold" aria-hidden="true" />
-                </button>
+              {/* Crisp Corner Alignment Brackets (non-obstructive) */}
+              <div className="pointer-events-none absolute inset-3.5">
+                <div className="absolute top-0 left-0 h-7 w-7 rounded-tl-xl border-t-[3px] border-l-[3px] border-[#FACC15]" />
+                <div className="absolute top-0 right-0 h-7 w-7 rounded-tr-xl border-t-[3px] border-r-[3px] border-[#FACC15]" />
+                <div className="absolute bottom-0 left-0 h-7 w-7 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#FACC15]" />
+                <div className="absolute bottom-0 right-0 h-7 w-7 rounded-br-xl border-b-[3px] border-r-[3px] border-[#FACC15]" />
+                <div className="absolute inset-0 rounded-xl border border-dashed border-[#FACC15]/45" />
               </div>
+
+              {cameraMode === 'id-capture' && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
+                  <span className="rounded-full bg-[#060E21]/85 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FEF08A] uppercase">
+                    Vertical UMak ID
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -527,15 +632,16 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               {cameraMode === 'id-capture' ? (
                 <button
                   type="button"
+                  disabled={isProcessing}
                   onClick={handleCapturePhoto}
-                  className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-4 text-xs font-extrabold text-[#0B1F4B] hover:bg-[#FEF08A] active:scale-[0.97] transition cursor-pointer"
+                  className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#FACC15] px-4 text-xs font-extrabold text-[#0B1F4B] hover:bg-[#FEF08A] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
                 >
                   <Camera className="h-4.5 w-4.5" weight="fill" aria-hidden="true" />
-                  <span>Capture School ID</span>
+                  <span>Capture &amp; Auto-Crop ID</span>
                 </button>
               ) : (
                 <p className="flex-1 text-center text-xs font-medium text-blue-100">
-                  Holding steady... QR auto-captures once recognized.
+                  Hold steady — QR auto-captures once recognized.
                 </p>
               )}
             </div>
@@ -547,16 +653,16 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               type="button"
               disabled={isProcessing}
               onClick={() => void startCamera('id-capture')}
-              className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#1D4ED8] px-3 py-2.5 text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+              className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#1D4ED8] px-3 py-2.5 text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
             >
               <Camera className="h-5 w-5" weight="duotone" aria-hidden="true" />
-              <span className="text-xs font-bold">Capture School ID</span>
+              <span className="text-xs font-bold">Capture Portrait ID</span>
             </button>
             <button
               type="button"
               disabled={isProcessing}
               onClick={() => frontFileInputRef.current?.click()}
-              className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/6 px-3 py-2.5 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/12 active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+              className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/6 px-3 py-2.5 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/12 active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
             >
               <UploadSimple className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
               <span className="text-xs font-bold">Upload ID Photo</span>
@@ -568,7 +674,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         {isProcessing && (
           <div className="flex items-center justify-center gap-2 rounded-2xl bg-blue-50 dark:bg-blue-500/12 p-3 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200">
             <CircleNotch className="h-4 w-4 animate-spin" weight="bold" aria-hidden="true" />
-            <span>Scanning ID &amp; checking for QR code on-device...</span>
+            <span>Auto-cropping, digitizing ID &amp; scanning QR on-device...</span>
           </div>
         )}
 
@@ -594,36 +700,182 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           </div>
         )}
 
-        {/* Uploaded / Captured School ID Preview */}
-        {draftImage && (
+        {/* PORTRAIT Auto-Cropped & Digitized School ID Preview */}
+        {activeDraftImage && (
           <div className="rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <IdentificationCard className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
-                  Virtual School ID Preview
+              <div className="flex items-center gap-2 min-w-0">
+                <IdentificationCard className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  Portrait Virtual School ID
                 </p>
+                {autoCroppedFlag && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0">
+                    Auto-Cropped
+                  </span>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setDraftImage(null)}
-                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                onClick={() => {
+                  setDraftDigitalImage(null);
+                  setDraftOriginalImage(null);
+                  setRawSourceImage(null);
+                }}
+                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0"
               >
-                Remove Photo
+                Remove
               </button>
             </div>
 
-            <div className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/15 bg-[#0B1F4B] aspect-[1.586/1] flex items-center justify-center">
-              <img
-                src={draftImage}
-                alt="Uploaded UMak School ID preview"
-                className="h-full w-full object-contain"
-              />
+            {/* Portrait CR80 Card Display */}
+            <div className="flex justify-center py-1">
+              <div
+                data-testid="portrait-id-preview"
+                className="relative w-[190px] sm:w-[214px] aspect-[54/85.6] overflow-hidden rounded-2xl border-2 border-[#1D4ED8]/25 dark:border-[#FACC15]/35 bg-[#0B1F4B] shadow-lg"
+              >
+                <img
+                  src={activeDraftImage}
+                  alt="Digitized Portrait UMak School ID preview"
+                  className="h-full w-full object-cover"
+                />
+                {/* Subtle studio sheen highlight */}
+                {useDigitalFilter && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/15"
+                  />
+                )}
+              </div>
             </div>
+
+            {/* Instant Digital Studio Controls (Enhance / Rotate / Fine-Tune Crop) */}
+            {rawSourceImage && (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setUseDigitalFilter((prev) => !prev)}
+                    className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                      useDigitalFilter
+                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                        : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <MagicWand className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+                    <span>{useDigitalFilter ? 'Digital On' : 'Original'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRotate90}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/8 px-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/15 transition cursor-pointer"
+                  >
+                    <ArrowClockwise className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
+                    <span>Rotate 90°</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCropTools((prev) => !prev)}
+                    className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition cursor-pointer ${
+                      showCropTools
+                        ? 'bg-amber-100 dark:bg-amber-400/20 border-amber-300 dark:border-amber-400/35 text-amber-900 dark:text-[#FEF08A]'
+                        : 'bg-white dark:bg-white/8 border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                    <span>Adjust</span>
+                  </button>
+                </div>
+
+                {showCropTools && (
+                  <div className="rounded-xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-3 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        Fine-Tune Auto-Crop
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void applyManualRecrop({
+                            zoom: 1,
+                            offsetX: 0,
+                            offsetY: 0,
+                            rotationDeg: detectedBounds?.needsRotate90 ? 90 : 0,
+                          })
+                        }
+                        className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>Zoom</span>
+                        <span className="font-mono">{cropAdjust.zoom.toFixed(2)}×</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.8}
+                        step={0.05}
+                        value={cropAdjust.zoom}
+                        onChange={(e) =>
+                          void applyManualRecrop({
+                            ...cropAdjust,
+                            zoom: parseFloat(e.target.value),
+                          })
+                        }
+                        className="w-full accent-[#1D4ED8]"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Left / Right
+                        </span>
+                        <input
+                          type="range"
+                          min={-0.25}
+                          max={0.25}
+                          step={0.02}
+                          value={cropAdjust.offsetX}
+                          onChange={(e) =>
+                            void applyManualRecrop({
+                              ...cropAdjust,
+                              offsetX: parseFloat(e.target.value),
+                            })
+                          }
+                          className="w-full accent-[#1D4ED8]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Up / Down
+                        </span>
+                        <input
+                          type="range"
+                          min={-0.25}
+                          max={0.25}
+                          step={0.02}
+                          value={cropAdjust.offsetY}
+                          onChange={(e) =>
+                            void applyManualRecrop({
+                              ...cropAdjust,
+                              offsetY: parseFloat(e.target.value),
+                            })
+                          }
+                          className="w-full accent-[#1D4ED8]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
               <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                Display this School ID photo on the front of my Virtual ID card
+                Show this digitized portrait ID on my Virtual ID card
               </span>
               <input
                 type="checkbox"
@@ -731,7 +983,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           ) : (
             <div className="space-y-2.5">
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                When you upload or capture your ID, UMak One automatically detects any QR code on it. If your QR code is on the <strong>back of your School ID</strong>, scan or upload it here:
+                When you capture or upload your ID, UMak One automatically checks for a QR code. If your QR code is on the <strong>back of your School ID</strong>, scan or upload it here:
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button

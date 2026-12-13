@@ -95,6 +95,45 @@ export interface UmakState {
 }
 
 const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
+const PHOTO_VAULT_KEY = 'umak-one-id-photo-v1';
+
+function readLocalPhotoVault(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const dedicated = window.localStorage.getItem(PHOTO_VAULT_KEY);
+    if (dedicated) return dedicated;
+    // One-time migration fallback from legacy combined storage key
+    const legacyRaw = window.localStorage.getItem('umak-one-storage-v2');
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as { state?: { customIdFrontImage?: string | null } };
+      const legacyImg = parsed?.state?.customIdFrontImage ?? null;
+      if (legacyImg) {
+        try {
+          window.localStorage.setItem(PHOTO_VAULT_KEY, legacyImg);
+        } catch {
+          // ignore quota error
+        }
+        return legacyImg;
+      }
+    }
+  } catch {
+    // ignore restricted storage
+  }
+  return null;
+}
+
+function writeLocalPhotoVault(imageDataUrl: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (imageDataUrl) {
+      window.localStorage.setItem(PHOTO_VAULT_KEY, imageDataUrl);
+    } else {
+      window.localStorage.removeItem(PHOTO_VAULT_KEY);
+    }
+  } catch (err) {
+    console.warn('Local ID photo write skipped (quota or restricted mode):', err);
+  }
+}
 
 const safeLocalStorage: StateStorage = {
   getItem: (name) => {
@@ -134,7 +173,7 @@ export const useUmakStore = create<UmakState>()(
       college: 'College of Computer Science',
       program: 'BS Computer Science',
       yearLevel: '3rd Year',
-      customIdFrontImage: null,
+      customIdFrontImage: readLocalPhotoVault(),
       customQrPayload: null,
       customQrSourceLabel: null,
       customIdUpdatedAt: null,
@@ -203,27 +242,32 @@ export const useUmakStore = create<UmakState>()(
           yearLevel: details.yearLevel.trim() || '1st Year',
         }),
 
-      saveVirtualIdVault: (payload) =>
+      saveVirtualIdVault: (payload) => {
+        writeLocalPhotoVault(payload.customIdFrontImage);
         set({
           customIdFrontImage: payload.customIdFrontImage,
           customQrPayload: payload.customQrPayload,
           customQrSourceLabel: payload.customQrSourceLabel,
           usePhotoIdAsFront: payload.usePhotoIdAsFront,
           customIdUpdatedAt: new Date().toISOString(),
-        }),
+        });
+      },
 
       setUsePhotoIdAsFront: (enabled) => set({ usePhotoIdAsFront: enabled }),
 
-      clearVirtualIdVault: () =>
+      clearVirtualIdVault: () => {
+        writeLocalPhotoVault(null);
         set({
           customIdFrontImage: null,
           customQrPayload: null,
           customQrSourceLabel: null,
           customIdUpdatedAt: null,
           usePhotoIdAsFront: true,
-        }),
+        });
+      },
 
-      signOut: () =>
+      signOut: () => {
+        writeLocalPhotoVault(null);
         set({
           authMode: null,
           firebaseUid: null,
@@ -236,7 +280,8 @@ export const useUmakStore = create<UmakState>()(
           customQrSourceLabel: null,
           customIdUpdatedAt: null,
           usePhotoIdAsFront: true,
-        }),
+        });
+      },
 
       setTheme: (theme) => set({ theme }),
 
@@ -285,6 +330,19 @@ export const useUmakStore = create<UmakState>()(
     {
       name: 'umak-one-storage-v2',
       storage: createJSONStorage(() => safeLocalStorage),
+      // Exclude heavy base64 School ID photo from frequent state serialization
+      partialize: (state) => {
+        const { customIdFrontImage: _photo, ...rest } = state;
+        return rest;
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state && !state.customIdFrontImage) {
+          const photo = readLocalPhotoVault();
+          if (photo) {
+            state.customIdFrontImage = photo;
+          }
+        }
+      },
     }
   )
 );

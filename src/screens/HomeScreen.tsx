@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowSquareOut,
   Bell,
@@ -78,7 +79,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     markAllNotificationsRead,
     markNotificationRead,
     clearRecents,
-  } = useUmakStore();
+  } = useUmakStore(
+    useShallow((s) => ({
+      studentNumber: s.studentNumber,
+      studentName: s.studentName,
+      college: s.college,
+      program: s.program,
+      yearLevel: s.yearLevel,
+      email: s.email,
+      photoURL: s.photoURL,
+      isUmakAccount: s.isUmakAccount,
+      authMode: s.authMode,
+      customIdFrontImage: s.customIdFrontImage,
+      customQrPayload: s.customQrPayload,
+      usePhotoIdAsFront: s.usePhotoIdAsFront,
+      language: s.language,
+      favorites: s.favorites,
+      recents: s.recents,
+      notifications: s.notifications,
+      setUsePhotoIdAsFront: s.setUsePhotoIdAsFront,
+      updateStudentProfileLocal: s.updateStudentProfileLocal,
+      markAllNotificationsRead: s.markAllNotificationsRead,
+      markNotificationRead: s.markNotificationRead,
+      clearRecents: s.clearRecents,
+    }))
+  );
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [idStudioOpen, setIdStudioOpen] = useState(false);
@@ -115,8 +140,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="pb-32 lg:pb-12">
-      {/* Sticky Top App Header */}
-      <header className="sticky top-0 z-30 pt-safe bg-slate-50/90 dark:bg-[#060E21]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/8 transform-gpu">
+      {/* Sticky Top App Header (crisp opaque surface — zero mobile backdrop-blur scroll jank) */}
+      <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/75 dark:border-white/10 transform-gpu">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <HeronBadgeSvg className="h-9 w-9 shrink-0 rounded-xl shadow-xs lg:hidden" />

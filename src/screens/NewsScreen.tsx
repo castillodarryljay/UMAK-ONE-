@@ -26,7 +26,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   isOnline,
   onRefresh,
 }) => {
-  const { language } = useUmakStore();
+  const language = useUmakStore((s) => s.language);
   const [selectedFilter, setSelectedFilter] = useState<NewsCategory>('All');
   const [pullDistance, setPullDistance] = useState(0);
   const startYRef = useRef<number | null>(null);
