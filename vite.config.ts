@@ -181,7 +181,7 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR file watching is disabled in AI Studio via DISABLE_HMR env var.
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

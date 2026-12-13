@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import express from 'express';
-import { createServer as createHttpServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INITIAL_NEWS_ITEMS } from './src/data/news';
@@ -14,7 +13,6 @@ const isProduction = process.env.NODE_ENV === 'production';
 
 async function createApp() {
   const app = express();
-  const httpServer = createHttpServer(app);
   app.use(express.json({ limit: '1mb' }));
 
   // Network-first cached News API endpoint for Workbox & Pull-to-Refresh
@@ -67,15 +65,8 @@ async function createApp() {
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
-    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: {
-          server: httpServer,
-        },
-        watch: disableHmr ? null : {},
-      },
+      server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -87,7 +78,7 @@ async function createApp() {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`UMak One server listening on http://0.0.0.0:${PORT}`);
   });
 }
