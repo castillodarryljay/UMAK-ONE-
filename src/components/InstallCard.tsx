@@ -117,6 +117,15 @@ export const InstallCard: React.FC<InstallCardProps> = ({
             ? 'Add UMak One to your iPhone or iPad Home Screen'
             : 'Install as a native-style app on iOS or Android'
         }
+        footer={
+          <button
+            type="button"
+            onClick={() => setShowGuide(false)}
+            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer"
+          >
+            Got it
+          </button>
+        }
       >
         <div className="space-y-4">
           <div className="flex items-center gap-3.5 rounded-2xl bg-[#0B1F4B] p-4 text-white">
@@ -165,13 +174,6 @@ export const InstallCard: React.FC<InstallCardProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowGuide(false)}
-            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer"
-          >
-            Got it
-          </button>
         </div>
       </BottomSheet>
     </>

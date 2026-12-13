@@ -562,8 +562,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         onClose={() => setEditIdOpen(false)}
         title="Edit Digital ID"
         subtitle="Customize your UMak One student pass details"
+        footer={
+          <button
+            type="submit"
+            form="edit-digital-id-form"
+            disabled={isSavingId}
+            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+          >
+            {isSavingId ? 'Saving...' : 'Save Digital ID'}
+          </button>
+        }
       >
-        <form onSubmit={handleSaveDigitalId} className="space-y-4">
+        <form id="edit-digital-id-form" onSubmit={handleSaveDigitalId} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label
@@ -674,13 +684,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSavingId}
-            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
-          >
-            {isSavingId ? 'Saving...' : 'Save Digital ID'}
-          </button>
         </form>
       </BottomSheet>
 
@@ -690,8 +693,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         onClose={() => setHelpOpen(false)}
         title="Help & Feedback"
         subtitle="Report a broken UMak portal link or suggest an improvement"
+        footer={
+          <button
+            type="submit"
+            form="feedback-form"
+            disabled={isSendingFeedback}
+            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+          >
+            {isSendingFeedback ? 'Sending...' : 'Send Feedback'}
+          </button>
+        }
       >
-        <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+        <form id="feedback-form" onSubmit={handleFeedbackSubmit} className="space-y-4">
           <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             For official UMak email or portal password resets, contact the Information Technology Center at{' '}
             <a
@@ -747,13 +760,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               className="w-full rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 p-3.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
             />
           </div>
-          <button
-            type="submit"
-            disabled={isSendingFeedback}
-            className="w-full min-h-[48px] rounded-2xl bg-[#1D4ED8] text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
-          >
-            {isSendingFeedback ? 'Sending...' : 'Send Feedback'}
-          </button>
         </form>
       </BottomSheet>
 

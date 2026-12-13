@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowsClockwise, CheckCircle, Info, X } from '@phosphor-icons/react';
 
@@ -27,9 +28,9 @@ export const ToastHost: React.FC<ToastHostProps> = ({
   onApplyUpdate,
   onDismissUpdate,
 }) => {
-  return (
+  const content = (
     <div
-      className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex flex-col items-center gap-2 px-4 pt-safe"
+      className="pointer-events-none fixed inset-x-0 top-4 z-[120] flex flex-col items-center gap-2 px-4 pt-safe"
       aria-live="polite"
     >
       <AnimatePresence>
@@ -102,4 +103,10 @@ export const ToastHost: React.FC<ToastHostProps> = ({
       </AnimatePresence>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(content, document.body);
 };

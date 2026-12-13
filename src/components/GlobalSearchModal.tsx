@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -101,11 +102,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
   };
 
-  return (
+  const modalContent = (
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[calc(1rem+env(safe-area-inset-top,0px))] sm:pt-16"
+          className="fixed inset-0 z-[100] flex items-start justify-center px-3 pt-[calc(1rem+env(safe-area-inset-top,0px))] sm:pt-16"
           role="dialog"
           aria-modal="true"
           aria-label="Global search"
@@ -243,4 +244,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(modalContent, document.body);
 };

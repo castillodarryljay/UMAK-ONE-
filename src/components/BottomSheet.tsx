@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
 import { X } from '@phosphor-icons/react';
 
@@ -57,11 +58,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     }
   };
 
-  return (
+  const sheetContent = (
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4"
+          className="fixed inset-0 z-[100] flex items-end md:items-center justify-center md:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={title || 'Details sheet'}
@@ -73,14 +74,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#060E21]/55 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#060E21]/60 backdrop-blur-[2px]"
           />
 
-          {/* Sheet panel — dragListener={false} so inner content scrolls natively on touch & desktop */}
+          {/* Sheet panel — portaled to document.body so it always anchors to the live viewport */}
           <motion.div
-            initial={{ y: '100%', opacity: 0.94 }}
+            initial={{ y: '100%', opacity: 0.96 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.94 }}
+            exit={{ y: '100%', opacity: 0.96 }}
             transition={{ type: 'spring', damping: 34, stiffness: 420 }}
             drag="y"
             dragControls={dragControls}
@@ -88,7 +89,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={handleDragEnd}
-            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[88dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/98 dark:bg-[#0B1733]/98 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden transform-gpu`}
+            className={`relative z-10 flex w-full ${maxWidthClass} max-h-[86dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/98 dark:bg-[#0B1733]/98 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden transform-gpu`}
           >
             {/* Drag Handle (only handle initiates swipe-down dismiss so body always scrolls smoothly) */}
             <div
@@ -126,13 +127,17 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             )}
 
             {/* Scrollable Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+            <div
+              className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-4 ${
+                footer ? 'pb-4' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
+              }`}
+            >
               {children}
             </div>
 
             {/* Pinned Footer */}
             {footer && (
-              <div className="shrink-0 border-t border-slate-100 dark:border-white/10 bg-white/90 dark:bg-[#0B1733]/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
+              <div className="shrink-0 border-t border-slate-100 dark:border-white/10 bg-white/95 dark:bg-[#0B1733]/98 px-5 py-3.5 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))]">
                 {footer}
               </div>
             )}
@@ -141,4 +146,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(sheetContent, document.body);
 };
