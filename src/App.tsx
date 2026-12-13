@@ -92,6 +92,8 @@ function AppContent() {
   // Firebase Auth + Firestore cloud sync lifecycle
   const {
     isSigningIn,
+    authError,
+    clearAuthError,
     handleGoogleSignIn,
     handleSignOutAll,
     syncFavoritesAndRecents,
@@ -275,6 +277,9 @@ function AppContent() {
           }}
           onGoogleSignIn={handleGoogleSignIn}
           isSigningIn={isSigningIn}
+          isOnline={isOnline}
+          authError={authError}
+          onClearAuthError={clearAuthError}
         />
         <ToastHost
           toasts={toasts}

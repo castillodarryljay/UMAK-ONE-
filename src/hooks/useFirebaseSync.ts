@@ -1,15 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { mapFirebaseAuthError } from '../lib/authHelpers';
 import {
   auth,
-  fetchOrCreateUserProfile,
+  buildImmediateProfileFromUser,
   signInWithUmakGoogle,
   signOutFirebase,
+  syncUserProfileSafely,
   updateCloudFavoritesAndRecents,
   updateCloudPreferences,
   updateCloudStudentIdentity,
+  type LocalProfileFallback,
 } from '../lib/firebase';
 import { useUmakStore } from '../lib/store';
+
+function getLocalFallbackSnapshot(): LocalProfileFallback {
+  const state = useUmakStore.getState();
+  return {
+    studentNumber: state.studentNumber,
+    studentName: state.studentName,
+    college: state.college,
+    program: state.program,
+    yearLevel: state.yearLevel,
+    theme: state.theme,
+    language: state.language,
+    favorites: state.favorites,
+    recents: state.recents,
+    enrollmentAlerts: state.notificationPrefs.enrollmentAlerts,
+    scanToPayReminders: state.notificationPrefs.scanToPayReminders,
+    campusAdvisories: state.notificationPrefs.campusAdvisories,
+  };
+}
 
 export function useFirebaseSync(
   onToast?: (text: string, tone?: 'default' | 'success' | 'info') => void
@@ -17,82 +38,122 @@ export function useFirebaseSync(
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const isSigningInRef = useRef(false);
+  const syncingUidRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
 
   const hydrateFromCloud = useUmakStore((s) => s.hydrateFromCloud);
   const storeSignOut = useUmakStore((s) => s.signOut);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user && user.emailVerified) {
-        try {
-          const state = useUmakStore.getState();
-          const profile = await fetchOrCreateUserProfile(user, {
-            studentNumber: state.studentNumber,
-            studentName: state.studentName,
-            theme: state.theme,
-            language: state.language,
-            favorites: state.favorites,
-            recents: state.recents,
-            enrollmentAlerts: state.notificationPrefs.enrollmentAlerts,
-            scanToPayReminders: state.notificationPrefs.scanToPayReminders,
-            campusAdvisories: state.notificationPrefs.campusAdvisories,
-          });
-          hydrateFromCloud(profile);
-        } catch (err) {
-          console.error('Failed to sync UMak profile from Firestore:', err);
-        }
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const hydrateAndSyncUser = useCallback(
+    async (user: User, showWelcomeToast = false) => {
+      const localSnapshot = getLocalFallbackSnapshot();
+      const immediateProfile = buildImmediateProfileFromUser(user, localSnapshot);
+
+      // Hydrate UI immediately so login transitions with zero delay even if Firestore is slow/offline
+      const currentState = useUmakStore.getState();
+      if (
+        showWelcomeToast ||
+        currentState.firebaseUid !== user.uid ||
+        !currentState.studentNumber
+      ) {
+        hydrateFromCloud(immediateProfile);
       }
-      setAuthReady(true);
-    });
 
-    return () => unsubscribe();
-  }, [hydrateFromCloud]);
-
-  const handleGoogleSignIn = useCallback(
-    async (preferUmakDomain = true): Promise<boolean> => {
-      setIsSigningIn(true);
-      try {
-        const user = await signInWithUmakGoogle(preferUmakDomain);
-        const state = useUmakStore.getState();
-        const profile = await fetchOrCreateUserProfile(user, {
-          studentNumber: state.studentNumber,
-          studentName: state.studentName,
-          theme: state.theme,
-          language: state.language,
-          favorites: state.favorites,
-          recents: state.recents,
-          enrollmentAlerts: state.notificationPrefs.enrollmentAlerts,
-          scanToPayReminders: state.notificationPrefs.scanToPayReminders,
-          campusAdvisories: state.notificationPrefs.campusAdvisories,
-        });
-        hydrateFromCloud(profile);
+      if (showWelcomeToast) {
         onToast?.(
-          profile.isUmakAccount
-            ? `Signed in with UMak account (${profile.email})`
-            : `Signed in as ${profile.email}`,
+          immediateProfile.isUmakAccount
+            ? `Signed in with UMak account (${immediateProfile.email})`
+            : `Signed in as ${immediateProfile.email}`,
           'success'
         );
-        return true;
-      } catch (err) {
-        const code = (err as { code?: string })?.code ?? '';
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          onToast?.('Google sign-in was cancelled.', 'info');
-        } else if (code === 'auth/popup-blocked') {
-          onToast?.('Please allow popups in your browser to sign in with Google.', 'info');
-        } else {
-          const message = err instanceof Error ? err.message : 'Unable to sign in with Google.';
-          onToast?.(message, 'info');
+      }
+
+      // Deduplicate concurrent Firestore profile syncs between onAuthStateChanged and handleGoogleSignIn
+      if (syncingUidRef.current === user.uid) {
+        return;
+      }
+      syncingUidRef.current = user.uid;
+
+      try {
+        const cloudProfile = await syncUserProfileSafely(user, localSnapshot);
+        // Only apply cloud profile if this user is still the active authenticated session
+        if (mountedRef.current && auth.currentUser?.uid === user.uid) {
+          hydrateFromCloud(cloudProfile);
         }
-        return false;
+      } catch (err) {
+        console.error('Background UMak profile sync deferred:', err);
       } finally {
-        setIsSigningIn(false);
+        if (syncingUidRef.current === user.uid) {
+          syncingUidRef.current = null;
+        }
       }
     },
     [hydrateFromCloud, onToast]
   );
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!mountedRef.current) return;
+      setFirebaseUser(user);
+      setAuthReady(true);
+
+      if (user) {
+        void hydrateAndSyncUser(user, false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [hydrateAndSyncUser]);
+
+  const handleGoogleSignIn = useCallback(
+    async (preferUmakDomain = true): Promise<boolean> => {
+      if (isSigningInRef.current) return false;
+      isSigningInRef.current = true;
+      setIsSigningIn(true);
+      setAuthError(null);
+
+      try {
+        const user = await signInWithUmakGoogle(preferUmakDomain);
+        if (mountedRef.current) {
+          setFirebaseUser(user);
+        }
+        // Enter app immediately and kick off deduplicated background Firestore sync
+        void hydrateAndSyncUser(user, true);
+        return true;
+      } catch (err) {
+        const mapped = mapFirebaseAuthError(err);
+        if (mountedRef.current && !mapped.isCancelled) {
+          setAuthError(mapped.message);
+        }
+        onToast?.(mapped.message, mapped.tone);
+        return false;
+      } finally {
+        isSigningInRef.current = false;
+        if (mountedRef.current) {
+          setIsSigningIn(false);
+        }
+      }
+    },
+    [hydrateAndSyncUser, onToast]
+  );
+
   const handleSignOutAll = useCallback(async () => {
+    syncingUidRef.current = null;
+    setAuthError(null);
     try {
       if (auth.currentUser) {
         await signOutFirebase();
@@ -157,6 +218,8 @@ export function useFirebaseSync(
     authReady,
     firebaseUser,
     isSigningIn,
+    authError,
+    clearAuthError,
     handleGoogleSignIn,
     handleSignOutAll,
     syncFavoritesAndRecents,

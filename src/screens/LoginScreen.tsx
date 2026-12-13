@@ -3,17 +3,26 @@ import { motion } from 'motion/react';
 import {
   ArrowRight,
   BookBookmark,
+  CircleNotch,
   CloudCheck,
   IdentificationCard,
   ShieldCheck,
+  WarningCircle,
+  WifiSlash,
+  X,
 } from '@phosphor-icons/react';
+import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
+import { APP_CREATOR, type LegalDocTab } from '../data/legal';
 import { validateStudentNumber } from '../lib/umakLogic';
 
 interface LoginScreenProps {
   onLogin: (studentNumber: string, studentName?: string) => void;
   onGoogleSignIn: (preferUmakDomain?: boolean) => Promise<boolean>;
   isSigningIn: boolean;
+  isOnline?: boolean;
+  authError?: string | null;
+  onClearAuthError?: () => void;
 }
 
 const GoogleMark: React.FC = () => (
@@ -41,10 +50,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLogin,
   onGoogleSignIn,
   isSigningIn,
+  isOnline = true,
+  authError = null,
+  onClearAuthError,
 }) => {
   const [studentNumber, setStudentNumber] = useState('');
   const [studentName, setStudentName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [activeProvider, setActiveProvider] = useState<'umak' | 'other' | null>(null);
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
+
+  const handleGoogleClick = async (preferUmakDomain: boolean) => {
+    setActiveProvider(preferUmakDomain ? 'umak' : 'other');
+    try {
+      await onGoogleSignIn(preferUmakDomain);
+    } finally {
+      setActiveProvider(null);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +77,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
     setError(null);
+    onClearAuthError?.();
     onLogin(validation.normalized, studentName.trim() || undefined);
   };
 
@@ -130,8 +154,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         </div>
 
-        <p className="hidden lg:block text-xs text-blue-100/70 pt-6">
-          UMak One is an unofficial student project built for University of Makati Herons.
+        <p className="hidden lg:block text-xs text-blue-100/75 pt-6">
+          Created by <strong className="text-[#FEF08A] font-bold">{APP_CREATOR.name}</strong> · UMak One is an unofficial student project built for University of Makati Herons.
         </p>
       </header>
 
@@ -152,31 +176,77 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </p>
           </div>
 
+          {!isOnline && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-2xl bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-3 text-xs text-amber-900 dark:text-[#FEF08A] leading-relaxed"
+            >
+              <WifiSlash className="h-4.5 w-4.5 shrink-0 mt-0.5" weight="bold" aria-hidden="true" />
+              <span>
+                You&apos;re offline. Google Sign-In needs internet, or enter your Student Number below for instant offline access.
+              </span>
+            </div>
+          )}
+
           {/* Primary Firebase UMak Google Sign-In */}
           <div className="space-y-2.5">
             <button
               type="button"
               disabled={isSigningIn}
-              onClick={() => void onGoogleSignIn(true)}
+              onClick={() => void handleGoogleClick(true)}
               className="flex w-full min-h-[50px] items-center justify-center gap-3 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white">
-                <GoogleMark />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#1D4ED8]">
+                {isSigningIn && activeProvider !== 'other' ? (
+                  <CircleNotch className="h-4.5 w-4.5 animate-spin" weight="bold" aria-hidden="true" />
+                ) : (
+                  <GoogleMark />
+                )}
               </span>
               <span>
-                {isSigningIn ? 'Opening Google Sign-In...' : 'Sign in with UMak Google'}
+                {isSigningIn && activeProvider !== 'other'
+                  ? 'Opening Google Sign-In...'
+                  : 'Sign in with UMak Google'}
               </span>
             </button>
 
             <button
               type="button"
               disabled={isSigningIn}
-              onClick={() => void onGoogleSignIn(false)}
+              onClick={() => void handleGoogleClick(false)}
               className="flex w-full min-h-[46px] items-center justify-center gap-2.5 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
-              <GoogleMark />
-              <span>Use another Google account</span>
+              {isSigningIn && activeProvider === 'other' ? (
+                <CircleNotch className="h-4 w-4 animate-spin text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
+              ) : (
+                <GoogleMark />
+              )}
+              <span>
+                {isSigningIn && activeProvider === 'other'
+                  ? 'Opening Google Sign-In...'
+                  : 'Use another Google account'}
+              </span>
             </button>
+
+            {authError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl bg-rose-50 dark:bg-rose-500/12 border border-rose-200 dark:border-rose-400/25 p-3 text-xs text-rose-800 dark:text-rose-200 leading-relaxed"
+              >
+                <WarningCircle className="h-4.5 w-4.5 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" weight="duotone" aria-hidden="true" />
+                <span className="flex-1">{authError}</span>
+                {onClearAuthError && (
+                  <button
+                    type="button"
+                    onClick={onClearAuthError}
+                    aria-label="Dismiss sign-in message"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-rose-200/60 dark:hover:bg-white/10 transition cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Divider */}
@@ -205,6 +275,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 onChange={(e) => {
                   setStudentNumber(e.target.value);
                   if (error) setError(null);
+                  if (authError) onClearAuthError?.();
                 }}
                 placeholder="e.g. K12345678"
                 aria-invalid={!!error}
@@ -256,14 +327,42 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </button>
           </form>
 
+          {/* Terms & Privacy Agreement */}
+          <p className="text-center text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            By continuing, you agree to UMak One&apos;s{' '}
+            <button
+              type="button"
+              onClick={() => setLegalTab('terms')}
+              className="font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+            >
+              Terms &amp; Conditions
+            </button>{' '}
+            and{' '}
+            <button
+              type="button"
+              onClick={() => setLegalTab('privacy')}
+              className="font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline underline-offset-2 hover:opacity-80 cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            .
+          </p>
+
           <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 dark:bg-white/5 p-3 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
             <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15] mt-0.5" weight="duotone" aria-hidden="true" />
             <span>
-              UMak One is an unofficial student project. Sign-in uses Firebase Google Authentication and never stores your OLROG or OLEA password.
+              UMak One is an unofficial student project created by{' '}
+              <strong className="text-slate-900 dark:text-white">{APP_CREATOR.name}</strong>. Sign-in uses Firebase Google Authentication and never stores your OLROG or OLEA password.
             </span>
           </div>
         </motion.div>
       </main>
+
+      <LegalSheet
+        open={!!legalTab}
+        initialTab={legalTab ?? 'terms'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };

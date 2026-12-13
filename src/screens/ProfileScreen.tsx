@@ -3,8 +3,11 @@ import {
   Bell,
   CaretRight,
   CloudCheck,
+  Code,
+  FileText,
   GlobeHemisphereWest,
   Info,
+  LockKey,
   Monitor,
   Moon,
   PencilSimple,
@@ -20,9 +23,11 @@ import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InstallCard } from '../components/InstallCard';
+import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
 import { CAMPUS_UNITS } from '../data/campus';
 import { COPY, type Language } from '../data/i18n';
+import { APP_CREATOR, type LegalDocTab } from '../data/legal';
 import { getLinkById, type UmakLink } from '../data/links';
 import { submitCloudFeedback, type FeedbackCategory } from '../lib/firebase';
 import { useUmakStore, type NotificationPrefs, type ThemeMode } from '../lib/store';
@@ -92,6 +97,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [helpOpen, setHelpOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [editIdOpen, setEditIdOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
   // Edit Digital ID form state
   const [draftName, setDraftName] = useState(studentName);
@@ -328,6 +334,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <Info className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                   <span>{t.about}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalTab('terms')}
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                  <span className="truncate">Terms &amp; Conditions</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalTab('privacy')}
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
+                >
+                  <LockKey className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                  <span className="truncate">Privacy Policy</span>
+                </button>
               </div>
 
               <button
@@ -347,10 +369,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </button>
             </div>
 
-            {/* Required Unofficial Disclaimer */}
-            <p className="rounded-2xl bg-slate-100/90 dark:bg-white/5 px-4 py-3 text-center text-xs font-medium text-slate-600 dark:text-slate-400">
-              {t.disclaimer}
-            </p>
+            {/* Creator Attribution & Unofficial Disclaimer */}
+            <div className="rounded-2xl bg-slate-100/90 dark:bg-white/5 px-4 py-3 text-center space-y-1">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Created by <span className="text-[#1D4ED8] dark:text-[#FACC15]">{APP_CREATOR.name}</span> · {APP_CREATOR.version}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {t.disclaimer}
+              </p>
+            </div>
           </div>
 
           {/* RIGHT COLUMN: Appearance, Language, Notifications, Favorites Manager */}
@@ -768,7 +795,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         open={aboutOpen}
         onClose={() => setAboutOpen(false)}
         title="About UMak One"
-        subtitle="Aim High, UMak · Student Companion PWA"
+        subtitle={`Aim High, UMak · ${APP_CREATOR.version}`}
       >
         <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           <div className="flex items-center gap-3.5">
@@ -776,18 +803,77 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <div>
               <p className="text-base font-bold text-slate-900 dark:text-white">UMak One</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Progressive Web App · Firebase Cloud Sync & Offline Ready
+                Progressive Web App · Firebase Cloud Sync &amp; Offline Ready
               </p>
             </div>
           </div>
+
+          {/* Creator Spotlight Card: SHIRO */}
+          <div
+            className="rounded-2xl p-4 text-white border border-white/15 shadow-sm flex items-center gap-3.5"
+            style={{
+              background:
+                'radial-gradient(circle at 90% 20%, rgba(250, 204, 21, 0.25), transparent 45%), linear-gradient(135deg, #0B1F4B 0%, #17388A 58%, #1D4ED8 100%)',
+            }}
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FACC15] text-[#0B1F4B] font-extrabold text-lg shadow-inner">
+              S
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10.5px] font-bold uppercase tracking-widest text-[#FEF08A]">
+                App Creator
+              </p>
+              <p className="text-base font-extrabold tracking-tight text-white">
+                {APP_CREATOR.name}
+              </p>
+              <p className="text-xs text-blue-100/90">
+                {APP_CREATOR.role} · {APP_CREATOR.tagline}
+              </p>
+            </div>
+            <Code className="h-5 w-5 shrink-0 text-[#FACC15]/80" weight="duotone" aria-hidden="true" />
+          </div>
+
           <p>
-            UMak One brings together official University of Makati student portals, admission links, office contacts, colleges, downloadable PDF forms, UMak Google account helpers, and an AI Heron guide in a fast installable interface.
+            UMak One brings together official University of Makati student portals, admission links, office contacts, colleges, downloadable PDF forms, UMak Google account helpers, and the offline Ask Heron guide in a fast installable interface.
           </p>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setAboutOpen(false);
+                setLegalTab('terms');
+              }}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 transition cursor-pointer"
+            >
+              <FileText className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+              <span>Terms &amp; Conditions</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAboutOpen(false);
+                setLegalTab('privacy');
+              }}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/10 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/15 transition cursor-pointer"
+            >
+              <LockKey className="h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+              <span>Privacy Policy</span>
+            </button>
+          </div>
+
           <p className="rounded-2xl bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-3.5 text-xs font-medium text-amber-950 dark:text-[#FEF08A]">
-            UMak One is an unofficial student project. All external links open official University of Makati pages in a new browser tab.
+            UMak One is an unofficial student project created by {APP_CREATOR.name}. All external links open official University of Makati pages in a new browser tab.
           </p>
         </div>
       </BottomSheet>
+
+      {/* Terms & Conditions / Privacy Policy Sheet */}
+      <LegalSheet
+        open={!!legalTab}
+        initialTab={legalTab ?? 'terms'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };

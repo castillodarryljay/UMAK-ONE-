@@ -194,6 +194,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
               <span>{isSigningIn ? 'Connecting...' : 'Sign in with UMak Google'}</span>
             </button>
           )}
+
+          <p className="px-2 pt-1 text-[10.5px] font-medium text-slate-400 dark:text-slate-500">
+            Created by <span className="font-bold text-slate-600 dark:text-slate-300">SHIRO</span>
+          </p>
         </div>
       </aside>
     );

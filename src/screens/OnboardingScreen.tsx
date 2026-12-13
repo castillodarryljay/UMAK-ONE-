@@ -134,6 +134,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
             <ArrowRight className="h-4.5 w-4.5" weight="bold" aria-hidden="true" />
           </button>
         </div>
+
+        <p className="text-center text-[11px] font-medium text-blue-100/75">
+          Created by <strong className="font-bold text-[#FEF08A]">SHIRO</strong> · Unofficial UMak Student Companion
+        </p>
       </footer>
     </div>
   );

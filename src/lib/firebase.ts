@@ -1,9 +1,16 @@
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
+  inMemoryPersistence,
+  initializeAuth,
+  setPersistence,
   signInWithPopup,
   signOut as firebaseSignOut,
+  type Auth,
   type User,
 } from 'firebase/auth';
 import {
@@ -22,8 +29,28 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { Language } from '../data/i18n';
+import {
+  buildImmediateProfileFromUser,
+  isRetryableAuthStorageError,
+  isUmakEmail,
+  sanitizeBoundedString,
+  sanitizeStringList,
+  sanitizeStudentNumber,
+  withTimeout,
+  type CloudUserProfile,
+  type LocalProfileFallback,
+} from './authHelpers';
 import type { ThemeMode } from './store';
-import { deriveStudentIdentity } from './umakLogic';
+
+export {
+  buildImmediateProfileFromUser,
+  isUmakEmail,
+  sanitizeBoundedString,
+  sanitizeStringList,
+  sanitizeStudentNumber,
+  type CloudUserProfile,
+  type LocalProfileFallback,
+};
 
 const app = initializeApp(firebaseConfig);
 
@@ -43,8 +70,31 @@ function createOfflineReadyFirestore(): Firestore {
   }
 }
 
+/**
+ * Initialize Firebase Auth with synchronous browserLocalPersistence first instead of
+ * indexedDBLocalPersistence. This prevents `DB_TIMEOUT (auth/internal-error)` locks
+ * inside Android Chrome and installed standalone PWAs while preserving persistent
+ * login sessions across restarts and offline launches.
+ */
+function createReliableAuth(): Auth {
+  try {
+    return initializeAuth(app, {
+      persistence: [
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    const existing = getAuth(app);
+    void setPersistence(existing, browserLocalPersistence).catch(() => {});
+    return existing;
+  }
+}
+
 export const db = createOfflineReadyFirestore();
-export const auth = getAuth(app);
+export const auth = createReliableAuth();
 
 export enum OperationType {
   CREATE = 'create',
@@ -111,12 +161,7 @@ async function testConnection() {
 }
 void testConnection();
 
-export function isUmakEmail(email: string | null | undefined): boolean {
-  if (!email) return false;
-  return email.trim().toLowerCase().endsWith('@umak.edu.ph');
-}
-
-export async function signInWithUmakGoogle(preferUmakDomain = true): Promise<User> {
+function buildGoogleProvider(preferUmakDomain: boolean): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   provider.addScope('email');
   provider.addScope('profile');
@@ -125,76 +170,53 @@ export async function signInWithUmakGoogle(preferUmakDomain = true): Promise<Use
       ? { hd: 'umak.edu.ph', prompt: 'select_account' }
       : { prompt: 'select_account' }
   );
-  const credential = await signInWithPopup(auth, provider);
-  return credential.user;
+  return provider;
+}
+
+export async function signInWithUmakGoogle(preferUmakDomain = true): Promise<User> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const offlineErr = new Error('Offline — internet connection required for Google sign-in.');
+    (offlineErr as Error & { code: string }).code = 'auth/offline';
+    throw offlineErr;
+  }
+
+  const provider = buildGoogleProvider(preferUmakDomain);
+
+  try {
+    const credential = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+    return credential.user;
+  } catch (err) {
+    if (!isRetryableAuthStorageError(err)) {
+      throw err;
+    }
+
+    // Automatic recovery from browser storage timeout/lock: step down persistence & retry once
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+    } catch {
+      try {
+        await setPersistence(auth, inMemoryPersistence);
+      } catch {
+        // Proceed with current persistence
+      }
+    }
+
+    const retryCredential = await signInWithPopup(
+      auth,
+      buildGoogleProvider(preferUmakDomain),
+      browserPopupRedirectResolver
+    );
+    return retryCredential.user;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
-// Validation synchronicity helpers matching firebase-blueprint.json & firestore.rules
-const STUDENT_NUM_REGEX = /^[A-Za-z0-9-]+$/;
-
-export function sanitizeStudentNumber(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]/g, '')
-    .slice(0, 32);
-  if (cleaned.length >= 2 && STUDENT_NUM_REGEX.test(cleaned)) {
-    return cleaned;
-  }
-  return 'K12345678';
-}
-
-export function sanitizeBoundedString(val: string, maxLen: number, fallback: string): string {
-  const trimmed = val.trim().slice(0, maxLen);
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-
-export function sanitizeStringList(list: string[], maxItems: number): string[] {
-  return Array.from(
-    new Set(
-      list
-        .filter((s) => typeof s === 'string' && s.trim().length > 0)
-        .map((s) => s.trim().slice(0, 64))
-    )
-  ).slice(0, maxItems);
-}
-
-export interface CloudUserProfile {
-  uid: string;
-  email: string;
-  isUmakAccount: boolean;
-  displayName: string;
-  photoURL: string;
-  studentNumber: string;
-  college: string;
-  program: string;
-  yearLevel: string;
-  theme: ThemeMode;
-  language: Language;
-  favorites: string[];
-  recents: string[];
-  enrollmentAlerts: boolean;
-  scanToPayReminders: boolean;
-  campusAdvisories: boolean;
-}
-
 export async function fetchOrCreateUserProfile(
   user: User,
-  localFallback: {
-    studentNumber?: string | null;
-    studentName?: string;
-    theme: ThemeMode;
-    language: Language;
-    favorites: string[];
-    recents: string[];
-    enrollmentAlerts: boolean;
-    scanToPayReminders: boolean;
-    campusAdvisories: boolean;
-  }
+  localFallback: LocalProfileFallback
 ): Promise<CloudUserProfile> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
@@ -206,7 +228,11 @@ export async function fetchOrCreateUserProfile(
     handleFirestoreError(error, OperationType.GET, path);
   }
 
-  const email = sanitizeBoundedString(user.email || 'student@umak.edu.ph', 200, 'student@umak.edu.ph');
+  const email = sanitizeBoundedString(
+    user.email || 'student@umak.edu.ph',
+    200,
+    'student@umak.edu.ph'
+  );
   const umakVerified = isUmakEmail(email);
 
   if (existingSnap.exists()) {
@@ -214,50 +240,37 @@ export async function fetchOrCreateUserProfile(
     return {
       uid: user.uid,
       email: data.email || email,
-      isUmakAccount: typeof data.isUmakAccount === 'boolean' ? data.isUmakAccount : umakVerified,
+      isUmakAccount:
+        typeof data.isUmakAccount === 'boolean' ? data.isUmakAccount : umakVerified,
       displayName: data.displayName || user.displayName || 'Makati Heron',
       photoURL: data.photoURL ?? (user.photoURL || ''),
-      studentNumber: sanitizeStudentNumber(data.studentNumber || localFallback.studentNumber || 'K12345678'),
+      studentNumber: sanitizeStudentNumber(
+        data.studentNumber || localFallback.studentNumber || 'K12345678'
+      ),
       college: data.college || 'College of Computer Science',
       program: data.program || 'BS Computer Science',
       yearLevel: data.yearLevel || '1st Year',
-      theme: data.theme === 'dark' || data.theme === 'light' || data.theme === 'system' ? data.theme : 'system',
+      theme:
+        data.theme === 'dark' || data.theme === 'light' || data.theme === 'system'
+          ? data.theme
+          : 'system',
       language: data.language === 'fil' ? 'fil' : 'en',
-      favorites: Array.isArray(data.favorites) ? sanitizeStringList(data.favorites, 40) : localFallback.favorites,
-      recents: Array.isArray(data.recents) ? sanitizeStringList(data.recents, 12) : localFallback.recents,
-      enrollmentAlerts: typeof data.enrollmentAlerts === 'boolean' ? data.enrollmentAlerts : true,
-      scanToPayReminders: typeof data.scanToPayReminders === 'boolean' ? data.scanToPayReminders : true,
-      campusAdvisories: typeof data.campusAdvisories === 'boolean' ? data.campusAdvisories : true,
+      favorites: Array.isArray(data.favorites)
+        ? sanitizeStringList(data.favorites, 40)
+        : localFallback.favorites,
+      recents: Array.isArray(data.recents)
+        ? sanitizeStringList(data.recents, 12)
+        : localFallback.recents,
+      enrollmentAlerts:
+        typeof data.enrollmentAlerts === 'boolean' ? data.enrollmentAlerts : true,
+      scanToPayReminders:
+        typeof data.scanToPayReminders === 'boolean' ? data.scanToPayReminders : true,
+      campusAdvisories:
+        typeof data.campusAdvisories === 'boolean' ? data.campusAdvisories : true,
     };
   }
 
-  // Derive clean defaults matching blueprint constraints
-  const defaultStudentNum = sanitizeStudentNumber(
-    localFallback.studentNumber || `K${user.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase()}`
-  );
-  const derived = deriveStudentIdentity(
-    defaultStudentNum,
-    user.displayName || localFallback.studentName || 'Makati Heron'
-  );
-
-  const newProfile: CloudUserProfile = {
-    uid: user.uid,
-    email,
-    isUmakAccount: umakVerified,
-    displayName: sanitizeBoundedString(user.displayName || derived.displayName, 80, 'Makati Heron'),
-    photoURL: (user.photoURL || '').slice(0, 500),
-    studentNumber: defaultStudentNum,
-    college: sanitizeBoundedString(derived.college, 120, 'College of Computer Science'),
-    program: sanitizeBoundedString(derived.program, 120, 'BS Computer Science'),
-    yearLevel: sanitizeBoundedString(derived.yearLevel, 40, '1st Year'),
-    theme: localFallback.theme,
-    language: localFallback.language,
-    favorites: sanitizeStringList(localFallback.favorites, 40),
-    recents: sanitizeStringList(localFallback.recents, 12),
-    enrollmentAlerts: localFallback.enrollmentAlerts,
-    scanToPayReminders: localFallback.scanToPayReminders,
-    campusAdvisories: localFallback.campusAdvisories,
-  };
+  const newProfile = buildImmediateProfileFromUser(user, localFallback);
 
   try {
     await setDoc(ref, {
@@ -270,6 +283,27 @@ export async function fetchOrCreateUserProfile(
   }
 
   return newProfile;
+}
+
+/**
+ * Syncs with Firestore in the background with a bounded timeout so login never hangs
+ * or fails when Firestore is temporarily slow or offline.
+ */
+export async function syncUserProfileSafely(
+  user: User,
+  localFallback: LocalProfileFallback,
+  timeoutMs = 7000
+): Promise<CloudUserProfile> {
+  const immediate = buildImmediateProfileFromUser(user, localFallback);
+  try {
+    return await withTimeout(
+      fetchOrCreateUserProfile(user, localFallback).catch(() => immediate),
+      timeoutMs,
+      immediate
+    );
+  } catch {
+    return immediate;
+  }
 }
 
 export async function updateCloudFavoritesAndRecents(
