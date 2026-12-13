@@ -54,6 +54,7 @@ function AppContent() {
     recordRecent,
     clearRecents,
     markUpdateSeen,
+    syncLiveNotifications,
   } = useUmakStore(
     useShallow((s) => ({
       hasCompletedOnboarding: s.hasCompletedOnboarding,
@@ -73,6 +74,7 @@ function AppContent() {
       recordRecent: s.recordRecent,
       clearRecents: s.clearRecents,
       markUpdateSeen: s.markUpdateSeen,
+      syncLiveNotifications: s.syncLiveNotifications,
     }))
   );
 
@@ -106,6 +108,15 @@ function AppContent() {
     return INITIAL_NEWS_ITEMS;
   });
   const [isRefreshingNews, setIsRefreshingNews] = useState(false);
+  const [lastNewsSyncAt, setLastNewsSyncAt] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('umak-one-news-sync-at-v1');
+    } catch {
+      return null;
+    }
+  });
+  const [newsSyncSourceLabel, setNewsSyncSourceLabel] = useState<string | null>('umak.edu.ph');
+  const lastAutoSyncMsRef = useRef<number>(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const pushToast = useCallback(
@@ -216,21 +227,6 @@ function AppContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const loadLiveAnnouncements = useCallback(async () => {
-    const liveAnns = await fetchLiveAnnouncements(30);
-    setNewsItems((prev) => {
-      const nonLiveBase = prev.filter((item) => !item.id.startsWith('live-'));
-      const base = nonLiveBase.length > 0 ? nonLiveBase : INITIAL_NEWS_ITEMS;
-      const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
-      try {
-        window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
-      } catch {
-        // ignore quota errors
-      }
-      return merged;
-    });
-  }, []);
-
   const loadLiveAppUpdates = useCallback(async () => {
     const liveUpdates = await fetchLiveAppUpdates(15);
     const normalizedLive: AppUpdateRecord[] = liveUpdates.map((u) => ({
@@ -246,13 +242,115 @@ function AppContent() {
     setAppUpdates(mergeLiveAppUpdatesWithDefaults(normalizedLive, BUILT_IN_APP_UPDATES));
   }, []);
 
-  // Load live campus advisories and What's New updates from Firestore on mount when online
+  // Unified live sync: pulls fresh umak.edu.ph website posts + Firestore admin advisories
+  const syncLiveFeed = useCallback(
+    async (options?: { force?: boolean; showToast?: boolean }) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (options?.showToast) {
+          pushToast('Offline — showing cached advisories', 'info');
+        }
+        return;
+      }
+
+      if (options?.showToast) {
+        setIsRefreshingNews(true);
+      }
+
+      try {
+        const apiUrl = options?.force ? '/api/news?force=1' : '/api/news';
+        const [liveAnns, apiPayload] = await Promise.all([
+          fetchLiveAnnouncements(30),
+          fetch(apiUrl, { cache: 'no-store' })
+            .then(async (res) => {
+              if (!res.ok) return null;
+              return (await res.json()) as {
+                updatedAt?: string;
+                sourceLabel?: string;
+                items?: NewsItem[];
+              };
+            })
+            .catch(() => null),
+        ]);
+
+        const apiItems =
+          Array.isArray(apiPayload?.items) && apiPayload.items.length > 0
+            ? apiPayload.items
+            : null;
+        const base = apiItems ?? INITIAL_NEWS_ITEMS;
+        const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
+
+        setNewsItems(merged);
+        syncLiveNotifications(merged);
+        lastAutoSyncMsRef.current = Date.now();
+
+        const syncedAt = apiPayload?.updatedAt || new Date().toISOString();
+        setLastNewsSyncAt(syncedAt);
+        if (apiPayload?.sourceLabel) {
+          setNewsSyncSourceLabel(apiPayload.sourceLabel.replace(/^Live\s*·\s*/i, ''));
+        }
+
+        try {
+          window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
+          window.localStorage.setItem('umak-one-news-sync-at-v1', syncedAt);
+        } catch {
+          // ignore quota errors
+        }
+
+        if (options?.showToast) {
+          pushToast('Synced latest updates from umak.edu.ph', 'success');
+        }
+      } catch {
+        if (options?.showToast) {
+          pushToast('Offline — showing cached advisories', 'info');
+        }
+      } finally {
+        if (options?.showToast) {
+          window.setTimeout(() => setIsRefreshingNews(false), 320);
+        }
+      }
+    },
+    [pushToast, syncLiveNotifications]
+  );
+
+  const loadLiveAnnouncements = useCallback(async () => {
+    await syncLiveFeed({ force: false, showToast: false });
+  }, [syncLiveFeed]);
+
+  // Auto-sync live UMak website posts, advisories, and What's New on mount & reconnect
   useEffect(() => {
-    if (isOnline) {
-      void loadLiveAnnouncements();
-      void loadLiveAppUpdates();
-    }
-  }, [isOnline, loadLiveAnnouncements, loadLiveAppUpdates]);
+    if (!isOnline) return;
+    void syncLiveFeed({ force: false, showToast: false });
+    void loadLiveAppUpdates();
+  }, [isOnline, syncLiveFeed, loadLiveAppUpdates]);
+
+  // Keep app always fresh: auto re-sync when returning to foreground (5 min cooldown) or every 10 min
+  useEffect(() => {
+    if (!isOnline) return;
+    const FIVE_MIN = 5 * 60 * 1000;
+    const TEN_MIN = 10 * 60 * 1000;
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastAutoSyncMsRef.current >= FIVE_MIN) {
+        void syncLiveFeed({ force: false, showToast: false });
+        void loadLiveAppUpdates();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncLiveFeed({ force: false, showToast: false });
+        void loadLiveAppUpdates();
+      }
+    }, TEN_MIN);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+      window.clearInterval(interval);
+    };
+  }, [isOnline, syncLiveFeed, loadLiveAppUpdates]);
 
   const latestUpdate = appUpdates[0] ?? null;
   const hasUnseenUpdate = Boolean(latestUpdate && latestUpdate.id !== lastSeenUpdateId);
@@ -277,39 +375,11 @@ function AppContent() {
     }
   }, [latestUpdate, markUpdateSeen]);
 
-  // Network-first news refresh (combines Firestore live advisories + bundled/API feed)
+  // Manual Pull-to-Refresh & Refresh button handler
   const refreshNews = useCallback(async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      pushToast('Offline — showing cached advisories', 'info');
-      return;
-    }
-    setIsRefreshingNews(true);
-    try {
-      const [liveAnns, apiItems] = await Promise.all([
-        fetchLiveAnnouncements(30),
-        fetch('/api/news')
-          .then(async (res) => {
-            if (!res.ok) return null;
-            const data = (await res.json()) as { items?: NewsItem[] };
-            return Array.isArray(data.items) && data.items.length > 0 ? data.items : null;
-          })
-          .catch(() => null),
-      ]);
-      const base = apiItems ?? INITIAL_NEWS_ITEMS;
-      const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
-      setNewsItems(merged);
-      try {
-        window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
-      } catch {
-        // ignore quota errors
-      }
-      pushToast('Advisories updated', 'success');
-    } catch {
-      pushToast('Offline — showing cached advisories', 'info');
-    } finally {
-      window.setTimeout(() => setIsRefreshingNews(false), 320);
-    }
-  }, [pushToast]);
+    await syncLiveFeed({ force: true, showToast: true });
+    void loadLiveAppUpdates();
+  }, [syncLiveFeed, loadLiveAppUpdates]);
 
   const handleToggleFavorite = useCallback(
     (linkId: string) => {
@@ -487,6 +557,8 @@ function AppContent() {
                   newsItems={newsItems}
                   isRefreshing={isRefreshingNews}
                   isOnline={isOnline}
+                  lastSyncedAt={lastNewsSyncAt}
+                  syncSourceLabel={newsSyncSourceLabel}
                   onRefresh={refreshNews}
                 />
               )}

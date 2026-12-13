@@ -9,6 +9,8 @@ interface NewsScreenProps {
   newsItems: NewsItem[];
   isRefreshing: boolean;
   isOnline: boolean;
+  lastSyncedAt?: string | null;
+  syncSourceLabel?: string | null;
   onRefresh: () => Promise<void>;
 }
 
@@ -20,10 +22,19 @@ const NEWS_FILTERS: NewsCategory[] = [
   'Campus Life',
 ];
 
+function formatSyncTime(iso?: string | null): string | null {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
 export const NewsScreen: React.FC<NewsScreenProps> = ({
   newsItems,
   isRefreshing,
   isOnline,
+  lastSyncedAt = null,
+  syncSourceLabel = null,
   onRefresh,
 }) => {
   const language = useUmakStore((s) => s.language);
@@ -236,13 +247,24 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
         <section className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-900 dark:text-white">
-              Official UMak News Channels
+              Official UMak Website Sync
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Open live university bulletin boards directly in a new tab.
+              {isOnline && formatSyncTime(lastSyncedAt)
+                ? `Auto-synced from ${syncSourceLabel || 'umak.edu.ph'} · Updated ${formatSyncTime(lastSyncedAt)}`
+                : 'Auto-updates from umak.edu.ph whenever you are online.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <a
+              href={NEWS_SOURCES.officialHome}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/10 px-3.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/15 transition"
+            >
+              <span>umak.edu.ph</span>
+              <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+            </a>
             <a
               href={NEWS_SOURCES.announcements}
               target="_blank"

@@ -151,6 +151,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (notif.linkId) {
       const target = getLinkById(notif.linkId);
       if (target) onSelectLink(target);
+      return;
+    }
+    if (notif.externalUrl) {
+      onNavigateTab('news');
     }
   };
 

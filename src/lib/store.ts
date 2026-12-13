@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { Language } from '../data/i18n';
-import { INITIAL_NOTIFICATIONS, type AppNotification } from '../data/news';
+import { INITIAL_NOTIFICATIONS, type AppNotification, type NewsItem } from '../data/news';
 import { deriveStudentIdentity } from './umakLogic';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -109,6 +109,7 @@ export interface UmakState {
   toggleNotificationPref: (key: keyof NotificationPrefs) => void;
   markAllNotificationsRead: () => void;
   markNotificationRead: (id: string) => void;
+  syncLiveNotifications: (items: NewsItem[]) => void;
 }
 
 const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
@@ -408,6 +409,40 @@ export const useUmakStore = create<UmakState>()(
             n.id === id ? { ...n, unread: false } : n
           ),
         })),
+
+      syncLiveNotifications: (items) =>
+        set((state) => {
+          const liveItems = items
+            .filter(
+              (item) =>
+                item.id.startsWith('live-') ||
+                item.id.startsWith('umak-wp-') ||
+                item.id.startsWith('umak-rss-')
+            )
+            .slice(0, 3);
+          if (liveItems.length === 0) return state;
+
+          const existingById = new Map(state.notifications.map((n) => [n.id, n]));
+          const liveNotifs: AppNotification[] = liveItems.map((item) => {
+            const notifId = `umak-live-${item.id}`;
+            const prev = existingById.get(notifId);
+            return {
+              id: notifId,
+              title: item.title,
+              body: item.summary.slice(0, 140),
+              timeAgo: `${item.category} · ${item.date}`,
+              unread: prev ? prev.unread : true,
+              externalUrl: item.url,
+            };
+          });
+
+          const staticNotifs = state.notifications.filter(
+            (n) => !n.id.startsWith('umak-live-')
+          );
+          return {
+            notifications: [...liveNotifs, ...staticNotifs].slice(0, 8),
+          };
+        }),
     }),
     {
       name: 'umak-one-storage-v2',

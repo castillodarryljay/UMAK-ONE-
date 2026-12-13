@@ -13,6 +13,7 @@ export interface NewsItem {
 }
 
 export const NEWS_SOURCES = {
+  officialHome: 'https://www.umak.edu.ph/',
   announcements: 'https://www.umak.edu.ph/category/announcements/',
   admissionsAdvisories: 'https://www.umak.edu.ph/category/admissions-advisories/',
 };
@@ -94,6 +95,7 @@ export interface AppNotification {
   timeAgo: string;
   unread: boolean;
   linkId?: string;
+  externalUrl?: string;
 }
 
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INITIAL_NEWS_ITEMS } from './src/data/news';
 import { answerWithHeronBrain, type HeronChatTurn } from './src/lib/heronBrain';
-import { extractUmakIdWithGemini } from './src/lib/idExtractCore';
+import { fetchLiveUmakWebsiteNews } from './src/lib/umakLiveSync';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,15 +16,25 @@ const isProduction = process.env.NODE_ENV === 'production';
 async function createApp() {
   const app = express();
   const httpServer = createHttpServer(app);
-  app.use(express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
-  // Network-first cached News API endpoint for Workbox & Pull-to-Refresh
-  app.get('/api/news', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.json({
-      updatedAt: new Date().toISOString(),
-      items: INITIAL_NEWS_ITEMS,
-    });
+  // Live auto-updating UMak website feed (umak.edu.ph WP API / RSS / live index with 5-min cache)
+  app.get('/api/news', async (req, res) => {
+    try {
+      const force = req.query.force === '1';
+      const sync = await fetchLiveUmakWebsiteNews({ force });
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json(sync);
+    } catch {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json({
+        updatedAt: new Date().toISOString(),
+        source: 'bundled-fallback',
+        sourceLabel: 'Cached UMak Advisories',
+        liveCount: 0,
+        items: INITIAL_NEWS_ITEMS,
+      });
+    }
   });
 
   // Trained local UMak Heron endpoint (no external AI API key required)
@@ -64,17 +74,6 @@ async function createApp() {
     res.write(`data: ${JSON.stringify({ delta: reply.text })}\n\n`);
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
-  });
-
-  // Transient server-side UMak Student ID OCR & Headshot Box Extractor (never persists uploaded images)
-  app.post('/api/id-extract', async (req, res) => {
-    const body = req.body as { imageDataUrl?: unknown; side?: unknown };
-    const result = await extractUmakIdWithGemini(body?.imageDataUrl, body?.side);
-    if (result.ok) {
-      res.status(200).json({ ok: true, side: result.side, extracted: result.extracted });
-      return;
-    }
-    res.status(result.status).json({ ok: false, error: result.error });
   });
 
   if (!isProduction) {
