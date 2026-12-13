@@ -29,18 +29,14 @@
         backdrop-filter: blur(16px);
       }
       .badge {
-        width: 64px;
-        height: 64px;
+        display: block;
+        width: 72px;
+        height: 72px;
         margin: 0 auto 16px;
         border-radius: 18px;
-        background: rgba(250, 204, 21, 0.16);
+        object-fit: cover;
+        background: #0D204A;
         border: 1px solid rgba(250, 204, 21, 0.35);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 800;
-        font-size: 24px;
-        color: #FACC15;
       }
       h1 { margin: 0 0 8px; font-size: 22px; font-weight: 700; }
       p { margin: 0 0 24px; font-size: 14px; line-height: 1.55; color: #CBD5E1; }
@@ -59,7 +55,7 @@
   </head>
   <body>
     <main class="card">
-      <div class="badge" aria-hidden="true">U1</div>
+      <img src="/pwa-192x192.png" alt="UMak One logo" class="badge" />
       <h1>You are currently offline</h1>
       <p>
         UMak One keeps your Digital ID, saved favorites, and campus directory ready offline. Reconnect to open external UMak portals or ask Heron.
