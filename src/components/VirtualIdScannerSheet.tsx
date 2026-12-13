@@ -37,6 +37,7 @@ import {
   type CardQuad,
   type DetectedCardBounds,
 } from '../lib/virtualIdScanner';
+import { runOnDeviceBackIdOcr, runOnDeviceFrontIdOcr } from '../lib/umakIdOcr';
 import { resolveCollegeFromAcronym } from '../lib/umakIdPreset';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
@@ -249,6 +250,15 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         );
         setDraftDigitalImage(updated.digitalDataUrl);
         setDraftOriginalImage(updated.originalCroppedDataUrl);
+        try {
+          const updatedPortrait = await cropPortraitPhotoFromDataUrl(
+            updated.originalCroppedDataUrl,
+            updated.portraitBox
+          );
+          setDraftPortraitPhoto(updatedPortrait);
+        } catch {
+          // Non-fatal
+        }
         if (updated.qr?.valid && !draftQr) {
           setDraftQr(updated.qr.payload);
           setDraftQrSource('Auto-extracted from Cropped ID');
@@ -259,7 +269,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         }
         if (closeEditor) {
           setShowCornerEditor(false);
-          onToast('Corner crop applied!', 'success');
+          onToast('Corner crop & 1x1 portrait updated!', 'success');
         }
       } catch {
         setScanError('Could not update crop. Please try adjusting the corners again.');
@@ -384,6 +394,10 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       ? liveQrDetected
       : null;
 
+    const idFromQr = detectedQr
+      ? result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr)
+      : null;
+
     if (detectedQr) {
       setDraftQr(detectedQr);
       setDraftQrSource(
@@ -392,30 +406,56 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           : 'Auto-extracted from Uploaded UMak ID'
       );
       setReplaceAccountQr(true);
-      const idFromQr = result.qr?.extractedStudentNumber ?? extractStudentNumberFromQr(detectedQr);
       if (idFromQr) {
         setDraftStudentNumber(idFromQr);
       }
     }
 
-    setProcessingLabel('Extracting UMak ID details & 1x1 portrait photo...');
-    const extractRes = await extractUmakIdFromServer(result.rawSourceDataUrl, 'front');
+    // Immediately lock in our border-snapped 1x1 portrait from the straightened upright card
+    if (result.portraitDetected) {
+      try {
+        const borderPortrait = await cropPortraitPhotoFromDataUrl(
+          result.originalCroppedDataUrl,
+          result.portraitBox,
+          true
+        );
+        setDraftPortraitPhoto(borderPortrait);
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    // Send rawSourceDataUrl (full unclipped card) to Gemini for maximum verbatim letter accuracy
+    const extractInputUrl = result.rawSourceDataUrl;
+
+    setProcessingLabel('Extracting exact UMak ID details & 1x1 portrait...');
+    const extractRes = await extractUmakIdFromServer(extractInputUrl, 'front');
 
     if (extractRes.ok) {
       const ext = extractRes.extracted;
       if (ext.fullName) setDraftFullName(ext.fullName);
       if (ext.studentNumber) setDraftStudentNumber(ext.studentNumber);
-      if (ext.collegeAcronym) setDraftCollegeAcronym(ext.collegeAcronym);
-      if (ext.collegeFullName) setDraftCollegeFullName(ext.collegeFullName);
+      if (ext.collegeAcronym) {
+        setDraftCollegeAcronym(ext.collegeAcronym);
+        setDraftCollegeFullName(
+          ext.collegeFullName || resolveCollegeFromAcronym(ext.collegeAcronym).fullName
+        );
+      } else if (ext.collegeFullName) {
+        setDraftCollegeFullName(ext.collegeFullName);
+      }
       if (ext.program) setDraftProgram(ext.program);
 
-      try {
-        const portrait = ext.photoBox
-          ? await cropPortraitPhotoFromDataUrl(result.rawSourceDataUrl, ext.photoBox)
-          : await cropPortraitPhotoFromDataUrl(result.digitalDataUrl, null);
-        setDraftPortraitPhoto(portrait);
-      } catch {
-        // Non-fatal: student can still replace portrait photo manually
+      // Prefer pixel-locked dark-border detection (never clips head or includes student number);
+      // use Gemini photoBox when border wasn't auto-locked on-device.
+      if (!result.portraitDetected) {
+        try {
+          const portrait = ext.photoBox
+            ? await cropPortraitPhotoFromDataUrl(extractInputUrl, ext.photoBox, true)
+            : await cropPortraitPhotoFromDataUrl(result.originalCroppedDataUrl, result.portraitBox, false);
+          setDraftPortraitPhoto(portrait);
+        } catch {
+          // Non-fatal: student can still replace portrait photo manually
+        }
       }
 
       const extractedCount = [
@@ -437,17 +477,81 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           'Your ID photo was cropped. We could not clearly read the text — review or edit your UMak ID details below.'
         );
       }
-    } else {
-      // Offline or extractor unavailable: still crop standard UMak ID portrait zone from straightened card
+      return;
+    }
+
+    // Fallback when server OCR is unavailable (e.g. offline or static deploy without API key):
+    // Run 100% on-device OCR + border-locked 1x1 portrait crop right inside the browser!
+    if (!result.portraitDetected) {
       try {
-        const fallbackPortrait = await cropPortraitPhotoFromDataUrl(result.digitalDataUrl, null);
+        const fallbackPortrait = await cropPortraitPhotoFromDataUrl(
+          result.originalCroppedDataUrl,
+          result.portraitBox,
+          false
+        );
         setDraftPortraitPhoto(fallbackPortrait);
       } catch {
         // ignore
       }
+    }
+
+    setProcessingLabel('Reading UMak ID text on-device...');
+    try {
+      const localExt = await runOnDeviceFrontIdOcr(
+        result.originalCroppedDataUrl,
+        result.portraitBox,
+        idFromQr,
+        {
+          rawSourceDataUrl: result.rawSourceDataUrl,
+          cardBounds: {
+            x: result.bounds.x,
+            y: result.bounds.y,
+            width: result.bounds.width,
+            height: result.bounds.height,
+          },
+          needsRotate90: result.bounds.needsRotate90,
+        }
+      );
+
+      if (localExt.fullName) setDraftFullName(localExt.fullName);
+      if (localExt.studentNumber) setDraftStudentNumber(localExt.studentNumber);
+      if (localExt.collegeAcronym) {
+        setDraftCollegeAcronym(localExt.collegeAcronym);
+        setDraftCollegeFullName(
+          localExt.collegeFullName || resolveCollegeFromAcronym(localExt.collegeAcronym).fullName
+        );
+      }
+      if (localExt.program) setDraftProgram(localExt.program);
+
+      const localCount = [
+        localExt.fullName,
+        localExt.studentNumber,
+        localExt.collegeAcronym,
+        localExt.program,
+      ].filter(Boolean).length;
+
+      if (localCount >= 2) {
+        setScanNote(
+          detectedQr
+            ? 'UMak ID details, 1x1 portrait, and QR code were extracted on-device! Review below and tap Save.'
+            : 'UMak ID details and 1x1 portrait were extracted on-device! Review below and tap Save.'
+        );
+        onToast('Digitalized UMak ID extracted on-device!', 'success');
+      } else {
+        setScanNote(
+          detectedQr
+            ? 'School ID QR and 1x1 portrait extracted! Verify or complete any blurry text fields below.'
+            : '1x1 portrait cropped — review or complete your UMak ID details below.'
+        );
+        onToast(
+          detectedQr ? 'School ID QR & 1x1 photo ready! Review details.' : 'Photo captured — verify details below.',
+          'info'
+        );
+      }
+    } catch {
       setScanNote(
         detectedQr
-          ? `ID QR code detected! ${extractRes.error}`
+          ? 'School ID QR and 1x1 portrait extracted! Review or edit your UMak ID details below.'
           : extractRes.error
       );
       onToast(
@@ -535,11 +639,33 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           : 'Back of ID scanned — verify or type your emergency contact details below.'
       );
       onToast('Back of UMak ID extracted!', 'success');
-    } else if (detectedQrPayload) {
-      setScanNote('School ID QR code extracted from the back of your ID!');
-      onToast('School ID QR extracted!', 'success');
-    } else {
-      setScanNote(extractRes.error);
+      return;
+    }
+
+    // Automatic on-device Back ID OCR fallback when offline or static hosting
+    setProcessingLabel('Reading emergency contact on-device...');
+    try {
+      const localBack = await runOnDeviceBackIdOcr(backDataUrl);
+      if (localBack.emergencyName) setDraftEmergencyName(localBack.emergencyName);
+      if (localBack.emergencyAddress) setDraftEmergencyAddress(localBack.emergencyAddress);
+      if (localBack.emergencyContact) setDraftEmergencyPhone(localBack.emergencyContact);
+
+      if (localBack.emergencyName || localBack.emergencyContact) {
+        setScanNote('Emergency contact details were extracted on-device! Review below and tap Save.');
+        onToast('Back of UMak ID extracted on-device!', 'success');
+      } else if (detectedQrPayload) {
+        setScanNote('School ID QR code extracted from the back of your ID!');
+        onToast('School ID QR extracted!', 'success');
+      } else {
+        setScanNote('Back of ID scanned — verify or type your emergency contact details below.');
+      }
+    } catch {
+      if (detectedQrPayload) {
+        setScanNote('School ID QR code extracted from the back of your ID!');
+        onToast('School ID QR extracted!', 'success');
+      } else {
+        setScanNote(extractRes.error);
+      }
     }
   };
 

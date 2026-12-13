@@ -218,3 +218,281 @@ export function splitUmakIdDisplayName(fullName: string): { line1: string; line2
     line2: parts[parts.length - 1],
   };
 }
+
+const KNOWN_ACRONYM_LIST = Object.keys(KNOWN_UMAK_COLLEGES).sort((a, b) => b.length - a.length);
+
+/**
+ * Matches a noisy OCR string from the UMak ID slate band (e.g. "CCIS", "CC1S", "CCIS|", "CBFS")
+ * to the exact official UMak college acronym. Never shortens CCIS to CCS.
+ */
+export function matchKnownUmakCollegeAcronym(rawOcr: string): string {
+  const cleaned = rawOcr
+    .toUpperCase()
+    .replace(/[|!]/g, 'I')
+    .replace(/0/g, 'O')
+    .replace(/1/g, 'I')
+    .replace(/5/g, 'S')
+    .replace(/[^A-Z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return '';
+
+  // 1. Exact token match (longest first so CCIS always beats CCS!)
+  const tokens = cleaned.split(' ').filter((t) => t.length >= 2 && t.length <= 8);
+  for (const token of tokens) {
+    if (token in KNOWN_UMAK_COLLEGES) return token;
+  }
+
+  // 2. Substring match inside concatenated uppercase OCR (longest acronyms checked first)
+  const compact = cleaned.replace(/\s+/g, '');
+  for (const code of KNOWN_ACRONYM_LIST) {
+    if (compact.includes(code)) return code;
+  }
+
+  // 3. Single-character OCR typo tolerance (Levenshtein distance <= 1 for 4+ letter acronyms like CCIS/CBFS/CTHM)
+  const levenshtein = (a: string, b: string): number => {
+    const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
+      Array.from({ length: b.length + 1 }, () => 0)
+    );
+    for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        dp[i][j] =
+          a[i - 1] === b[j - 1]
+            ? dp[i - 1][j - 1]
+            : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+      }
+    }
+    return dp[a.length][b.length];
+  };
+
+  for (const token of tokens) {
+    if (token.length < 3) continue;
+    for (const code of KNOWN_ACRONYM_LIST) {
+      if (code.length >= 4 && Math.abs(token.length - code.length) <= 1 && levenshtein(token, code) <= 1) {
+        return code;
+      }
+    }
+  }
+
+  // 4. Fallback: clean 3-6 letter uppercase alpha token if clearly printed
+  const alphaToken = tokens.find((t) => /^[A-Z]{3,6}$/.test(t) && t !== 'UMAK' && t !== 'MAKATI');
+  return alphaToken ?? '';
+}
+
+const DEGREE_STARTER_RE =
+  /\b(BACHELOR|ASSOCIATE|MASTER|DOCTOR|DIPLOMA|SENIOR\s+HIGH|BS[A-Z]{1,5}|BA[A-Z]{1,4}|AB\s+[A-Z]|BS\s+[A-Z]|B\.S\.|B\.A\.)\b/i;
+
+const DEGREE_WORD_RE =
+  /\b(BACHELOR|SCIENCE|INFORMATION|TECHNOLOGY|COMPUTER|ACCOUNTANCY|BUSINESS|ADMINISTRATION|FINANCIAL|MANAGEMENT|MARKETING|TOURISM|HOSPITALITY|NURSING|PSYCHOLOGY|EDUCATION|ENGINEERING|PHARMACY|RADIOLOGIC|MULTIMEDIA|ARTS|LETTERS|GOVERNANCE|PUBLIC|POLICY|HUMAN|KINETICS|ASSOCIATE|MASTER|DOCTOR|DIPLOMA|LAW|JURIS|IN|OF)\b/i;
+
+const NOISE_LINE_RE =
+  /^(UNIVERSITY(\s+OF)?(\s+MAKATI)?|MAKATI|A\.?D\.?\s*1972|REPUBLIC|PHILIPPINES|STUDENT|ID)$/i;
+
+/**
+ * Parses raw on-device OCR text from the Front of a UMak Student ID into exact printed fields
+ * (college acronym, student number, exact uppercase full name with middle initial, exact degree program).
+ */
+export function parseUmakIdFrontOcrText(inputs: {
+  collegeText?: string;
+  studentNumberText?: string;
+  nameProgramText?: string;
+  fullCardText?: string;
+  fallbackStudentNumber?: string | null;
+}): ExtractedFrontIdDetails {
+  const combinedAll = [
+    inputs.collegeText ?? '',
+    inputs.studentNumberText ?? '',
+    inputs.nameProgramText ?? '',
+    inputs.fullCardText ?? '',
+  ].join('\n');
+
+  // 1. College Acronym (prefer dedicated slate-band OCR, then full-card text)
+  let collegeAcronym = matchKnownUmakCollegeAcronym(inputs.collegeText ?? '');
+  if (!collegeAcronym && inputs.fullCardText) {
+    collegeAcronym = matchKnownUmakCollegeAcronym(inputs.fullCardText);
+  }
+
+  // 2. Student Number (dedicated strip -> QR fallback -> combined OCR)
+  const extractIdNum = (text: string): string => {
+    const cleaned = text.toUpperCase().replace(/[^A-Z0-9\-\s]/g, ' ');
+    const alphaMatch = cleaned.match(/\b([A-Z]\d{7,10})\b/);
+    if (alphaMatch) return sanitizeStudentNumber(alphaMatch[1]);
+    // Common OCR digit confusions inside the 8-digit portion (O->0, I/L->1, S->5)
+    const fuzzyMatch = cleaned.match(/\b([A-Z])([0-9OILS]{7,9})\b/);
+    if (fuzzyMatch) {
+      const digits = fuzzyMatch[2].replace(/O/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5');
+      if (/^\d{7,9}$/.test(digits)) return sanitizeStudentNumber(fuzzyMatch[1] + digits);
+    }
+    const hyphenMatch = cleaned.match(/\b((?:[A-Z]-)?\d{4}-\d{4,6})\b/);
+    if (hyphenMatch) return sanitizeStudentNumber(hyphenMatch[1]);
+    return '';
+  };
+
+  const studentNumber =
+    extractIdNum(inputs.studentNumberText ?? '') ||
+    (inputs.fallbackStudentNumber ? sanitizeStudentNumber(inputs.fallbackStudentNumber) : '') ||
+    extractIdNum(combinedAll);
+
+  // 3. Clean lines from Name + Program strip (falling back to full card text)
+  const primaryText = (inputs.nameProgramText || inputs.fullCardText || '').trim();
+  const rawLines = primaryText
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/[|_=~`^*[\]{}<>]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((line) => {
+      if (line.length < 2) return false;
+      const upper = line.toUpperCase();
+      if (NOISE_LINE_RE.test(upper)) return false;
+      if (collegeAcronym && upper.replace(/[^A-Z]/g, '') === collegeAcronym) return false;
+      if (studentNumber && upper.replace(/[^A-Z0-9]/g, '').includes(studentNumber)) return false;
+      // Ignore pure numeric or mostly garbage symbol lines
+      const alphaCount = (upper.match(/[A-Z]/g) ?? []).length;
+      return alphaCount >= 2 && alphaCount / upper.length >= 0.45;
+    });
+
+  // Find where the degree program begins
+  let programStartIdx = rawLines.findIndex((line) => DEGREE_STARTER_RE.test(line));
+  if (programStartIdx === -1) {
+    // Fallback: look for consecutive lines rich in degree words (e.g. "SCIENCE IN", "INFORMATION", "TECHNOLOGY")
+    programStartIdx = rawLines.findIndex(
+      (line) =>
+        /\b(INFORMATION|TECHNOLOGY|COMPUTER|ACCOUNTANCY|NURSING|PSYCHOLOGY|ENGINEERING|MANAGEMENT|EDUCATION|HOSPITALITY|TOURISM)\b/i.test(
+          line
+        ) && !/^[A-Z]+\s+[A-Z]\.\s*$/i.test(line)
+    );
+  }
+
+  let nameLines: string[] = [];
+  let programLines: string[] = [];
+
+  if (programStartIdx >= 0) {
+    nameLines = rawLines.slice(0, programStartIdx);
+    programLines = rawLines.slice(programStartIdx);
+  } else {
+    // No explicit degree starter found: first 1-2 lines are name, remaining degree-like lines are program
+    nameLines = rawLines.slice(0, 2);
+    programLines = rawLines.slice(2).filter((line) => DEGREE_WORD_RE.test(line));
+  }
+
+  // Keep only the last 2 plausible name lines immediately above the degree program (filters out header noise)
+  const cleanNameLines = nameLines
+    .map((line) =>
+      line
+        .toUpperCase()
+        .replace(/[^A-Z.\-'\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((line) => line.length >= 2 && !NOISE_LINE_RE.test(line))
+    .slice(-2);
+
+  const fullName = cleanNameLines
+    .join(' ')
+    .replace(/\s+\./g, '.')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+
+  const program = programLines
+    .map((line) =>
+      line
+        .toUpperCase()
+        .replace(/[^A-Z0-9&\-/()\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((line) => line.length >= 2)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .replace(
+      /\b(TECHNOLOGY|SCIENCE|ACCOUNTANCY|MANAGEMENT|ADMINISTRATION|NURSING|EDUCATION|ENGINEERING|PSYCHOLOGY|HOSPITALITY|TOURISM|ARTS|LAW|STUDIES|POLICIES|POLICY|KINETICS)\s+[A-Z0-9]{1,3}$/i,
+      '$1'
+    )
+    .replace(/\bECHNOLOGY\b/g, 'TECHNOLOGY')
+    .trim()
+    .slice(0, 120);
+
+  // Infer CCIS if program clearly says Information Technology or Computer Science and band was glare-obscured
+  if (!collegeAcronym && /\b(INFORMATION TECHNOLOGY|COMPUTER SCIENCE|MULTIMEDIA COMPUTING)\b/i.test(program)) {
+    collegeAcronym = 'CCIS';
+  }
+
+  const resolved = collegeAcronym
+    ? resolveCollegeFromAcronym(collegeAcronym)
+    : { acronym: '', fullName: '' };
+
+  return {
+    fullName,
+    studentNumber,
+    collegeAcronym: resolved.acronym,
+    collegeFullName: resolved.fullName,
+    program,
+    photoBox: null,
+  };
+}
+
+/**
+ * Parses raw on-device OCR text from the Back of a UMak Student ID into
+ * exact IN CASE OF EMERGENCY contact fields (NAME, ADDRESS, CONTACT NO).
+ */
+export function parseUmakIdBackOcrText(rawText: string): ExtractedBackIdDetails {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  let emergencyName = '';
+  let emergencyAddress = '';
+  let emergencyContact = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const nameMatch = /^NAME\s*[:;\-]?\s*(.*)$/i.exec(line);
+    if (nameMatch && !emergencyName) {
+      emergencyName = (nameMatch[1] || lines[i + 1] || '').trim();
+      continue;
+    }
+
+    const addrMatch = /^ADDRESS\s*[:;\-]?\s*(.*)$/i.exec(line);
+    if (addrMatch && !emergencyAddress) {
+      const parts = [addrMatch[1].trim()].filter(Boolean);
+      let j = i + 1;
+      while (
+        j < lines.length &&
+        !/^(CONTACT|PHONE|TEL|STUDENT|SIGNATURE|THIS IS TO CERTIFY)/i.test(lines[j]) &&
+        parts.length < 2
+      ) {
+        parts.push(lines[j].trim());
+        j++;
+      }
+      emergencyAddress = parts.join(' ').trim();
+      continue;
+    }
+
+    const contactMatch = /^CONTACT\s*(?:NO\.?|NUMBER)?\s*[:;\-]?\s*(.*)$/i.exec(line);
+    if (contactMatch && !emergencyContact) {
+      emergencyContact = (contactMatch[1] || lines[i + 1] || '').trim();
+      continue;
+    }
+  }
+
+  // Fallback phone pattern scan if label was blurry
+  if (!emergencyContact) {
+    const phMatch = rawText.match(/(?:\+?63|0)\s*9\d{2}[\s\-]?\d{3}[\s\-]?\d{4}/);
+    if (phMatch) emergencyContact = phMatch[0].trim();
+  }
+
+  return normalizeExtractedBackDetails({
+    emergencyName,
+    emergencyAddress,
+    emergencyContact,
+  });
+}
+

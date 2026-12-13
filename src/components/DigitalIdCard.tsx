@@ -171,8 +171,8 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                       'radial-gradient(circle at 86% 14%, rgba(250, 204, 21, 0.22), transparent 46%), linear-gradient(135deg, #071433 0%, #0E2761 55%, #1D4ED8 100%)',
                   }}
                 >
-                  {/* Crisp Vertical CR80 UMak ID Card on Left (Digitalized Preset OR Raw Scanned Photo) */}
-                  <div className="relative h-full aspect-[54/85.6] shrink-0 overflow-hidden rounded-2xl bg-[#F4F7FB] ring-1 ring-white/30 shadow-lg">
+                  {/* Crisp Vertical UMak ID Card on Left (Official Uploaded Template Preset OR Raw Scanned Photo) */}
+                  <div className="relative h-full aspect-[2/3] shrink-0 overflow-hidden rounded-2xl bg-white ring-1 ring-white/30 shadow-lg">
                     {effectiveMode === 'preset' ? (
                       <UmakIdPresetCard
                         side="front"

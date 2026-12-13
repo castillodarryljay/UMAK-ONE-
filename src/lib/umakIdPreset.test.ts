@@ -2,15 +2,19 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clampPhotoBox,
+  matchKnownUmakCollegeAcronym,
   normalizeExtractedBackDetails,
   normalizeExtractedFrontDetails,
   parseGeminiJsonText,
+  parseUmakIdBackOcrText,
+  parseUmakIdFrontOcrText,
   resolveCollegeFromAcronym,
   splitUmakIdDisplayName,
 } from './umakIdPreset';
+import { detectUmakPortraitBox } from './umakIdPortrait';
 
 describe('umakIdPreset pure helpers', () => {
-  it('resolves known UMak college acronyms and full names accurately', () => {
+  it('resolves known UMak college acronyms and full names accurately without confusing CCIS with CCS', () => {
     const ccis = resolveCollegeFromAcronym('ccis');
     assert.equal(ccis.acronym, 'CCIS');
     assert.equal(ccis.fullName, 'College of Computing and Information Sciences');
@@ -20,6 +24,14 @@ describe('umakIdPreset pure helpers', () => {
 
     const fallback = resolveCollegeFromAcronym('');
     assert.equal(fallback.acronym, 'CCIS');
+  });
+
+  it('matches noisy OCR college acronyms accurately and preserves CCIS over CCS', () => {
+    assert.equal(matchKnownUmakCollegeAcronym('CCIS'), 'CCIS');
+    assert.equal(matchKnownUmakCollegeAcronym('CC1S'), 'CCIS');
+    assert.equal(matchKnownUmakCollegeAcronym('CC|S'), 'CCIS');
+    assert.equal(matchKnownUmakCollegeAcronym('  cbfs  '), 'CBFS');
+    assert.equal(matchKnownUmakCollegeAcronym('COAHS'), 'COAHS');
   });
 
   it('clamps normalized 0..1 and 0..1000 Gemini photo bounding boxes safely', () => {
@@ -54,6 +66,44 @@ describe('umakIdPreset pure helpers', () => {
     assert.ok(front.photoBox);
   });
 
+  it('parses on-device Front UMak ID OCR text verbatim preserving CCIS, middle initial, and full program', () => {
+    const parsed = parseUmakIdFrontOcrText({
+      collegeText: 'CCIS',
+      studentNumberText: 'A12549628',
+      nameProgramText: [
+        'DARRYL JAY T.',
+        'CASTILLO',
+        'BACHELOR OF',
+        'SCIENCE IN',
+        'INFORMATION',
+        'TECHNOLOGY',
+      ].join('\n'),
+    });
+
+    assert.equal(parsed.collegeAcronym, 'CCIS');
+    assert.equal(parsed.collegeFullName, 'College of Computing and Information Sciences');
+    assert.equal(parsed.studentNumber, 'A12549628');
+    assert.equal(parsed.fullName, 'DARRYL JAY T. CASTILLO');
+    assert.equal(parsed.program, 'BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY');
+  });
+
+  it('parses on-device Back UMak ID OCR emergency contact text accurately', () => {
+    const back = parseUmakIdBackOcrText(
+      [
+        'IN CASE OF EMERGENCY, CONTACT',
+        'NAME: MARIA CASTILLO',
+        'ADDRESS: 42 WEST REMBO',
+        'TAGUIG CITY',
+        'CONTACT NO: 0917 555 1234',
+        'Students Signature',
+      ].join('\n')
+    );
+
+    assert.equal(back.emergencyName, 'MARIA CASTILLO');
+    assert.equal(back.emergencyAddress, '42 WEST REMBO TAGUIG CITY');
+    assert.equal(back.emergencyContact, '0917 555 1234');
+  });
+
   it('normalizes extracted Back UMak ID emergency details cleanly', () => {
     const back = normalizeExtractedBackDetails({
       emergencyName: '  JANE DOE  ',
@@ -81,5 +131,77 @@ describe('umakIdPreset pure helpers', () => {
       line1: 'HERON',
       line2: '',
     });
+  });
+
+  it('detects the exact dark-bordered 1x1 portrait box strictly above the student number', () => {
+    const W = 540;
+    const H = 856;
+    const rgba = new Uint8ClampedArray(W * H * 4);
+    const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+      if (x < 0 || x >= W || y < 0 || y >= H) return;
+      const i = (y * W + x) * 4;
+      rgba[i] = r;
+      rgba[i + 1] = g;
+      rgba[i + 2] = b;
+      rgba[i + 3] = 255;
+    };
+
+    // White card background
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        setPx(x, y, 246, 248, 252);
+      }
+    }
+    // Navy header
+    for (let y = 0; y < 145; y++) {
+      for (let x = 0; x < W; x++) setPx(x, y, 18, 40, 88);
+    }
+    // Slate middle band
+    for (let y = 270; y < 385; y++) {
+      for (let x = 0; x < W; x++) setPx(x, y, 98, 110, 126);
+    }
+
+    // Crisp 1x1 portrait box shifted UP (simulating lanyard holder shift): x=250..495, y=168..410
+    const px1 = 250;
+    const py1 = 168;
+    const px2 = 495;
+    const py2 = 410;
+    for (let y = py1; y <= py2; y++) {
+      for (let x = px1; x <= px2; x++) {
+        const isBorder = x <= px1 + 2 || x >= px2 - 2 || y <= py1 + 2 || y >= py2 - 2;
+        if (isBorder) {
+          setPx(x, y, 22, 30, 48);
+        } else {
+          // White backdrop inside 1x1 photo
+          setPx(x, y, 250, 250, 250);
+        }
+      }
+    }
+    // Draw darker head & shoulders in the center of the 1x1 photo box
+    for (let y = py1 + 42; y <= py2 - 6; y++) {
+      for (let x = px1 + 68; x <= px2 - 68; x++) {
+        setPx(x, y, 130, 105, 92);
+      }
+    }
+    // Draw student number dark marks BELOW the photo box (y = 430..448)
+    for (let y = 430; y <= 448; y++) {
+      for (let x = 310; x <= 440; x += 6) {
+        setPx(x, y, 45, 55, 72);
+      }
+    }
+
+    const res = detectUmakPortraitBox(rgba, W, H);
+    assert.equal(res.detected, true);
+    const detX1 = res.box.x * W;
+    const detY1 = res.box.y * H;
+    const detX2 = (res.box.x + res.box.width) * W;
+    const detY2 = (res.box.y + res.box.height) * H;
+
+    // Must lock strictly INSIDE the dark border (within 10px) and STOP strictly ABOVE y=430 student number
+    assert.ok(detX1 >= px1 && detX1 <= px1 + 14, `detX1=${detX1}`);
+    assert.ok(detY1 >= py1 && detY1 <= py1 + 14, `detY1=${detY1}`);
+    assert.ok(detX2 <= px2 && detX2 >= px2 - 14, `detX2=${detX2}`);
+    assert.ok(detY2 <= py2 && detY2 >= py2 - 14, `detY2=${detY2}`);
+    assert.ok(detY2 < 425, `must exclude student number below y=425, got detY2=${detY2}`);
   });
 });

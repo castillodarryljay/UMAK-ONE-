@@ -1,5 +1,10 @@
 import jsQR from 'jsqr';
 import {
+  DEFAULT_UMAK_PORTRAIT_BOX,
+  detectUmakPortraitBox,
+} from './umakIdPortrait';
+import type { NormalizedBox } from './umakIdPreset';
+import {
   buildScanRegions,
   calculateScaledDimensions,
   computeVisibleCoverCrop,
@@ -37,6 +42,10 @@ export interface ProcessedSchoolIdResult {
   appliedRotation: 0 | 90 | 180 | 270;
   /** Decoded physical School ID QR code if detected on this image */
   qr: NormalizedQrResult | null;
+  /** Normalized 1x1 student portrait frame detected inside originalCroppedDataUrl / digitalDataUrl */
+  portraitBox: NormalizedBox;
+  /** True when the dark rectangular 1x1 portrait border was confidently located on-device */
+  portraitDetected: boolean;
 }
 
 /**
@@ -226,6 +235,21 @@ function runAutoCropAndDigitizePipeline(
   // Extract QR: try cropped & perspective-straightened card first (much easier for jsQR!), then full frame
   const qr = detectQrFromCanvas(digitalCanvas) ?? detectQrFromCanvas(sourceCanvas);
 
+  // Detect the exact dark-bordered 1x1 student portrait frame inside the straightened upright card
+  const origCtx = originalCanvas.getContext('2d', { willReadFrequently: true });
+  let portraitBox: NormalizedBox = { ...DEFAULT_UMAK_PORTRAIT_BOX };
+  let portraitDetected = false;
+  if (origCtx) {
+    const origData = origCtx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
+    const detected = detectUmakPortraitBox(
+      origData.data,
+      originalCanvas.width,
+      originalCanvas.height
+    );
+    portraitBox = detected.box;
+    portraitDetected = detected.detected;
+  }
+
   // Keep a crisp raw source copy in memory (not persisted to localStorage) for instant 4-corner dragging & rotation
   const rawDims = calculateScaledDimensions(sourceCanvas.width, sourceCanvas.height, 960);
   const rawCanvas = document.createElement('canvas');
@@ -246,6 +270,8 @@ function runAutoCropAndDigitizePipeline(
     autoCropped: bounds.detected,
     appliedRotation: initialRotation,
     qr,
+    portraitBox,
+    portraitDetected,
   };
 }
 
@@ -262,6 +288,8 @@ export async function recropSchoolIdFromQuad(
   digitalDataUrl: string;
   originalCroppedDataUrl: string;
   qr: NormalizedQrResult | null;
+  portraitBox: NormalizedBox;
+  portraitDetected: boolean;
 }> {
   const img = await loadImageFromSource(rawSourceDataUrl);
   const sourceCanvas = document.createElement('canvas');
@@ -280,11 +308,26 @@ export async function recropSchoolIdFromQuad(
   );
 
   const qr = shouldScanQr ? detectQrFromCanvas(digitalCanvas) : null;
+  const origCtx = originalCanvas.getContext('2d', { willReadFrequently: true });
+  let portraitBox: NormalizedBox = { ...DEFAULT_UMAK_PORTRAIT_BOX };
+  let portraitDetected = false;
+  if (origCtx) {
+    const origData = origCtx.getImageData(0, 0, originalCanvas.width, originalCanvas.height);
+    const detected = detectUmakPortraitBox(
+      origData.data,
+      originalCanvas.width,
+      originalCanvas.height
+    );
+    portraitBox = detected.box;
+    portraitDetected = detected.detected;
+  }
 
   return {
     digitalDataUrl: exportCompactJpeg(digitalCanvas),
     originalCroppedDataUrl: exportCompactJpeg(originalCanvas),
     qr,
+    portraitBox,
+    portraitDetected,
   };
 }
 
@@ -435,23 +478,24 @@ export async function fileToCompactDataUrl(
  */
 export async function cropPortraitPhotoFromDataUrl(
   sourceDataUrl: string,
-  box: { x: number; y: number; width: number; height: number } | null
+  box: { x: number; y: number; width: number; height: number } | null,
+  exactFrameFit = false
 ): Promise<string> {
   const img = await loadImageFromSource(sourceDataUrl);
   const naturalW = img.naturalWidth || img.width;
   const naturalH = img.naturalHeight || img.height;
 
-  // Fallback to standard vertical UMak ID 1x1 photo slot (middle-right) if box wasn't provided
-  const target = box ?? { x: 0.48, y: 0.23, width: 0.43, height: 0.31 };
+  // Fallback to calibrated vertical UMak ID 1x1 photo slot if box wasn't provided
+  const target = box ?? DEFAULT_UMAK_PORTRAIT_BOX;
 
   const sx = Math.max(0, Math.round(target.x * naturalW));
   const sy = Math.max(0, Math.round(target.y * naturalH));
   const sw = Math.max(24, Math.min(naturalW - sx, Math.round(target.width * naturalW)));
   const sh = Math.max(24, Math.min(naturalH - sy, Math.round(target.height * naturalH)));
 
-  // Export crisp, lightweight 1x1 portrait (~300x325px, ~18-32 KB)
-  const outW = 300;
-  const outH = 326;
+  // Export crisp, exact 1:1 square portrait (320x320px, ~18-30 KB) matching the UMak ID template box
+  const outW = 320;
+  const outH = 320;
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;
@@ -460,29 +504,33 @@ export async function cropPortraitPhotoFromDataUrl(
     throw new Error('Canvas unavailable.');
   }
 
-  ctx.fillStyle = '#F8FAFC';
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, outW, outH);
 
-  // Center-cover the detected box cleanly into the 1x1 portrait frame without distortion
-  const srcRatio = sw / sh;
-  const dstRatio = outW / outH;
   let cropX = sx;
   let cropY = sy;
   let cropW = sw;
   let cropH = sh;
-  if (srcRatio > dstRatio) {
-    cropW = Math.round(sh * dstRatio);
-    cropX = sx + Math.round((sw - cropW) / 2);
-  } else {
-    cropH = Math.round(sw / dstRatio);
-    cropY = sy + Math.round((sh - cropH) * 0.25); // slightly bias toward top of head
+
+  // When locked onto all 4 physical borders of the 1x1 photo square on a slightly stretched card warp,
+  // mapping the exact detected frame to 320x320 restores true 1:1 proportions without slicing head or shoulders!
+  if (!exactFrameFit) {
+    const srcRatio = sw / sh;
+    const dstRatio = outW / outH;
+    if (srcRatio > dstRatio) {
+      cropW = Math.round(sh * dstRatio);
+      cropX = sx + Math.round((sw - cropW) / 2);
+    } else {
+      cropH = Math.round(sw / dstRatio);
+      cropY = sy + Math.round((sh - cropH) * 0.08);
+    }
   }
 
-  ctx.filter = 'contrast(1.05) saturate(1.06) brightness(1.03)';
+  ctx.filter = 'contrast(1.04) saturate(1.05) brightness(1.03)';
   ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
   ctx.filter = 'none';
 
-  return canvas.toDataURL('image/jpeg', 0.86);
+  return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 export interface ServerFrontExtractResponse {
