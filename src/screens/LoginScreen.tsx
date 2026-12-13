@@ -17,7 +17,7 @@ interface LoginScreenProps {
 }
 
 const GoogleMark: React.FC = () => (
-  <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className="h-4.5 w-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
     <path
       fill="#4285F4"
       d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
@@ -58,85 +58,95 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-slate-50 dark:bg-[#060E21] pt-safe pb-safe">
-      {/* Hero Brand Panel (Top banner on mobile, left full-height panel on desktop) */}
-      <div
-        className="relative overflow-hidden lg:col-span-6 xl:col-span-6 flex flex-col justify-between px-6 py-10 sm:px-10 lg:px-14 lg:py-14 text-white rounded-b-[36px] lg:rounded-b-none lg:rounded-r-[44px]"
+    <div className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-slate-50 dark:bg-[#060E21] pb-safe">
+      {/* Compact Brand Header on Mobile/Tablet, Full Split Hero Panel on Desktop (lg+) */}
+      <header
+        className="relative overflow-hidden lg:col-span-6 flex flex-col justify-between px-5 pt-[calc(1.25rem+env(safe-area-inset-top,0px))] pb-6 sm:px-8 sm:pt-7 sm:pb-7 lg:px-14 lg:py-12 text-white rounded-b-[28px] lg:rounded-b-none lg:rounded-r-[40px] shrink-0"
         style={{
           background:
-            'radial-gradient(circle at 84% 18%, rgba(250, 204, 21, 0.28), transparent 44%), linear-gradient(150deg, #0B1F4B 0%, #163787 52%, #1D4ED8 100%)',
+            'radial-gradient(circle at 86% 18%, rgba(250, 204, 21, 0.28), transparent 44%), linear-gradient(150deg, #0B1F4B 0%, #163787 52%, #1D4ED8 100%)',
         }}
       >
         <div className="mx-auto lg:mx-0 w-full max-w-md lg:max-w-lg">
+          {/* Compact Mobile & Desktop Brand Bar */}
           <div className="flex items-center gap-3">
-            <HeronBadgeSvg className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl shadow-lg" />
-            <div>
-              <p className="text-xs font-semibold tracking-widest text-[#FEF08A] uppercase">
+            <HeronBadgeSvg className="h-10 w-10 sm:h-11 sm:w-11 lg:h-14 lg:w-14 shrink-0 rounded-xl lg:rounded-2xl shadow-md" />
+            <div className="min-w-0">
+              <p className="text-[10.5px] lg:text-xs font-semibold tracking-widest text-[#FEF08A] uppercase leading-none">
                 Aim High, UMak
               </p>
-              <p className="text-lg font-extrabold tracking-tight">UMak One</p>
+              <p className="mt-0.5 text-lg lg:text-xl font-extrabold tracking-tight leading-tight">
+                UMak One
+              </p>
             </div>
           </div>
 
-          <h1 className="mt-6 lg:mt-10 text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-balance">
-            Your University of Makati companion, synced everywhere
-          </h1>
-          <p className="mt-3 text-sm sm:text-base text-blue-100/90 leading-relaxed">
-            Sign in with your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google Workspace account to connect TBL Hub, UMak Email, cloud-synced favorites, and your offline QR Digital ID.
+          {/* Mobile/Tablet concise subline (keeps header sleek and compact) */}
+          <p className="mt-3 text-xs sm:text-sm text-blue-100/90 leading-relaxed lg:hidden">
+            Connect your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google account for TBL Hub, UMak Email, and cloud-synced portals.
           </p>
 
-          {/* Desktop Feature Highlights */}
-          <div className="hidden lg:grid grid-cols-1 gap-3.5 mt-10">
-            {[
-              {
-                icon: BookMarked,
-                title: 'Ready for TBL Hub & UMak Gmail',
-                desc: 'Connect your @umak.edu.ph Google account for 1-tap inbox routing and portal helpers.',
-              },
-              {
-                icon: Cloud,
-                title: 'Cloud Synced via Firebase',
-                desc: 'Your Digital ID details, pinned portals, and preferences sync seamlessly across phone and laptop.',
-              },
-              {
-                icon: IdCard,
-                title: 'Offline-First Digital Pass',
-                desc: 'Keep your QR ID, campus directory, and saved links accessible even without Wi-Fi.',
-              },
-            ].map(({ icon: Icon, title, desc }) => (
-              <div
-                key={title}
-                className="flex items-start gap-3.5 rounded-2xl bg-white/8 border border-white/12 p-4 backdrop-blur-md"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-[#0B1F4B]">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+          {/* Desktop Rich Hero Copy & Highlights */}
+          <div className="hidden lg:block">
+            <h1 className="mt-9 text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight text-balance">
+              Your University of Makati companion, synced everywhere
+            </h1>
+            <p className="mt-3 text-sm xl:text-base text-blue-100/90 leading-relaxed">
+              Sign in with your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google Workspace account to connect TBL Hub, UMak Email, cloud-synced favorites, and your offline QR Digital ID.
+            </p>
+
+            <div className="grid grid-cols-1 gap-3 mt-8">
+              {[
+                {
+                  icon: BookMarked,
+                  title: 'Ready for TBL Hub & UMak Gmail',
+                  desc: 'Connect your @umak.edu.ph Google account for 1-tap inbox routing and portal helpers.',
+                },
+                {
+                  icon: Cloud,
+                  title: 'Cloud Synced via Firebase',
+                  desc: 'Your Digital ID details, pinned portals, and preferences sync seamlessly across phone and laptop.',
+                },
+                {
+                  icon: IdCard,
+                  title: 'Offline-First Digital Pass',
+                  desc: 'Keep your QR ID, campus directory, and saved links accessible even without Wi-Fi.',
+                },
+              ].map(({ icon: Icon, title, desc }) => (
+                <div
+                  key={title}
+                  className="flex items-start gap-3.5 rounded-2xl bg-white/8 border border-white/12 p-3.5 backdrop-blur-md"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FACC15] text-[#0B1F4B]">
+                    <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-white">{title}</p>
+                    <p className="mt-0.5 text-xs text-blue-100/85 leading-relaxed">{desc}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-white">{title}</p>
-                  <p className="mt-0.5 text-xs text-blue-100/85 leading-relaxed">{desc}</p>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
 
-        <p className="hidden lg:block text-xs text-blue-100/70 pt-8">
+        <p className="hidden lg:block text-xs text-blue-100/70 pt-6">
           UMak One is an unofficial student project built for University of Makati Herons.
         </p>
-      </div>
+      </header>
 
-      {/* Auth Panel (Centered on desktop, stacked seamlessly on mobile) */}
-      <main className="lg:col-span-6 xl:col-span-6 flex flex-1 items-center justify-center px-4 sm:px-6 -mt-7 lg:mt-0 pb-10 lg:py-12">
+      {/* Auth Panel — Clean spacing, zero overlap with header, always scrollable */}
+      <main className="relative z-10 lg:col-span-6 flex flex-1 items-start lg:items-center justify-center px-4 sm:px-6 pt-5 pb-10 lg:py-10">
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28 }}
-          className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-6 sm:p-7 shadow-xl space-y-5"
+          transition={{ duration: 0.24 }}
+          className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 sm:p-7 shadow-lg space-y-5"
         >
           <div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Sign in to UMak One
-            </h2>
+            </h1>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Recommended for TBL Hub, UMak Gmail, and cross-device cloud sync.
             </p>
@@ -148,9 +158,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               type="button"
               disabled={isSigningIn}
               onClick={() => void onGoogleSignIn(true)}
-              className="flex w-full min-h-[52px] items-center justify-center gap-3 rounded-2xl bg-[#1D4ED8] px-5 text-sm font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+              className="flex w-full min-h-[50px] items-center justify-center gap-3 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white">
                 <GoogleMark />
               </span>
               <span>
@@ -162,15 +172,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               type="button"
               disabled={isSigningIn}
               onClick={() => void onGoogleSignIn(false)}
-              className="flex w-full min-h-[46px] items-center justify-center gap-2.5 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+              className="flex w-full min-h-[46px] items-center justify-center gap-2.5 rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.98] transition whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               <GoogleMark />
-              <span>Use another Google account (Applicants / Alumni)</span>
+              <span>Use another Google account</span>
             </button>
           </div>
 
           {/* Divider */}
-          <div className="relative flex items-center py-1">
+          <div className="relative flex items-center py-0.5">
             <div className="flex-1 border-t border-slate-200 dark:border-white/10" />
             <span className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
               Or continue offline
@@ -179,7 +189,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
 
           {/* Offline Student Number Login */}
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             <div>
               <label
                 htmlFor="student-number-input"
@@ -199,7 +209,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 placeholder="e.g. K12345678"
                 aria-invalid={!!error}
                 aria-describedby={error ? 'student-number-error' : 'student-number-hint'}
-                className="w-full min-h-[48px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
               />
               {error ? (
                 <p
@@ -233,7 +243,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 placeholder="e.g. Juan Dela Cruz"
-                className="w-full min-h-[48px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
+                className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
               />
             </div>
 

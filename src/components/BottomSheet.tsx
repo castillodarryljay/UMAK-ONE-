@@ -1,6 +1,21 @@
 import React, { useEffect } from 'react';
-import { AnimatePresence, motion, type PanInfo } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
 import { X } from 'lucide-react';
+
+// Reference-counted body scroll lock prevents overlapping sheets from leaving body stuck hidden
+let activeScrollLocks = 0;
+
+function lockBodyScroll() {
+  activeScrollLocks += 1;
+  document.body.style.overflow = 'hidden';
+}
+
+function unlockBodyScroll() {
+  activeScrollLocks = Math.max(0, activeScrollLocks - 1);
+  if (activeScrollLocks === 0) {
+    document.body.style.overflow = '';
+  }
+}
 
 interface BottomSheetProps {
   open: boolean;
@@ -21,17 +36,18 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   footer,
   maxWidthClass = 'md:max-w-xl',
 }) => {
+  const dragControls = useDragControls();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
+      unlockBodyScroll();
     };
   }, [open, onClose]);
 
@@ -45,7 +61,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={title || 'Details sheet'}
@@ -60,26 +76,32 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             className="fixed inset-0 bg-[#060E21]/60 backdrop-blur-sm"
           />
 
-          {/* Sheet panel */}
+          {/* Sheet panel — dragListener={false} so inner content scrolls natively on touch & desktop */}
           <motion.div
             initial={{ y: '100%', opacity: 0.9 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.9 }}
             transition={{ type: 'spring', damping: 30, stiffness: 340 }}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={handleDragEnd}
             className={`relative z-10 flex w-full ${maxWidthClass} max-h-[88dvh] flex-col rounded-t-3xl md:rounded-3xl bg-white/95 dark:bg-[#0B1733]/95 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden`}
           >
-            {/* Drag Handle */}
-            <div className="flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
+            {/* Drag Handle (only handle initiates swipe-down dismiss so body always scrolls smoothly) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex justify-center pt-3 pb-1.5 cursor-grab active:cursor-grabbing touch-none shrink-0"
+              aria-hidden="true"
+            >
               <div className="h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-600" />
             </div>
 
             {/* Header */}
             {(title || subtitle) && (
-              <div className="flex items-start justify-between gap-4 px-5 pt-2 pb-3 border-b border-slate-100 dark:border-white/10">
+              <div className="flex items-start justify-between gap-4 px-5 pt-1.5 pb-3 border-b border-slate-100 dark:border-white/10 shrink-0">
                 <div className="min-w-0">
                   {title && (
                     <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
@@ -96,7 +118,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close sheet"
-                  className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.95] transition"
+                  className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.95] transition cursor-pointer"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -104,11 +126,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             )}
 
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+              {children}
+            </div>
 
             {/* Pinned Footer */}
             {footer && (
-              <div className="border-t border-slate-100 dark:border-white/10 bg-white/90 dark:bg-[#0B1733]/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
+              <div className="shrink-0 border-t border-slate-100 dark:border-white/10 bg-white/90 dark:bg-[#0B1733]/95 px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
                 {footer}
               </div>
             )}

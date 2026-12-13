@@ -85,10 +85,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       onOpenOffice();
       return;
     }
-    if (item.type === 'news' && item.url) {
-      window.open(item.url, '_blank', 'noopener,noreferrer');
-      onClose();
-    }
   };
 
   const renderIcon = (type: GlobalSearchResult['type']) => {
@@ -171,7 +167,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             )}
 
             {/* Results */}
-            <div className="flex-1 overflow-y-auto p-2">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-2">
               {results.length === 0 ? (
                 <div className="px-6 py-12 text-center">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -185,29 +181,57 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 <ul className="space-y-1">
                   {results.map((item) => (
                     <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelect(item)}
-                        className="flex w-full min-h-[56px] items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-slate-100/90 dark:hover:bg-white/10 active:scale-[0.99] transition cursor-pointer"
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10">
-                            {renderIcon(item.type)}
+                      {item.type === 'news' && item.url ? (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={onClose}
+                          className="flex w-full min-h-[56px] items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-slate-100/90 dark:hover:bg-white/10 active:scale-[0.99] transition cursor-pointer"
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10">
+                              {renderIcon(item.type)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                {item.title}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {item.badge} · {item.subtitle}
+                              </p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                              {item.title}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                              {item.badge} · {item.subtitle}
-                            </p>
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0 text-slate-400"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSelect(item)}
+                          className="flex w-full min-h-[56px] items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-slate-100/90 dark:hover:bg-white/10 active:scale-[0.99] transition cursor-pointer"
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10">
+                              {renderIcon(item.type)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                {item.title}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {item.badge} · {item.subtitle}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                        <ArrowUpRight
-                          className="h-4 w-4 shrink-0 text-slate-400"
-                          aria-hidden="true"
-                        />
-                      </button>
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0 text-slate-400"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

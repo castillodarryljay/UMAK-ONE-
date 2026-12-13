@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Sparkles, WifiOff } from 'lucide-react';
 import { AskHeronSheet } from './components/AskHeronSheet';
@@ -103,8 +103,12 @@ function AppContent() {
     syncStudentIdentity,
   } = useFirebaseSync(pushToast);
 
-  // Support ?autostart=1, ?screen=login, and PWA manifest shortcut deep links
+  // Support ?autostart=1, ?screen=login, and PWA manifest shortcut deep links (once on mount)
+  const hasHandledQueryRef = useRef(false);
   useEffect(() => {
+    if (hasHandledQueryRef.current) return;
+    hasHandledQueryRef.current = true;
+
     const params = new URLSearchParams(window.location.search);
     if (params.get('screen') === 'login') {
       if (!hasCompletedOnboarding) {

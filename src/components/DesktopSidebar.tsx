@@ -62,7 +62,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   return (
     <aside
       aria-label="Desktop navigation sidebar"
-      className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-64 xl:w-72 flex-col justify-between border-r border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-[#08132B]/92 backdrop-blur-xl px-4 py-5"
+      className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-64 xl:w-72 flex-col justify-between overflow-y-auto overscroll-contain border-r border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-[#08132B]/92 backdrop-blur-xl px-4 py-5"
     >
       <div className="space-y-6">
         {/* Brand Header */}
