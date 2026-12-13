@@ -147,22 +147,8 @@ export const UmakIdPresetCard: React.FC<UmakIdPresetCardProps> = React.memo(
             </p>
           </div>
 
-          {/* University President Signatory */}
+          {/* University President Name Only */}
           <div className="relative z-10 text-center">
-            <svg
-              viewBox="0 0 120 34"
-              aria-hidden="true"
-              className="mx-auto text-[#1B365D] h-[9cqw] w-[32cqw]"
-              fill="none"
-            >
-              <path
-                d="M28 28 C30 10, 42 3, 52 7 C57 10, 45 20, 35 20 C48 20, 62 18, 72 19 C78 19, 86 15, 96 10"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
             <p className="font-extrabold tracking-[0.01em] text-[#1B365D] text-[3.25cqw]">
               Prof. ELYXZUR C. RAMOS, Ph. D., CESE
             </p>
