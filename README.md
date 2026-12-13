@@ -6,7 +6,8 @@
 - **UMak Google Sign-In & Firebase Cloud Sync**: Sign in with your `@umak.edu.ph` Google Workspace account via Firebase Authentication to sync your Digital ID details, pinned favorites, recents, and preferences across devices, plus 1-tap helpers for account-gated portals like **TBL Hub** and **UMak Gmail**. Also supports offline guest sign-in with your student number.
 - **Installable PWA**: Full Web App Manifest (`standalone`, `en-PH`), custom royal-blue & yellow Heron SVG/PNG icons (`192×192`, `512×512`, maskable `512×512`, `180×180` Apple touch icon), app shortcuts (Enrollment, Scan to Pay, Grades, TBL Hub), Workbox service worker, offline banner, and prompt-based update toast.
 - **Responsive Native-App Feel**: Adaptive navigation (floating glass bottom tab bar on mobile/tablet, sleek persistent left sidebar on desktop `>=1024px`), collapsing headers with scroll-linked blur, spring bottom sheets, 3D-flip Digital ID card with offline QR matrix, pull-to-refresh, dark mode, English/Filipino switcher, and `prefers-reduced-motion` support.
-- **Ask Heron AI**: Grounded streaming Gemini assistant (`/api/heron`) that answers UMak questions strictly from the app's curated data, includes clickable official links, and handles offline states gracefully.
+- **Ask Heron Offline-Ready AI**: Built-in, multi-intent trained UMak AI brain (`src/lib/heronBrain.ts`) with English & Filipino/Taglish understanding, fuzzy typo recovery, live Philippine Time Scan to Pay status, clickable official links, and contextual follow-up suggestions. Runs 100% locally with zero external API keys — works instantaneously both online and completely offline.
+- **Full Offline PWA Support**: Precached app shell via Workbox, offline IndexedDB Firestore persistence, cached advisories in localStorage, offline Digital ID QR code, offline Ask Heron, and automatic offline status banner.
 
 ---
 
@@ -31,9 +32,8 @@ This repository includes ready-to-deploy Vercel serverless functions (`/api/hero
 2. Import the project at [vercel.com/new](https://vercel.com/new).
 3. Framework Preset: **Vite** (`Build Command: npm run build`, `Output Directory: dist`).
 
-### 2. Configure Environment Variables on Vercel
-Under **Project Settings → Environment Variables**, add:
-- `GEMINI_API_KEY`: Your Gemini API key (required for `/api/heron` streaming AI assistant).
+### 2. Zero External AI API Keys Needed
+Ask Heron runs entirely on UMak One's built-in trained knowledge engine (`src/lib/heronBrain.ts`) with no external LLM keys required, so deployment on Vercel works out of the box without configuring `GEMINI_API_KEY`.
 
 ### 3. Authorize Your Vercel Domain in Firebase (Required for Google Sign-In)
 After Vercel assigns your production URL (e.g. `umak-one.vercel.app` or your custom domain):

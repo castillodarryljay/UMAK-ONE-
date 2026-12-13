@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Sparkles, WifiOff } from 'lucide-react';
 import { AskHeronSheet } from './components/AskHeronSheet';
@@ -17,30 +17,13 @@ import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
 import { useUmakStore, type TabKey } from './lib/store';
+import CampusScreen from './screens/CampusScreen';
+import HomeScreen from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
+import NewsScreen from './screens/NewsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
-
-// Lazy-loaded main screens to keep initial bundle lean
-const HomeScreen = lazy(() => import('./screens/HomeScreen'));
-const ServicesScreen = lazy(() => import('./screens/ServicesScreen'));
-const CampusScreen = lazy(() => import('./screens/CampusScreen'));
-const NewsScreen = lazy(() => import('./screens/NewsScreen'));
-const ProfileScreen = lazy(() => import('./screens/ProfileScreen'));
-
-const ScreenSkeleton: React.FC = () => (
-  <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-28 space-y-5" aria-busy="true">
-    <div className="h-9 w-48 rounded-2xl bg-slate-200 dark:bg-white/10 animate-pulse" />
-    <div className="h-48 w-full rounded-3xl bg-slate-200/80 dark:bg-white/8 animate-pulse" />
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      {[1, 2, 3, 4].map((i) => (
-        <div
-          key={i}
-          className="h-24 rounded-2xl bg-slate-200/70 dark:bg-white/8 animate-pulse"
-        />
-      ))}
-    </div>
-  </div>
-);
+import ProfileScreen from './screens/ProfileScreen';
+import ServicesScreen from './screens/ServicesScreen';
 
 function AppContent() {
   const {
@@ -74,7 +57,20 @@ function AppContent() {
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [heronOpen, setHeronOpen] = useState(false);
-  const [newsItems, setNewsItems] = useState<NewsItem[]>(INITIAL_NEWS_ITEMS);
+  const [newsItems, setNewsItems] = useState<NewsItem[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('umak-one-cached-news-v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as NewsItem[];
+        }
+      }
+    } catch {
+      // ignore storage errors and fall back to bundled advisories
+    }
+    return INITIAL_NEWS_ITEMS;
+  });
   const [isRefreshingNews, setIsRefreshingNews] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -175,8 +171,12 @@ function AppContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Network-first news refresh (backed by Workbox NetworkFirst cache on /api/news)
+  // Network-first news refresh (backed by Workbox NetworkFirst cache + localStorage persistence)
   const refreshNews = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      pushToast('Offline — showing cached advisories', 'info');
+      return;
+    }
     setIsRefreshingNews(true);
     try {
       const res = await fetch('/api/news');
@@ -184,6 +184,11 @@ function AppContent() {
         const data = (await res.json()) as { items?: NewsItem[] };
         if (Array.isArray(data.items) && data.items.length > 0) {
           setNewsItems(data.items);
+          try {
+            window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(data.items));
+          } catch {
+            // ignore quota errors
+          }
           pushToast('Advisories updated', 'success');
         }
       }
@@ -322,67 +327,65 @@ function AppContent() {
           )}
         </AnimatePresence>
 
-        {/* Active Screen */}
+        {/* Active Screen (eagerly bundled so all tabs work instantaneously offline) */}
         <div className="flex-1 min-w-0">
-          <Suspense fallback={<ScreenSkeleton />}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18 }}
-              >
-                {activeTab === 'home' && (
-                  <HomeScreen
-                    newsItems={newsItems}
-                    onOpenSearch={() => setSearchOpen(true)}
-                    onSelectLink={handleSelectLink}
-                    onNavigateTab={handleSelectTab}
-                    onToast={pushToast}
-                    onGoogleSignIn={() => void handleGoogleSignIn(true)}
-                    isSigningIn={isSigningIn}
-                    onClearRecents={handleClearRecents}
-                  />
-                )}
-                {activeTab === 'services' && (
-                  <ServicesScreen
-                    onSelectLink={handleSelectLink}
-                    onOpenSearch={() => setSearchOpen(true)}
-                    onToast={pushToast}
-                    onToggleFavorite={handleToggleFavorite}
-                  />
-                )}
-                {activeTab === 'campus' && (
-                  <CampusScreen
-                    onOpenSearch={() => setSearchOpen(true)}
-                    externalSelectedUnit={selectedCampusUnit}
-                    onClearExternalUnit={() => setSelectedCampusUnit(null)}
-                  />
-                )}
-                {activeTab === 'news' && (
-                  <NewsScreen
-                    newsItems={newsItems}
-                    isRefreshing={isRefreshingNews}
-                    isOnline={isOnline}
-                    onRefresh={refreshNews}
-                  />
-                )}
-                {activeTab === 'profile' && (
-                  <ProfileScreen
-                    onSelectLink={handleSelectLink}
-                    onToast={pushToast}
-                    onToggleFavorite={handleToggleFavorite}
-                    onPreferencesChanged={syncPreferences}
-                    onIdentityChanged={syncStudentIdentity}
-                    onGoogleSignIn={handleGoogleSignIn}
-                    isSigningIn={isSigningIn}
-                    onSignOut={handleSignOutAll}
-                  />
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </Suspense>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18 }}
+            >
+              {activeTab === 'home' && (
+                <HomeScreen
+                  newsItems={newsItems}
+                  onOpenSearch={() => setSearchOpen(true)}
+                  onSelectLink={handleSelectLink}
+                  onNavigateTab={handleSelectTab}
+                  onToast={pushToast}
+                  onGoogleSignIn={() => void handleGoogleSignIn(true)}
+                  isSigningIn={isSigningIn}
+                  onClearRecents={handleClearRecents}
+                />
+              )}
+              {activeTab === 'services' && (
+                <ServicesScreen
+                  onSelectLink={handleSelectLink}
+                  onOpenSearch={() => setSearchOpen(true)}
+                  onToast={pushToast}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              )}
+              {activeTab === 'campus' && (
+                <CampusScreen
+                  onOpenSearch={() => setSearchOpen(true)}
+                  externalSelectedUnit={selectedCampusUnit}
+                  onClearExternalUnit={() => setSelectedCampusUnit(null)}
+                />
+              )}
+              {activeTab === 'news' && (
+                <NewsScreen
+                  newsItems={newsItems}
+                  isRefreshing={isRefreshingNews}
+                  isOnline={isOnline}
+                  onRefresh={refreshNews}
+                />
+              )}
+              {activeTab === 'profile' && (
+                <ProfileScreen
+                  onSelectLink={handleSelectLink}
+                  onToast={pushToast}
+                  onToggleFavorite={handleToggleFavorite}
+                  onPreferencesChanged={syncPreferences}
+                  onIdentityChanged={syncStudentIdentity}
+                  onGoogleSignIn={handleGoogleSignIn}
+                  isSigningIn={isSigningIn}
+                  onSignOut={handleSignOutAll}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
 

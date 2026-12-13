@@ -70,11 +70,11 @@ export const COPY = {
     },
     heron: {
       title: 'Ask Heron',
-      subtitle: 'UMak Student Assistant',
+      subtitle: 'Trained UMak AI · Works Offline',
       placeholder: 'Ask about OLEA, Scan to Pay, Registrar, forms...',
-      offlineTitle: 'Heron needs internet',
+      offlineTitle: 'Offline Mode Active',
       offlineBody:
-        'Connect to Wi-Fi or mobile data to chat with Heron. Your Digital ID, saved favorites, and directory still work offline.',
+        'Heron is trained directly inside UMak One and answers all your UMak questions even without internet.',
       suggested: [
         'How do I log in to OLEA?',
         'What are Scan to Pay hours?',
@@ -82,7 +82,7 @@ export const COPY = {
         'How do I request a TOR?',
       ],
     },
-    offlineBanner: 'You are offline — saved portals, ID, and directory remain available.',
+    offlineBanner: 'You are offline — Digital ID, Ask Heron, directory & saved portals remain available.',
     updateBanner: 'New version available.',
     updateAction: 'Refresh',
   },
@@ -155,11 +155,11 @@ export const COPY = {
     },
     heron: {
       title: 'Tanungin si Heron',
-      subtitle: 'Katulong ng Estudyanteng UMak',
+      subtitle: 'Sinanay na UMak AI · Gumagana Offline',
       placeholder: 'Magtanong tungkol sa OLEA, Scan to Pay, Registrar...',
-      offlineTitle: 'Kailangan ni Heron ng internet',
+      offlineTitle: 'Gumagana sa Offline Mode',
       offlineBody:
-        'Kumonekta sa Wi-Fi o mobile data para makipag-usap kay Heron. Gumagana pa rin offline ang iyong Digital ID at mga paborito.',
+        'Naka-train si Heron sa loob ng UMak One kaya masasagot niya ang mga tanong mo kahit walang internet.',
       suggested: [
         'Paano mag-login sa OLEA?',
         'Anong oras bukas ang Scan to Pay?',
@@ -167,7 +167,7 @@ export const COPY = {
         'Paano mag-request ng TOR?',
       ],
     },
-    offlineBanner: 'Ikaw ay offline — gumagana pa rin ang iyong ID, mga paborito, at direktoryo.',
+    offlineBanner: 'Ikaw ay offline — gumagana pa rin ang Digital ID, Tanungin si Heron, mga paborito, at direktoryo.',
     updateBanner: 'May bagong bersyon.',
     updateAction: 'I-refresh',
   },

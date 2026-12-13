@@ -12,9 +12,13 @@ import {
   getDoc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   serverTimestamp,
   setDoc,
   updateDoc,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { Language } from '../data/i18n';
@@ -22,7 +26,24 @@ import type { ThemeMode } from './store';
 import { deriveStudentIdentity } from './umakLogic';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createOfflineReadyFirestore(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createOfflineReadyFirestore();
 export const auth = getAuth(app);
 
 export enum OperationType {
@@ -77,9 +98,9 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Startup connectivity validation (per Firebase integration guidelines)
+// Startup connectivity validation (skipped when starting offline)
 async function testConnection() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
