@@ -3,6 +3,7 @@ import {
   ArrowSquareOut,
   Check,
   Copy,
+  DownloadSimple,
   PaperPlaneRight,
   Sparkle,
   Trash,
@@ -10,11 +11,14 @@ import {
 } from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
 import type { NewsItem } from '../data/news';
-import { appendGoogleAuthUser } from '../lib/googleAccountUrls';
 import {
   answerWithHeronBrain,
   type HeronStudentContext,
 } from '../lib/heronBrain';
+import {
+  splitHeronRevealUnits,
+  tokenizeHeronInline,
+} from '../lib/heronMessageParser';
 import { BottomSheet } from './BottomSheet';
 import { HeronBadgeSvg } from './ServiceIcon';
 
@@ -35,80 +39,63 @@ interface AskHeronSheetProps {
 }
 
 /**
- * Safely renders plain text with Markdown links [Label](https://...), bold **text**,
- * italic *text*, inline `code`, and bullet lists as native React elements (no raw HTML injection).
- * Automatically routes Google links to the user's logged-in UMak One Google account.
+ * Safely renders plain text with Markdown links, bold, italic, inline code, and
+ * bullet lists as native React elements (no raw HTML injection).
+ * Every link renders as a clean, compact, clickable button automatically routed
+ * to the user's logged-in UMak One Google account when applicable.
  */
 function renderSafeHeronMessage(
   text: string,
   signedInGoogleEmail?: string | null
 ): React.ReactNode {
   const lines = text.split('\n');
-  const tokenRegex =
-    /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|https?:\/\/[^\s)]+)/g;
 
   const renderTokens = (content: string) => {
-    const parts = content.split(tokenRegex);
-    return parts.map((part, idx) => {
-      const mdLink = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-      if (mdLink) {
-        const href = appendGoogleAuthUser(mdLink[2], signedInGoogleEmail);
+    const tokens = tokenizeHeronInline(content, signedInGoogleEmail);
+    return tokens.map((token, idx) => {
+      if (token.type === 'link') {
         return (
           <a
             key={idx}
-            href={href}
+            href={token.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline decoration-current/40 underline-offset-2 hover:opacity-80"
+            className="inline-flex items-center gap-1.5 max-w-full align-middle rounded-xl px-2.5 py-1 my-0.5 text-xs font-semibold leading-snug bg-[#1D4ED8]/10 text-[#1D4ED8] border border-[#1D4ED8]/25 hover:bg-[#1D4ED8] hover:text-white dark:bg-[#FACC15]/14 dark:text-[#FACC15] dark:border-[#FACC15]/30 dark:hover:bg-[#FACC15] dark:hover:text-[#0B1F4B] active:scale-[0.98] transition-colors shadow-[0_1px_2px_rgba(11,31,75,0.06)] break-words"
           >
-            <span>{mdLink[1]}</span>
-            <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
+            {token.isDownload ? (
+              <DownloadSimple className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
+            ) : (
+              <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
+            )}
+            <span className="text-left break-words">{token.label}</span>
           </a>
         );
       }
-      const bold = part.match(/^\*\*([^*]+)\*\*$/);
-      if (bold) {
+      if (token.type === 'bold') {
         return (
           <strong key={idx} className="font-semibold">
-            {bold[1]}
+            {token.value}
           </strong>
         );
       }
-      const italic = part.match(/^\*([^*\n]+)\*$/);
-      if (italic) {
+      if (token.type === 'italic') {
         return (
           <em key={idx} className="italic opacity-90">
-            {italic[1]}
+            {token.value}
           </em>
         );
       }
-      const code = part.match(/^`([^`]+)`$/);
-      if (code) {
+      if (token.type === 'code') {
         return (
           <span
             key={idx}
-            className="rounded-md bg-slate-200/80 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[12px] text-slate-900 dark:text-[#FEF08A]"
+            className="rounded-md bg-slate-200/80 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[12px] text-slate-900 dark:text-[#FEF08A] break-all"
           >
-            {code[1]}
+            {token.value}
           </span>
         );
       }
-      if (/^https?:\/\/[^\s)]+$/.test(part)) {
-        const href = appendGoogleAuthUser(part, signedInGoogleEmail);
-        return (
-          <a
-            key={idx}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline break-all"
-          >
-            <span>{part}</span>
-            <ArrowSquareOut className="h-3.5 w-3.5 shrink-0" weight="bold" aria-hidden="true" />
-          </a>
-        );
-      }
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
+      return <React.Fragment key={idx}>{token.value}</React.Fragment>;
     });
   };
 
@@ -118,17 +105,19 @@ function renderSafeHeronMessage(
     const bulletMatch = trimmed.match(/^[*•-]\s+(.*)$/);
     if (bulletMatch) {
       return (
-        <div key={lineIdx} className={`flex items-start gap-2 ${lineIdx > 0 ? 'mt-1.5' : ''}`}>
+        <div key={lineIdx} className={`flex items-start gap-2 ${lineIdx > 0 ? 'mt-2' : ''}`}>
           <span
-            className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1D4ED8] dark:bg-[#FACC15]"
+            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1D4ED8] dark:bg-[#FACC15]"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1">{renderTokens(bulletMatch[1])}</div>
+          <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+            {renderTokens(bulletMatch[1])}
+          </div>
         </div>
       );
     }
     return (
-      <p key={lineIdx} className={lineIdx > 0 ? 'mt-2' : ''}>
+      <p key={lineIdx} className={`break-words [overflow-wrap:anywhere] ${lineIdx > 0 ? 'mt-2' : ''}`}>
         {renderTokens(trimmed)}
       </p>
     );
@@ -156,7 +145,7 @@ const HeronChatBubble = React.memo<{
   return (
     <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+        className={`max-w-[92%] min-w-0 overflow-hidden rounded-2xl px-4 py-3 text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
           msg.role === 'user'
             ? 'bg-[#1D4ED8] text-white rounded-br-md'
             : 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 rounded-bl-md'
@@ -302,8 +291,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       return;
     }
 
-    // Fast 5-step reveal (~160ms total) so replies feel snappy with zero main-thread jank
-    const tokens = reply.text.split(/(\s+)/);
+    // Fast 5-step reveal (~160ms total) keeping Markdown links atomic so raw brackets never flicker
+    const tokens = splitHeronRevealUnits(reply.text);
     pendingFinalRef.current = {
       id: assistantId,
       content: reply.text,

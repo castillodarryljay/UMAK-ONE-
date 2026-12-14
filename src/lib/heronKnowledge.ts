@@ -77,8 +77,16 @@ function formatFormBullet(
 ): string {
   const url = resolveHeronFormUrl(form, signedInGoogleEmail);
   const label = form.code ? `${form.code} — ${form.title}` : form.title;
+  const buttonLabel =
+    form.format === 'Google Form'
+      ? 'Open Google Form'
+      : form.format === 'Portal'
+        ? 'Open Portal'
+        : form.format === 'Flowchart'
+          ? 'View Flowchart'
+          : `Download ${form.format}`;
   const notePart = form.note ? ` *(${form.note})*` : '';
-  return `- **[${label}](${url})** (${form.format})${notePart}`;
+  return `- **${label}** [${buttonLabel}](${url})${notePart}`;
 }
 
 // ============================================================================
