@@ -153,7 +153,7 @@ export function deriveStudentIdentity(
   };
 }
 
-export type SearchEntityType = 'service' | 'college' | 'office' | 'news';
+export type SearchEntityType = 'service' | 'college' | 'office' | 'news' | 'form';
 
 export interface GlobalSearchResult {
   id: string;
@@ -173,6 +173,17 @@ export function searchGlobalResources(
     units: CampusUnit[];
     offices: CampusOffice[];
     news: NewsItem[];
+    forms?: Array<{
+      id: string;
+      code?: string;
+      title: string;
+      groupLabel: string;
+      format: string;
+      note?: string;
+      office: string;
+      officialPageUrl: string;
+      matchKeywords: string[];
+    }>;
   }
 ): GlobalSearchResult[] {
   const q = rawQuery.trim().toLowerCase();
@@ -208,6 +219,26 @@ export function searchGlobalResources(
         url: link.url,
         refId: link.id,
         score: score + (link.verified ? 4 : 0),
+      });
+    }
+  }
+
+  for (const form of data.forms ?? []) {
+    const primaryLabel = form.code ? `${form.code} ${form.title}` : form.title;
+    const score = scoreText(
+      primaryLabel,
+      `${form.groupLabel} ${form.format} ${form.note ?? ''} ${form.office} ${form.matchKeywords.join(' ')} downloadable forms`
+    );
+    if (score > 0) {
+      results.push({
+        id: `form:${form.id}`,
+        type: 'form',
+        title: form.code ? `${form.code} — ${form.title}` : form.title,
+        subtitle: form.note || form.groupLabel,
+        badge: `Form · ${form.format}`,
+        url: form.officialPageUrl,
+        refId: form.id,
+        score: score + 2,
       });
     }
   }

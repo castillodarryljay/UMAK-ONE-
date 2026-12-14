@@ -3,8 +3,10 @@ import express from 'express';
 import { createServer as createHttpServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { UMAK_CLP_FORMS_URL, UMAK_DOWNLOADABLE_FORMS, UMAK_STUDENT_FORMS_URL } from './src/data/forms';
 import { INITIAL_NEWS_ITEMS } from './src/data/news';
 import { answerWithHeronBrain, type HeronChatTurn } from './src/lib/heronBrain';
+import { fetchLiveUmakFormsCatalog } from './src/lib/umakFormsSync';
 import { fetchLiveUmakWebsiteNews } from './src/lib/umakLiveSync';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -33,6 +35,32 @@ async function createApp() {
         sourceLabel: 'Cached UMak Advisories',
         liveCount: 0,
         items: INITIAL_NEWS_ITEMS,
+      });
+    }
+  });
+
+  // Live UMak downloadable forms link resolver (umak.edu.ph/student/forms/ & clp/ojt-forms/)
+  app.get('/api/forms', async (req, res) => {
+    try {
+      const force = req.query.force === '1';
+      const payload = await fetchLiveUmakFormsCatalog({ force });
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json(payload);
+    } catch {
+      const fallbackResolved: Record<string, string> = {};
+      for (const form of UMAK_DOWNLOADABLE_FORMS) {
+        if (form.directUrl) fallbackResolved[form.id] = form.directUrl;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json({
+        updatedAt: new Date().toISOString(),
+        liveResolvedCount: Object.keys(fallbackResolved).length,
+        totalForms: UMAK_DOWNLOADABLE_FORMS.length,
+        resolvedUrls: fallbackResolved,
+        sourcePages: {
+          studentForms: UMAK_STUDENT_FORMS_URL,
+          clpForms: UMAK_CLP_FORMS_URL,
+        },
       });
     }
   });

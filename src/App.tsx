@@ -12,8 +12,9 @@ import { ServiceDetailSheet } from './components/ServiceDetailSheet';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import type { CampusUnit } from './data/campus';
+import type { UmakDownloadableForm } from './data/forms';
 import { COPY } from './data/i18n';
-import { getLinkById, type UmakLink } from './data/links';
+import { getLinkById, type ServiceCategory, type UmakLink } from './data/links';
 import { INITIAL_NEWS_ITEMS, type NewsItem } from './data/news';
 import { BUILT_IN_APP_UPDATES, type AppUpdateRecord } from './data/updates';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
@@ -87,6 +88,9 @@ function AppContent() {
   });
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [requestedServiceCategory, setRequestedServiceCategory] =
+    useState<ServiceCategory | null>(null);
+  const [requestedServiceFilter, setRequestedServiceFilter] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<UmakLink | null>(null);
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -409,6 +413,20 @@ function AppContent() {
     setSelectedCampusUnit(unit);
   }, []);
 
+  const handleOpenFormsHub = useCallback((initialFilter = '') => {
+    setRequestedServiceCategory('Forms');
+    setRequestedServiceFilter(initialFilter);
+    setActiveTab('services');
+    window.scrollTo(0, 0);
+  }, []);
+
+  const handleSelectFormFromSearch = useCallback(
+    (form: UmakDownloadableForm) => {
+      handleOpenFormsHub(form.code || form.title);
+    },
+    [handleOpenFormsHub]
+  );
+
   const handleSelectTab = useCallback(
     (tab: TabKey) => {
       if (tab === 'admin' && !isAdmin) {
@@ -536,6 +554,7 @@ function AppContent() {
                   onClearRecents={handleClearRecents}
                   onIdentityChanged={syncStudentIdentity}
                   onClearDigitalIdCloud={clearCloudDigitalId}
+                  onOpenFormsHub={() => handleOpenFormsHub('')}
                   isAdmin={isAdmin}
                 />
               )}
@@ -545,6 +564,12 @@ function AppContent() {
                   onOpenSearch={() => setSearchOpen(true)}
                   onToast={pushToast}
                   onToggleFavorite={handleToggleFavorite}
+                  requestedCategory={requestedServiceCategory}
+                  requestedFilter={requestedServiceFilter}
+                  onRequestConsumed={() => {
+                    setRequestedServiceCategory(null);
+                    setRequestedServiceFilter(null);
+                  }}
                 />
               )}
               {activeTab === 'campus' && (
@@ -579,7 +604,7 @@ function AppContent() {
                   onOpenAdmin={() => handleSelectTab('admin')}
                   onOpenWhatsNew={() => setWhatsNewOpen(true)}
                   hasUnseenUpdate={hasUnseenUpdate}
-                  latestVersionLabel={latestUpdate?.version ?? 'v2.4'}
+                  latestVersionLabel={latestUpdate?.version ?? 'v2.5'}
                 />
               )}
               {activeTab === 'admin' && isAdmin && firebaseUser?.uid && (
@@ -653,6 +678,7 @@ function AppContent() {
         onClose={() => setSearchOpen(false)}
         newsItems={newsItems}
         onSelectLink={handleSelectLink}
+        onSelectForm={handleSelectFormFromSearch}
         onSelectUnit={handleSelectUnitFromSearch}
         onOpenOffice={() => handleSelectTab('campus')}
       />

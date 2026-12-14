@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
   Buildings,
+  FileArrowDown,
   FileText,
   GraduationCap,
   MagnifyingGlass,
@@ -11,6 +12,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { CAMPUS_OFFICES, CAMPUS_UNITS, type CampusUnit } from '../data/campus';
+import { UMAK_DOWNLOADABLE_FORMS, type UmakDownloadableForm } from '../data/forms';
 import { UMAK_LINKS, type UmakLink } from '../data/links';
 import type { NewsItem } from '../data/news';
 import { searchGlobalResources, type GlobalSearchResult } from '../lib/umakLogic';
@@ -20,6 +22,7 @@ interface GlobalSearchModalProps {
   onClose: () => void;
   newsItems: NewsItem[];
   onSelectLink: (link: UmakLink) => void;
+  onSelectForm?: (form: UmakDownloadableForm) => void;
   onSelectUnit: (unit: CampusUnit) => void;
   onOpenOffice: () => void;
 }
@@ -29,6 +32,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onClose,
   newsItems,
   onSelectLink,
+  onSelectForm,
   onSelectUnit,
   onOpenOffice,
 }) => {
@@ -62,10 +66,19 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       units: CAMPUS_UNITS,
       offices: CAMPUS_OFFICES,
       news: newsItems,
-    }).slice(0, 18);
+      forms: UMAK_DOWNLOADABLE_FORMS,
+    }).slice(0, 20);
   }, [deferredQuery, newsItems]);
 
   const handleSelect = (item: GlobalSearchResult) => {
+    if (item.type === 'form') {
+      const form = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === item.refId);
+      if (form) {
+        onClose();
+        onSelectForm?.(form);
+      }
+      return;
+    }
     if (item.type === 'service') {
       const link = UMAK_LINKS.find((l) => l.id === item.refId);
       if (link) {
@@ -91,6 +104,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const renderIcon = (type: GlobalSearchResult['type']) => {
     switch (type) {
+      case 'form':
+        return <FileArrowDown className="h-4.5 w-4.5 text-rose-600 dark:text-rose-300" weight="duotone" aria-hidden="true" />;
       case 'service':
         return <FileText className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-blue-300" weight="duotone" aria-hidden="true" />;
       case 'college':
@@ -139,7 +154,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search OLEA, Scan to Pay, Registrar, CAL, forms, news..."
+                placeholder="Search OLEA, CLP-QF-06, LOA, INC, Medical forms, colleges..."
                 className="w-full min-h-[44px] bg-transparent text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
               />
               <button
@@ -156,7 +171,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             {!query.trim() && (
               <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-white/10 px-4 py-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Popular:</span>
-                {['OLEA', 'Scan to Pay', 'OLROG', 'Registrar', 'Medical', 'TBL Hub'].map((term) => (
+                {['OLEA', 'CLP-QF-06', 'LOA', 'Medical', 'Scan to Pay', 'OLROG', 'Registrar'].map((term) => (
                   <button
                     key={term}
                     type="button"

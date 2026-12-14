@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   Clock,
@@ -9,6 +9,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
+import { FormsHubPanel } from '../components/FormsHubPanel';
 import { ServiceIconTile } from '../components/ServiceIcon';
 import { COPY } from '../data/i18n';
 import {
@@ -24,6 +25,9 @@ interface ServicesScreenProps {
   onOpenSearch: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onToggleFavorite?: (id: string) => void;
+  requestedCategory?: ServiceCategory | null;
+  requestedFilter?: string | null;
+  onRequestConsumed?: () => void;
 }
 
 export const ServicesScreen: React.FC<ServicesScreenProps> = ({
@@ -31,18 +35,47 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   onOpenSearch,
   onToast,
   onToggleFavorite,
+  requestedCategory,
+  requestedFilter,
+  onRequestConsumed,
 }) => {
-  const { favorites, toggleFavorite, language } = useUmakStore(
+  const {
+    favorites,
+    toggleFavorite,
+    language,
+    studentName,
+    studentNumber,
+    college,
+    program,
+    email,
+  } = useUmakStore(
     useShallow((s) => ({
       favorites: s.favorites,
       toggleFavorite: s.toggleFavorite,
       language: s.language,
+      studentName: s.studentName,
+      studentNumber: s.studentNumber,
+      college: s.college,
+      program: s.program,
+      email: s.email,
     }))
   );
-  const [selectedCategory, setSelectedCategory] =
-    useState<ServiceCategory>('Student Portals');
-  const [localFilter, setLocalFilter] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory>(
+    requestedCategory ?? 'Student Portals'
+  );
+  const [localFilter, setLocalFilter] = useState(requestedFilter ?? '');
   const deferredFilter = useDeferredValue(localFilter);
+
+  useEffect(() => {
+    if (!requestedCategory && requestedFilter == null) return;
+    if (requestedCategory) {
+      setSelectedCategory(requestedCategory);
+    }
+    if (requestedFilter != null) {
+      setLocalFilter(requestedFilter);
+    }
+    onRequestConsumed?.();
+  }, [requestedCategory, requestedFilter, onRequestConsumed]);
 
   const t = COPY[language].services;
 
@@ -118,13 +151,30 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
             type="search"
             value={localFilter}
             onChange={(e) => setLocalFilter(e.target.value)}
-            placeholder={`Filter ${selectedCategory.toLowerCase()}...`}
+            placeholder={
+              selectedCategory === 'Forms'
+                ? 'Search forms by code or title (e.g. CLP-QF-06, LOA, INC, Medical, MOA)...'
+                : `Filter ${selectedCategory.toLowerCase()}...`
+            }
             className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 pl-11 pr-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
           />
         </div>
 
-        {/* Services Cards Grid */}
-        {filteredLinks.length === 0 ? (
+        {/* Dedicated UMak Downloadable Forms Hub (Clinic, Registrar, Accounting & CLP Internship) */}
+        {selectedCategory === 'Forms' ? (
+          <FormsHubPanel
+            searchQuery={deferredFilter}
+            studentIdentity={{
+              studentName: studentName || 'UMak Student',
+              studentNumber: studentNumber || '',
+              college: college || '',
+              program: program || '',
+              email,
+            }}
+            onToast={onToast}
+            onResetSearch={() => setLocalFilter('')}
+          />
+        ) : filteredLinks.length === 0 ? (
           <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-10 text-center">
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
               No matching items in {selectedCategory}

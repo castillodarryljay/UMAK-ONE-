@@ -34,10 +34,11 @@ interface HomeScreenProps {
   onClearRecents?: () => void;
   onIdentityChanged?: () => void | Promise<void>;
   onClearDigitalIdCloud?: () => void | Promise<void>;
+  onOpenFormsHub?: () => void;
   isAdmin?: boolean;
 }
 
-const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string }> = [
+const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boolean }> = [
   { id: 'olea', shortLabel: 'Enrollment' },
   { id: 'olrog', shortLabel: 'Grades' },
   { id: 'scantopay', shortLabel: 'Scan to Pay' },
@@ -45,7 +46,7 @@ const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string }> = [
   { id: 'tbl-hub', shortLabel: 'TBL Hub' },
   { id: 'handbook-portal', shortLabel: 'Handbook' },
   { id: 'academic-calendar', shortLabel: 'Calendar' },
-  { id: 'office-visit', shortLabel: 'Directory' },
+  { id: 'form-medical', shortLabel: 'Forms', isFormsHub: true },
 ];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -59,6 +60,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onClearRecents,
   onIdentityChanged,
   onClearDigitalIdCloud,
+  onOpenFormsHub,
   isAdmin = false,
 }) => {
   const {
@@ -351,17 +353,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </button>
               </div>
               <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-2 sm:gap-3">
-                {QUICK_ACTION_IDS.map(({ id, shortLabel }) => {
+                {QUICK_ACTION_IDS.map(({ id, shortLabel, isFormsHub }) => {
                   const link = getLinkById(id);
                   if (!link) return null;
                   return (
                     <button
                       key={id}
                       type="button"
-                      onClick={() => onSelectLink(link)}
+                      onClick={() => {
+                        if (isFormsHub && onOpenFormsHub) {
+                          onOpenFormsHub();
+                          return;
+                        }
+                        onSelectLink(link);
+                      }}
                       className="flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.97] transition cursor-pointer"
                     >
-                      <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                      <ServiceIconTile
+                        name={isFormsHub ? 'ScrollText' : link.icon}
+                        category={isFormsHub ? 'Forms' : link.category}
+                        size="sm"
+                      />
                       <span className="text-[10.5px] sm:text-[11px] font-semibold tracking-tight text-slate-800 dark:text-slate-200 leading-tight whitespace-nowrap">
                         {shortLabel}
                       </span>
