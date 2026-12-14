@@ -1,4 +1,10 @@
 import { CAMPUS_INFO, CAMPUS_OFFICES, CAMPUS_UNITS, type CampusOffice, type CampusUnit } from '../data/campus';
+import {
+  CLP_OFFICE_INFO,
+  UMAK_CLP_FORMS_URL,
+  UMAK_DOWNLOADABLE_FORMS,
+  UMAK_STUDENT_FORMS_URL,
+} from '../data/forms';
 import type { Language } from '../data/i18n';
 import {
   PORTAL_LOGIN_HELP,
@@ -7,7 +13,20 @@ import {
   type UmakLink,
 } from '../data/links';
 import { INITIAL_NEWS_ITEMS, NEWS_SOURCES, type NewsItem } from '../data/news';
+import {
+  bindHeronGoogleLinks,
+  EXTRA_UMAK_INTENTS,
+  resolveHeronFormUrl,
+  tryHandleDownloadableFormQuery,
+  tryHandleGwaCalculation,
+  tryHandleLetterOrEmailDraft,
+  tryHandleMyProfileQuery,
+  type HeronBrainContext,
+  type HeronStudentContext,
+} from './heronKnowledge';
 import { getScanToPayStatus } from './umakLogic';
+
+export type { HeronBrainContext, HeronStudentContext };
 
 export interface HeronChatTurn {
   role: 'user' | 'assistant';
@@ -30,7 +49,7 @@ const STOP_WORDS = new Set([
   'how', 'what', 'where', 'when', 'who', 'which', 'why', 'please', 'pls', 'po',
   'ang', 'ng', 'sa', 'na', 'ba', 'ko', 'mo', 'ka', 'si', 'ni', 'mga', 'yung',
   'ung', 'ito', 'yan', 'iyon', 'para', 'kung', 'din', 'rin', 'lang', 'naman',
-  'pa', 'po', 'niyo', 'ninyo', 'kami', 'tayo', 'sila', 'may', 'meron', 'mayroon',
+  'pa', 'niyo', 'ninyo', 'kami', 'tayo', 'sila', 'may', 'meron', 'mayroon',
   'tell', 'need', 'want', 'know', 'check', 'find', 'show', 'give', 'open',
 ]);
 
@@ -254,17 +273,29 @@ const SYNONYM_MAP: Record<string, string[]> = {
   clubs: ['orgs', 'clubs'],
   varsity: ['orgs', 'varsity', 'sports', 'chk'],
   sports: ['orgs', 'varsity', 'chk'],
+  ccis: ['ccis', 'computing', 'computer', 'science', 'information'],
+  clp: ['ojt', 'internship', 'clp', 'moa', 'forms'],
+  moa: ['ojt', 'internship', 'clp', 'moa'],
+  erar: ['erar', 'registrar', 'forms'],
+  history: ['history', 'founded', '1972'],
+  founded: ['history', 'founded', '1972'],
+  vision: ['vision', 'mission', 'values'],
+  mission: ['vision', 'mission', 'values'],
+  checklist: ['checklist', 'prepare'],
+  compute: ['gwa', 'compute', 'calculate'],
+  calculate: ['gwa', 'compute', 'calculate'],
+  kwenta: ['gwa', 'compute', 'calculate'],
   psych: ['psychology', 'cgpp', 'cs'],
-  psychology: ['psychology', 'cgpp', 'colleges'],
-  criminology: ['criminology', 'colleges'],
+  psychology: ['psychology', 'cs', 'colleges'],
+  criminology: ['criminology', 'ccje', 'colleges'],
   hospitality: ['cthm', 'hospitality', 'tourism'],
   tourism: ['cthm', 'tourism', 'hospitality'],
   law: ['sol', 'law'],
-  educ: ['education', 'ctm', 'cite', 'colleges'],
-  education: ['education', 'ctm', 'cite', 'colleges'],
-  engr: ['engineering', 'cite', 'colleges'],
-  engineering: ['engineering', 'cite', 'colleges'],
-  archi: ['architecture', 'colleges'],
+  educ: ['education', 'cite', 'colleges'],
+  education: ['education', 'cite', 'colleges'],
+  engr: ['engineering', 'ccse', 'colleges'],
+  engineering: ['engineering', 'ccse', 'colleges'],
+  archi: ['architecture', 'ccse', 'colleges'],
   polsci: ['political', 'cgpp', 'colleges'],
   makatizen: ['makatizen', 'non-makati', 'residency', 'rvf', 'tuition'],
   blucard: ['makatizen', 'residency', 'rvf'],
@@ -419,7 +450,12 @@ interface TrainedIntent {
   phrases: string[];
   keywords: string[];
   requiredAny?: string[];
-  respond: (ctx: { isFil: boolean; now: Date; query: string }) => {
+  respond: (ctx: {
+    isFil: boolean;
+    now: Date;
+    query: string;
+    brainContext?: HeronBrainContext;
+  }) => {
     text: string;
     followUps: string[];
   };
@@ -695,13 +731,16 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['medical', 'disclosure', 'health', 'clinic'],
     requiredAny: ['medical', 'disclosure'],
-    respond: ({ isFil }) => {
+    respond: ({ isFil, brainContext }) => {
       const link = UMAK_LINKS.find((l) => l.id === 'form-medical')!;
+      const email = brainContext?.student?.signedInGoogleEmail;
+      const medDental = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clinic-medical-dental-form');
+      const medDentalUrl = medDental ? resolveHeronFormUrl(medDental, email) : UMAK_STUDENT_FORMS_URL;
       return {
         text: isFil
-          ? `**Medical Condition Disclosure Form (PDF)**\n- **Download PDF:** ${formatLink(link)}\n- **Saan ipapasa:** I-email ang nasagutang form kasama ang iyong student number sa \`medical.requirements@umak.edu.ph\`.`
-          : `**Medical Condition Disclosure Form (PDF)**\n- **Download PDF:** ${formatLink(link)}\n- **Where to send:** Fill out the PDF accurately and email it with your student number to \`medical.requirements@umak.edu.ph\`.`,
-        followUps: ['Residency Verification Form (RVF)', 'Promissory Note', 'Admission Requirements'],
+          ? `**UMak Medical & Clinic Forms (Direct Links):**\n- **Medical Condition Disclosure Form (PDF):** ${formatLink(link)}\n- **Medical and Dental Form (PDF, print back-to-back on long bond paper):** [Open Medical & Dental Form](${medDentalUrl})\n- **Medical Referral Slips:** Available din para sa Grade 11, First Year, School of Law, at Nursing/Pharmacy/Rad Tech — i-ask lang *"Show all Clinic forms"*.\n- **Saan ipapasa:** I-email ang nasagutang form kasama ang iyong student number sa \`medical.requirements@umak.edu.ph\`.`
+          : `**UMak Medical & Clinic Forms (Direct Links):**\n- **Medical Condition Disclosure Form (PDF):** ${formatLink(link)}\n- **Medical and Dental Form (PDF — print back-to-back on long bond paper):** [Open Medical & Dental Form](${medDentalUrl})\n- **Medical Referral Slips:** Direct links also available for Grade 11, First Year, School of Law, and Nursing/Pharmacy/Rad Tech — ask *"Show all Clinic forms"*.\n- **Where to send:** Fill out the form accurately and email it with your student number to \`medical.requirements@umak.edu.ph\`.`,
+        followUps: ['Show all Clinic forms', 'Residency Verification Form (RVF)', 'Admission Requirements'],
       };
     },
   },
@@ -934,15 +973,20 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['news', 'announcements', 'announcement', 'advisories', 'advisory', 'balita', 'anunsyo'],
     requiredAny: ['news', 'announcements', 'announcement', 'advisories', 'advisory', 'balita', 'anunsyo'],
-    respond: ({ isFil }) => {
-      const top = INITIAL_NEWS_ITEMS.slice(0, 4)
+    respond: ({ isFil, brainContext }) => {
+      const sourceItems =
+        brainContext?.newsItems && brainContext.newsItems.length > 0
+          ? brainContext.newsItems
+          : INITIAL_NEWS_ITEMS;
+      const top = sourceItems
+        .slice(0, 5)
         .map((n) => `- **${n.title}** (${n.date}) — [${n.sourceLabel}](${n.url})`)
         .join('\n');
       return {
         text: isFil
-          ? `**Pinakabagong UMak Advisories (naka-cache kahit offline):**\n${top}\n\nBuksan ang live bulletin boards: [UMak Announcements](${NEWS_SOURCES.announcements}) · [Admissions Advisories](${NEWS_SOURCES.admissionsAdvisories})`
-          : `**Latest UMak Advisories (cached for offline viewing):**\n${top}\n\nOpen live official channels: [UMak Announcements](${NEWS_SOURCES.announcements}) · [Admissions Advisories](${NEWS_SOURCES.admissionsAdvisories})`,
-        followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?'],
+          ? `**Pinakabagong UMak News & Advisories (Synced mula sa umak.edu.ph):**\n${top}\n\nBuksan ang live bulletin boards: [UMak Announcements](${NEWS_SOURCES.announcements}) · [Admissions Advisories](${NEWS_SOURCES.admissionsAdvisories})`
+          : `**Latest UMak News & Advisories (Synced from umak.edu.ph):**\n${top}\n\nOpen live official channels: [UMak Announcements](${NEWS_SOURCES.announcements}) · [Admissions Advisories](${NEWS_SOURCES.admissionsAdvisories})`,
+        followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?', 'Show all downloadable UMak forms'],
       };
     },
   },
@@ -965,20 +1009,27 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     id: 'forms-all',
     phrases: [
       'downloadable forms', 'pdf forms', 'all forms', 'what forms are available',
-      'mga form sa umak', 'forms list',
+      'mga form sa umak', 'forms list', 'show all downloadable umak forms', 'umak forms',
     ],
-    keywords: ['forms', 'pdf', 'download'],
-    requiredAny: ['forms', 'pdf'],
-    respond: ({ isFil }) => {
-      const forms = UMAK_LINKS.filter((l) => l.category === 'Forms');
-      const lines = forms
-        .map((f) => `- ${formatLink(f)} — ${f.description}${f.contactEmail ? ` (Submit to \`${f.contactEmail}\`)` : ''}`)
-        .join('\n');
+    keywords: ['forms', 'pdf', 'download', 'downloadable'],
+    requiredAny: ['forms', 'pdf', 'downloadable'],
+    respond: ({ isFil, brainContext }) => {
+      const email = brainContext?.student?.signedInGoogleEmail;
+      const clinicCount = UMAK_DOWNLOADABLE_FORMS.filter((f) => f.group === 'clinic').length;
+      const regCount = UMAK_DOWNLOADABLE_FORMS.filter((f) => f.group === 'registrar').length;
+      const clpCount = UMAK_DOWNLOADABLE_FORMS.filter((f) => f.group.startsWith('clp-')).length;
+      const medDental = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clinic-medical-dental-form')!;
+      const incForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'registrar-inc-completion')!;
+      const loaForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'registrar-loa-2025')!;
+      const erarForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'registrar-erar')!;
+      const rvfForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'accounting-rvf')!;
+      const qf06Form = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-06')!;
+
       return {
         text: isFil
-          ? `**Mga Downloadable UMak Forms:**\n${lines}`
-          : `**Available UMak Downloadable Forms:**\n${lines}`,
-        followUps: ['Where do I send the Medical Form?', 'Residency Verification Form (RVF)', 'Promissory Note'],
+          ? `**Lahat ng ${UMAK_DOWNLOADABLE_FORMS.length} UMak Downloadable Forms (Direct Links):**\n- **Clinic (${clinicCount} forms):** [${medDental.title}](${resolveHeronFormUrl(medDental, email)}), Medical Referral Slips (Grade 11, 1st Year, Law, Nursing/Pharmacy/Rad Tech), & Medical Disclosure PDF.\n- **Registrar (${regCount} forms):** [${incForm.code} INC Completion](${resolveHeronFormUrl(incForm, email)}) · [${loaForm.title}](${resolveHeronFormUrl(loaForm, email)}) · [${erarForm.code} Form](${resolveHeronFormUrl(erarForm, email)})\n- **Accounting & Residency:** [${rvfForm.title}](${resolveHeronFormUrl(rvfForm, email)}) (\`accounting_rvf@umak.edu.ph\`) & Promissory Note.\n- **CLP / OJT (${clpCount} forms):** [${qf06Form.code} Endorsement](${resolveHeronFormUrl(qf06Form, email)}), MOA Templates, Pre/Post-Deployment & Flowcharts ([CLP Page](${UMAK_CLP_FORMS_URL})).\n- *Tip:* I-type lang ang form name o code (hal. \`CLP-QF-05\`, \`ERAR\`, \`Medical Referral Slip\`) o buksan ang **Services → Forms** tab!`
+          : `**All ${UMAK_DOWNLOADABLE_FORMS.length} UMak Downloadable Forms (Direct Google Drive & PDF Links):**\n- **Clinic (${clinicCount} forms):** [${medDental.title}](${resolveHeronFormUrl(medDental, email)}), Medical Referral Slips (Grade 11, 1st Year, Law, Nursing/Pharmacy/Rad Tech), & Medical Disclosure PDF.\n- **Registrar (${regCount} forms):** [${incForm.code} INC Completion](${resolveHeronFormUrl(incForm, email)}) · [${loaForm.title}](${resolveHeronFormUrl(loaForm, email)}) · [${erarForm.code} Form](${resolveHeronFormUrl(erarForm, email)})\n- **Accounting & Residency:** [${rvfForm.title}](${resolveHeronFormUrl(rvfForm, email)}) (\`accounting_rvf@umak.edu.ph\`) & Promissory Note.\n- **CLP / OJT (${clpCount} forms):** [${qf06Form.code} Endorsement](${resolveHeronFormUrl(qf06Form, email)}), MOA Templates, Pre/Post-Deployment & Flowcharts ([CLP Forms](${UMAK_CLP_FORMS_URL})).\n- *Tip:* Ask me for any form code/name (e.g., \`CLP-QF-05\`, \`LOA 2025\`, \`ERAR\`, \`Medical Referral Slip\`) or open **Services → Forms**!`,
+        followUps: ['Show all Clinic forms', 'Show all Registrar forms', 'Show all CLP / OJT forms'],
       };
     },
   },
@@ -1066,14 +1117,18 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['gwa', 'deans-list', 'honors', 'cum', 'laude', 'cumlaude', 'magna', 'summa', 'inc', 'incomplete', 'graduation', 'diploma', 'passing', 'compute'],
     requiredAny: ['gwa', 'deans-list', 'laude', 'cumlaude', 'magna', 'summa', 'inc', 'incomplete', 'graduation'],
-    respond: ({ isFil }) => {
+    respond: ({ isFil, brainContext }) => {
       const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
       const olrog = UMAK_LINKS.find((l) => l.id === 'olrog')!;
+      const incForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'registrar-inc-completion');
+      const incUrl = incForm
+        ? resolveHeronFormUrl(incForm, brainContext?.student?.signedInGoogleEmail)
+        : UMAK_STUDENT_FORMS_URL;
       return {
         text: isFil
-          ? `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **Tingnan ang mga Grado:** Buksan ang ${formatLink(olrog)} para makita ang official grades mo bawat semestre.\n- **GWA Formula:** I-multiply ang grade ng bawat subject sa units nito, i-add lahat, at i-divide sa total academic units.\n- **Incomplete (INC):** Kailangang makumpleto sa loob ng itinakdang completion period kasama ang iyong professor at College Dean bago ito mag-lapse.\n- **Dean's List, Latin Honors (Cum Laude / Magna / Summa) & Graduation:** Basahin ang opisyal na academic standards sa ${formatLink(handbook)} at makipag-ugnayan sa iyong College Dean at Registrar.`
-          : `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **View Grades:** Open ${formatLink(olrog)} for your official semester grades.\n- **GWA Computation:** Multiply each course's numeric grade by its credit units, sum all weighted grades, and divide by total credit units.\n- **Incomplete (INC) Grades:** Coordinate with your instructor and College Dean to submit missing requirements within the official completion window.\n- **Dean's List, Latin Honors (Cum Laude / Magna / Summa) & Graduation:** Review exact residency and grade thresholds in the ${formatLink(handbook)} and confirm candidacy with the Registrar.`,
-        followUps: ['How do I check my grades (OLROG)?', 'Student Handbook', 'How do I request a TOR?'],
+          ? `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **Tingnan ang mga Grado:** Buksan ang ${formatLink(olrog)} para makita ang official grades mo bawat semestre.\n- **Instant GWA Calculator:** I-type lang sa akin ang grades mo (hal. \`Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)\`) at kukuwentahin ko agad!\n- **Incomplete (INC):** I-download ang [INC Grade Completion Form (UMak-UR-QF-16)](${incUrl}), papirmahan sa professor at College Dean, at ipasa sa Registrar sa loob ng completion period.\n- **Dean's List, Latin Honors (Cum Laude / Magna / Summa) & Graduation:** Basahin ang opisyal na academic standards sa ${formatLink(handbook)}.`
+          : `**Grading System, GWA, INC, Dean's List & Latin Honors:**\n- **View Grades:** Open ${formatLink(olrog)} for your official semester grades.\n- **Instant GWA Calculator:** Send me your grades directly (e.g., \`Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)\`) and I'll calculate your exact weighted GWA & honors standing!\n- **Incomplete (INC) Grades:** Download the [INC Grade Completion Form (UMak-UR-QF-16)](${incUrl}), coordinate with your instructor and Dean, and file with the Registrar within the completion window.\n- **Dean's List & Latin Honors:** Review exact residency and grade thresholds in the ${formatLink(handbook)}.`,
+        followUps: ['Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)', 'INC Grade Completion Form (UMak-UR-QF-16)', 'Student Handbook'],
       };
     },
   },
@@ -1085,13 +1140,17 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['loa', 'leave', 'returnee', 'returning', 'awol', 'readmission'],
     requiredAny: ['loa', 'returnee', 'returning', 'awol', 'readmission'],
-    respond: ({ isFil }) => {
+    respond: ({ isFil, brainContext }) => {
       const oltra = UMAK_LINKS.find((l) => l.id === 'oltra')!;
+      const loaForm = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'registrar-loa-2025');
+      const loaUrl = loaForm
+        ? resolveHeronFormUrl(loaForm, brainContext?.student?.signedInGoogleEmail)
+        : UMAK_STUDENT_FORMS_URL;
       return {
         text: isFil
-          ? `**Leave of Absence (LOA) at Returning Students (Returnee):**\n- **Filing ng LOA:** Kung pansamantalang hihinto ng 1–2 semestre, mag-submit ng formal LOA letter na pirmado ng iyong magulang/guardian at College Dean sa **Registrar** bago mag-drop deadline para hindi ma-tag bilang AWOL.\n- **Returning Student / Re-admission:** Mag-book ng appointment sa Registrar via ${formatLink(oltra)} at makipag-ugnayan sa iyong College Dean para sa curriculum evaluation at clearance bago mag-enroll sa OLEA.`
-          : `**Leave of Absence (LOA) & Returning Students:**\n- **Filing an LOA:** Submit a formal Leave of Absence application endorsed by your College Dean to the **University Registrar** before the term deadline to preserve your active student standing.\n- **Returning / Re-admission:** Book an appointment via ${formatLink(oltra)} and visit your College Dean for curriculum evaluation and clearance prior to OLEA enrollment.`,
-        followUps: ['Registrar OLTRA', 'How do I log in to OLEA?', 'Student Handbook'],
+          ? `**Leave of Absence (LOA) at Returning Students (Returnee):**\n- **Download LOA Form:** [Leave of Absence (LOA) Form (2025)](${loaUrl})\n- **Filing ng LOA:** Kung pansamantalang hihinto ng 1–2 semestre, sagutan ang LOA form + formal letter na pirmado ng iyong magulang/guardian at College Dean at ipasa sa **Registrar** bago mag-deadline para hindi ma-tag bilang AWOL.\n- **Returning Student / Re-admission:** Mag-book ng appointment sa Registrar via ${formatLink(oltra)} at makipag-ugnayan sa iyong College Dean para sa curriculum evaluation at clearance bago mag-enroll sa OLEA.`
+          : `**Leave of Absence (LOA) & Returning Students:**\n- **Direct Form:** [Download Leave of Absence (LOA) Form (2025)](${loaUrl})\n- **Filing an LOA:** Accomplish the LOA 2025 Form with a formal letter endorsed by your College Dean and submit to the **University Registrar** before the term deadline.\n- **Returning / Re-admission:** Book an appointment via ${formatLink(oltra)} and visit your College Dean for curriculum evaluation and clearance prior to OLEA enrollment.`,
+        followUps: ['Draft an LOA request letter', 'Registrar OLTRA', 'How do I log in to OLEA?'],
       };
     },
   },
@@ -1176,13 +1235,16 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['nstp', 'cwts', 'rotc', 'lts', 'ojt', 'internship', 'practicum'],
     requiredAny: ['nstp', 'cwts', 'rotc', 'lts', 'ojt', 'internship', 'practicum'],
-    respond: ({ isFil }) => {
+    respond: ({ isFil, brainContext }) => {
       const handbook = UMAK_LINKS.find((l) => l.id === 'handbook-portal')!;
+      const email = brainContext?.student?.signedInGoogleEmail;
+      const qf06 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-06');
+      const qf05 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-05');
       return {
         text: isFil
-          ? `**NSTP (CWTS / ROTC / LTS) at OJT / Practicum:**\n- **NSTP:** Required sa 1st Year students (NSTP 1 at NSTP 2). Piliin ang component (CWTS, ROTC, o LTS) sa enrollment via [OLEA](https://umak.edu.ph/olea) at sundin ang orientation ng NSTP Office.\n- **OJT / Internship / Practicum:** Makipag-ugnayan sa iyong College OJT Coordinator para sa MOA, endorsement letter, medical clearance, at required hours.\n- **Policies:** Basahin ang detalye sa ${formatLink(handbook)}.`
-          : `**NSTP (CWTS / ROTC / LTS) & OJT / Internship:**\n- **NSTP:** Mandatory 2-semester program (NSTP 1 & 2) for freshmen. Choose CWTS, ROTC, or LTS during [OLEA](https://umak.edu.ph/olea) enlistment and attend NSTP orientation.\n- **OJT / Practicum:** Coordinate with your College OJT Adviser for partner MOA processing, endorsement letters, and medical clearance.\n- **Guidelines:** Check full credit and completion rules in the ${formatLink(handbook)}.`,
-        followUps: ['Student Handbook', 'How do I log in to OLEA?', 'Where do I send the Medical Form?'],
+          ? `**NSTP (CWTS / ROTC / LTS) at OJT / Practicum (CLP):**\n- **NSTP:** Required sa 1st Year students (NSTP 1 at NSTP 2). Piliin ang CWTS, ROTC, o LTS sa [OLEA](https://umak.edu.ph/olea).\n- **OJT / Internship Forms (CLP):** [${qf06?.code ?? 'CLP-QF-06'} Endorsement & Approval](${qf06 ? resolveHeronFormUrl(qf06, email) : UMAK_CLP_FORMS_URL}) · [${qf05?.code ?? 'CLP-QF-05'} MOA Template](${qf05 ? resolveHeronFormUrl(qf05, email) : UMAK_CLP_FORMS_URL})\n- **CLP Office:** ${CLP_OFFICE_INFO.address} · \`${CLP_OFFICE_INFO.email}\` · Tel: \`${CLP_OFFICE_INFO.telephone}\`\n- **Policies:** Basahin ang detalye sa ${formatLink(handbook)}.`
+          : `**NSTP (CWTS / ROTC / LTS) & OJT / Internship (CLP):**\n- **NSTP:** Mandatory 2-semester program (NSTP 1 & 2) for freshmen. Choose CWTS, ROTC, or LTS during [OLEA](https://umak.edu.ph/olea) enlistment.\n- **Key OJT / CLP Forms:** [${qf06?.code ?? 'CLP-QF-06'} Endorsement & Approval](${qf06 ? resolveHeronFormUrl(qf06, email) : UMAK_CLP_FORMS_URL}) · [${qf05?.code ?? 'CLP-QF-05'} MOA Template](${qf05 ? resolveHeronFormUrl(qf05, email) : UMAK_CLP_FORMS_URL})\n- **CLP Office:** ${CLP_OFFICE_INFO.address} · \`${CLP_OFFICE_INFO.email}\` · Tel: \`${CLP_OFFICE_INFO.telephone}\`\n- **Policies:** Check full credit rules in the ${formatLink(handbook)}.`,
+        followUps: ['Show all CLP / OJT forms', 'OJT Pre-Deployment Checklist', 'Draft an OJT email to CLP'],
       };
     },
   },
@@ -1435,6 +1497,7 @@ const TRAINED_INTENTS: TrainedIntent[] = [
       followUps: ['Virtual School ID Studio', 'Offline mode & PWA install', 'Who are you?'],
     }),
   },
+  ...EXTRA_UMAK_INTENTS,
 ];
 
 // Pre-normalize intent phrases once at module load for sub-millisecond inference
@@ -1631,11 +1694,14 @@ function scorePreindexedEntity(
 function searchDynamicEntities(
   rawTokens: string[],
   expanded: Set<string>,
-  normalizedQuery: string
+  normalizedQuery: string,
+  liveNewsItems?: NewsItem[]
 ): ScoredEntity[] {
   const matches: ScoredEntity[] = [];
 
   for (const entry of PREINDEXED_ENTITIES) {
+    // Skip static news entries if live synced news items were provided (we index live items below)
+    if (entry.kind === 'news' && liveNewsItems && liveNewsItems.length > 0) continue;
     const score = scorePreindexedEntity(entry, rawTokens, expanded, normalizedQuery);
     if (score >= entry.minScore) {
       matches.push({
@@ -1649,6 +1715,24 @@ function searchDynamicEntities(
     }
   }
 
+  if (liveNewsItems && liveNewsItems.length > 0) {
+    for (const news of liveNewsItems) {
+      const hayTokens = tokenize(`${news.title} ${news.category} ${news.summary} ${news.sourceLabel}`);
+      const entry: PreindexedEntity = {
+        kind: 'news',
+        hayTokens,
+        hayTokenSet: new Set(hayTokens),
+        exactPhrase: news.title.toLowerCase(),
+        minScore: 20,
+        news,
+      };
+      const score = scorePreindexedEntity(entry, rawTokens, expanded, normalizedQuery);
+      if (score >= entry.minScore) {
+        matches.push({ kind: 'news', score, news });
+      }
+    }
+  }
+
   return matches.sort((a, b) => b.score - a.score);
 }
 
@@ -1657,31 +1741,55 @@ const FOLLOW_UP_TRIGGERS = new Set([
   'paano', 'more', 'details', 'how', 'saan', 'where', 'login', 'password',
 ]);
 
+function finalizeReply(reply: HeronReply, signedInGoogleEmail?: string | null): HeronReply {
+  if (!signedInGoogleEmail) return reply;
+  return {
+    ...reply,
+    text: bindHeronGoogleLinks(reply.text, signedInGoogleEmail),
+  };
+}
+
 /**
- * Pure, deterministic, 100% offline-capable UMak Trained AI Brain.
+ * Pure, deterministic, 100% offline-capable UMak Trained AI Brain (Zero external LLM API).
  * Combines Filipino/Taglish + English intent classification, fuzzy typo tolerance,
- * multi-turn context carryover, live Scan to Pay Manila time awareness, and
- * dynamic retrieval across all UMak portals, colleges, offices, forms, and advisories.
+ * interactive GWA calculator, personalized official email/letter drafter, all 35 UMak
+ * downloadable forms with auto-Google account routing, live news grounding, multi-turn
+ * context carryover, live Scan to Pay Manila time awareness, and multi-source synthesis.
  */
 export function answerWithHeronBrain(
   rawQuery: string,
   history: HeronChatTurn[] = [],
   appLanguage: Language = 'en',
-  now: Date = new Date()
+  now: Date = new Date(),
+  brainContext?: HeronBrainContext
 ): HeronReply {
   const cleaned = rawQuery.trim();
   const isFil = detectFilipino(cleaned, appLanguage);
+  const signedInGoogleEmail = brainContext?.student?.signedInGoogleEmail ?? null;
 
   if (!cleaned) {
     return {
       text: isFil
-        ? 'Mag-type ng tanong tungkol sa UMak at sasagutin kita agad!'
-        : 'Type any question about UMak portals, colleges, offices, or forms and I will help right away!',
+        ? 'Mag-type ng tanong o request tungkol sa UMak (portals, forms, GWA calculator, email drafter, colleges) at tutulungan kita agad!'
+        : 'Type any question or request about UMak (portals, forms, GWA calculator, email drafter, colleges) and I will help right away!',
       intent: 'empty',
-      followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?', 'List all UMak colleges'],
+      followUps: ['How do I log in to OLEA?', 'Show all downloadable UMak forms', 'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)'],
       confidence: 1,
     };
   }
+
+  // 0. Interactive Actionable Request Handlers (GWA Calculator, Letter/Email Drafter, My Profile, Direct Forms)
+  const gwaReply = tryHandleGwaCalculation(cleaned, isFil);
+  if (gwaReply) return finalizeReply(gwaReply, signedInGoogleEmail);
+
+  const draftReply = tryHandleLetterOrEmailDraft(cleaned, isFil, brainContext?.student);
+  if (draftReply) return finalizeReply(draftReply, signedInGoogleEmail);
+
+  const profileReply = tryHandleMyProfileQuery(cleaned, isFil, brainContext?.student);
+  if (profileReply) return finalizeReply(profileReply, signedInGoogleEmail);
+
+  const directFormReply = tryHandleDownloadableFormQuery(cleaned, isFil, signedInGoogleEmail);
+  if (directFormReply) return finalizeReply(directFormReply, signedInGoogleEmail);
 
   let normalizedQuery = normalizeText(cleaned);
   let rawTokens = tokenize(cleaned);
@@ -1704,7 +1812,7 @@ export function answerWithHeronBrain(
 
   const expanded = expandTokens(rawTokens);
 
-  // 1. Score all trained UMak intents
+  // 1. Score all trained UMak intents (including EXTRA_UMAK_INTENTS)
   let bestIntent: TrainedIntent | null = null;
   let bestIntentScore = 0;
 
@@ -1716,23 +1824,31 @@ export function answerWithHeronBrain(
     }
   }
 
-  // 2. Score dynamic UMak entities (specific colleges, offices, portals, advisories)
-  const entityMatches = searchDynamicEntities(rawTokens, expanded, normalizedQuery);
+  // 2. Score dynamic UMak entities (specific colleges, offices, portals, live synced advisories)
+  const entityMatches = searchDynamicEntities(
+    rawTokens,
+    expanded,
+    normalizedQuery,
+    brainContext?.newsItems
+  );
   const topEntity = entityMatches[0];
 
   // Prefer specific college/unit or specific office/portal when it clearly beats a broad intent
   if (
     topEntity &&
-    ((topEntity.kind === 'unit' && topEntity.score >= 34 && bestIntentScore < 75) ||
+    ((topEntity.kind === 'unit' && topEntity.score >= 40 && bestIntentScore < 55) ||
       (topEntity.score > bestIntentScore + 8 && topEntity.score >= 28))
   ) {
     if (topEntity.kind === 'unit' && topEntity.unit) {
-      return {
-        text: formatUnitDetails(topEntity.unit, isFil),
-        intent: `unit:${topEntity.unit.id}`,
-        followUps: ['Admission Requirements', 'List all UMak colleges', 'UMak campus address'],
-        confidence: Math.min(1, topEntity.score / 50),
-      };
+      return finalizeReply(
+        {
+          text: formatUnitDetails(topEntity.unit, isFil),
+          intent: `unit:${topEntity.unit.id}`,
+          followUps: ['Admission Requirements', 'List all UMak colleges', 'UMak campus address'],
+          confidence: Math.min(1, topEntity.score / 50),
+        },
+        signedInGoogleEmail
+      );
     }
     if (topEntity.kind === 'office' && topEntity.office) {
       const o = topEntity.office;
@@ -1744,80 +1860,147 @@ export function answerWithHeronBrain(
       if (o.phone) lines.push(`- **Phone:** \`${o.phone}\``);
       if (o.emails?.length) lines.push(`- **Email:** \`${o.emails.join(' / ')}\``);
       lines.push(`- **Official Page:** [${o.name}](${o.url})`);
-      return {
-        text: lines.join('\n'),
-        intent: `office:${o.id}`,
-        followUps: ['All UMak offices', 'UMak campus address', 'How do I request a TOR?'],
-        confidence: Math.min(1, topEntity.score / 50),
-      };
+      return finalizeReply(
+        {
+          text: lines.join('\n'),
+          intent: `office:${o.id}`,
+          followUps: ['All UMak offices', 'UMak campus address', 'How do I request a TOR?'],
+          confidence: Math.min(1, topEntity.score / 50),
+        },
+        signedInGoogleEmail
+      );
     }
     if (topEntity.kind === 'link' && topEntity.link) {
-      return {
-        text: formatLinkAnswer(topEntity.link, isFil),
-        intent: `link:${topEntity.link.id}`,
-        followUps: ['What are Scan to Pay hours?', 'How do I log in to OLEA?', 'Student Portals Hub'],
-        confidence: Math.min(1, topEntity.score / 50),
-      };
+      return finalizeReply(
+        {
+          text: formatLinkAnswer(topEntity.link, isFil),
+          intent: `link:${topEntity.link.id}`,
+          followUps: ['What are Scan to Pay hours?', 'How do I log in to OLEA?', 'Student Portals Hub'],
+          confidence: Math.min(1, topEntity.score / 50),
+        },
+        signedInGoogleEmail
+      );
     }
     if (topEntity.kind === 'news' && topEntity.news) {
       const n = topEntity.news;
-      return {
-        text: `**${n.title}** (${n.date})\n${n.summary}\n- Open official source: [${n.sourceLabel}](${n.url})`,
-        intent: `news:${n.id}`,
-        followUps: ['Latest UMak announcements', 'Academic Calendar'],
-        confidence: Math.min(1, topEntity.score / 45),
-      };
+      return finalizeReply(
+        {
+          text: `**${n.title}** (${n.date})\n${n.summary}\n- Open official source: [${n.sourceLabel}](${n.url})`,
+          intent: `news:${n.id}`,
+          followUps: ['Latest UMak announcements', 'Academic Calendar'],
+          confidence: Math.min(1, topEntity.score / 45),
+        },
+        signedInGoogleEmail
+      );
     }
   }
 
   // 3. Use winning trained intent
   if (bestIntent && bestIntentScore >= 14) {
-    const reply = bestIntent.respond({ isFil, now, query: cleaned });
-    return {
-      text: reply.text,
-      intent: bestIntent.id,
-      followUps: reply.followUps,
-      confidence: Math.min(1, bestIntentScore / 45),
-    };
+    const reply = bestIntent.respond({ isFil, now, query: cleaned, brainContext });
+    return finalizeReply(
+      {
+        text: reply.text,
+        intent: bestIntent.id,
+        followUps: reply.followUps,
+        confidence: Math.min(1, bestIntentScore / 45),
+      },
+      signedInGoogleEmail
+    );
   }
 
-  // 4. Secondary entity match fallback (lower threshold when user typed a partial portal/college name)
+  // 4. Secondary entity match & Multi-Source UMak Synthesis (when user asks a broad or compound UMak question)
   if (topEntity && topEntity.score >= 16) {
+    const related = entityMatches.slice(0, 3);
+    if (related.length >= 2 && topEntity.score < 22 && related[1].score >= topEntity.score - 2) {
+      const bullets = related.map((item) => {
+        if (item.kind === 'unit' && item.unit) {
+          return `- **${item.unit.name} (${item.unit.acronym})** — ${item.unit.programs.slice(0, 3).join(', ')} (${item.unit.building})`;
+        }
+        if (item.kind === 'office' && item.office) {
+          return formatOfficeLine(item.office);
+        }
+        if (item.kind === 'link' && item.link) {
+          return `- ${formatLink(item.link)} — ${item.link.description}`;
+        }
+        if (item.kind === 'news' && item.news) {
+          return `- **${item.news.title}** (${item.news.date}) — [${item.news.sourceLabel}](${item.news.url})`;
+        }
+        return '';
+      }).filter(Boolean);
+
+      return finalizeReply(
+        {
+          text: isFil
+            ? `**Narito ang pinakamalapit na UMak resources para sa tanong mo:**\n${bullets.join('\n')}`
+            : `**Here are the closest verified UMak resources for your request:**\n${bullets.join('\n')}`,
+          intent: 'synthesis:multi',
+          followUps: ['Show all downloadable UMak forms', 'All UMak offices', 'List all UMak colleges'],
+          confidence: 0.72,
+        },
+        signedInGoogleEmail
+      );
+    }
+
     if (topEntity.kind === 'unit' && topEntity.unit) {
-      return {
-        text: formatUnitDetails(topEntity.unit, isFil),
-        intent: `unit:${topEntity.unit.id}`,
-        followUps: ['List all UMak colleges', 'Admission Requirements'],
-        confidence: 0.65,
-      };
+      return finalizeReply(
+        {
+          text: formatUnitDetails(topEntity.unit, isFil),
+          intent: `unit:${topEntity.unit.id}`,
+          followUps: ['List all UMak colleges', 'Admission Requirements'],
+          confidence: 0.65,
+        },
+        signedInGoogleEmail
+      );
     }
     if (topEntity.kind === 'office' && topEntity.office) {
-      return {
-        text: formatOfficeLine(topEntity.office),
-        intent: `office:${topEntity.office.id}`,
-        followUps: ['All UMak offices', 'UMak campus address'],
-        confidence: 0.65,
-      };
+      return finalizeReply(
+        {
+          text: formatOfficeLine(topEntity.office),
+          intent: `office:${topEntity.office.id}`,
+          followUps: ['All UMak offices', 'UMak campus address'],
+          confidence: 0.65,
+        },
+        signedInGoogleEmail
+      );
     }
     if (topEntity.kind === 'link' && topEntity.link) {
-      return {
-        text: formatLinkAnswer(topEntity.link, isFil),
-        intent: `link:${topEntity.link.id}`,
-        followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?'],
-        confidence: 0.65,
-      };
+      return finalizeReply(
+        {
+          text: formatLinkAnswer(topEntity.link, isFil),
+          intent: `link:${topEntity.link.id}`,
+          followUps: ['How do I log in to OLEA?', 'What are Scan to Pay hours?'],
+          confidence: 0.65,
+        },
+        signedInGoogleEmail
+      );
+    }
+    if (topEntity.kind === 'news' && topEntity.news) {
+      const n = topEntity.news;
+      return finalizeReply(
+        {
+          text: `**${n.title}** (${n.date})\n${n.summary}\n- Open official source: [${n.sourceLabel}](${n.url})`,
+          intent: `news:${n.id}`,
+          followUps: ['Latest UMak announcements', 'Academic Calendar'],
+          confidence: 0.65,
+        },
+        signedInGoogleEmail
+      );
     }
   }
 
   // 5. Grounded fallback when question is outside UMak One's verified data
-  return {
-    text: isFil
-      ? `Hindi ako sigurado tungkol diyan — **I'm not sure, please contact the office.**\n\nMaaari mong kontakin ang UMak Information Desk sa \`info@umak.edu.ph\` o buksan ang [Visit UMak Directory](${CAMPUS_INFO.directoryUrl}) at [Student Portals Hub](${STUDENT_PORTALS_HUB_URL}). Subukan din ang mga suggested questions sa ibaba!`
-      : `I'm not sure, please contact the office.\n\nFor official assistance, reach the **UMak Information Desk** at \`info@umak.edu.ph\`, browse the [Visit UMak Directory](${CAMPUS_INFO.directoryUrl}), or check the [Student Portals Hub](${STUDENT_PORTALS_HUB_URL}).`,
-    intent: 'fallback',
-    followUps: isFil
-      ? ['Paano mag-login sa OLEA?', 'Anong oras bukas ang Scan to Pay?', 'Mga opisina sa UMak']
-      : ['How do I log in to OLEA?', 'What are Scan to Pay hours?', 'All UMak offices'],
-    confidence: 0,
-  };
+  return finalizeReply(
+    {
+      text: isFil
+        ? `Hindi ako sigurado tungkol diyan — **I'm not sure, please contact the office.**\n\nMaaari mong kontakin ang UMak Information Desk sa \`info@umak.edu.ph\` o buksan ang [Visit UMak Directory](${CAMPUS_INFO.directoryUrl}) at [Student Portals Hub](${STUDENT_PORTALS_HUB_URL}). Subukan din ang mga suggested questions sa ibaba!`
+        : `I'm not sure, please contact the office.\n\nFor official assistance, reach the **UMak Information Desk** at \`info@umak.edu.ph\`, browse the [Visit UMak Directory](${CAMPUS_INFO.directoryUrl}), or check the [Student Portals Hub](${STUDENT_PORTALS_HUB_URL}).`,
+      intent: 'fallback',
+      followUps: isFil
+        ? ['Paano mag-login sa OLEA?', 'Show all downloadable UMak forms', 'Anong mga kaya mong gawin?']
+        : ['How do I log in to OLEA?', 'Show all downloadable UMak forms', 'What can Heron do?'],
+      confidence: 0,
+    },
+    signedInGoogleEmail
+  );
 }

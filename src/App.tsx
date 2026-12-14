@@ -25,6 +25,7 @@ import {
   mergeLiveAppUpdatesWithDefaults,
 } from './lib/adminLogic';
 import { fetchLiveAnnouncements, fetchLiveAppUpdates } from './lib/firebase';
+import { getSignedInGoogleEmail } from './lib/googleAccountUrls';
 import { useUmakStore, type TabKey } from './lib/store';
 import CampusScreen from './screens/CampusScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -42,6 +43,9 @@ function AppContent() {
     authMode,
     studentNumber,
     studentName,
+    college,
+    program,
+    yearLevel,
     email,
     photoURL,
     isUmakAccount,
@@ -62,6 +66,9 @@ function AppContent() {
       authMode: s.authMode,
       studentNumber: s.studentNumber,
       studentName: s.studentName,
+      college: s.college,
+      program: s.program,
+      yearLevel: s.yearLevel,
       email: s.email,
       photoURL: s.photoURL,
       isUmakAccount: s.isUmakAccount,
@@ -690,6 +697,15 @@ function AppContent() {
         onClose={() => setHeronOpen(false)}
         isOnline={isOnline}
         language={language}
+        newsItems={newsItems}
+        studentContext={{
+          studentName,
+          studentNumber,
+          college,
+          program,
+          yearLevel,
+          signedInGoogleEmail: getSignedInGoogleEmail(authMode, email),
+        }}
       />
 
       <WhatsNewModal
