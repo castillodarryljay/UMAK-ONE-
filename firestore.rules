@@ -230,6 +230,58 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDigitalIdVault(data) {
+      return data.keys().hasAll([
+          'uid',
+          'studentNumber',
+          'studentName',
+          'college',
+          'program',
+          'yearLevel',
+          'customCollegeAcronym',
+          'emergencyContactName',
+          'emergencyContactAddress',
+          'emergencyContactPhone',
+          'customQrPayload',
+          'customQrSourceLabel',
+          'idDisplayMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'studentNumber',
+          'studentName',
+          'college',
+          'program',
+          'yearLevel',
+          'customCollegeAcronym',
+          'emergencyContactName',
+          'emergencyContactAddress',
+          'emergencyContactPhone',
+          'customQrPayload',
+          'customQrSourceLabel',
+          'idDisplayMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.studentNumber is string && data.studentNumber.size() >= 1 && data.studentNumber.size() <= 32
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+        && data.college is string && data.college.size() >= 1 && data.college.size() <= 120
+        && data.program is string && data.program.size() >= 1 && data.program.size() <= 120
+        && data.yearLevel is string && data.yearLevel.size() >= 1 && data.yearLevel.size() <= 32
+        && data.customCollegeAcronym is string && data.customCollegeAcronym.size() <= 24
+        && data.emergencyContactName is string && data.emergencyContactName.size() <= 100
+        && data.emergencyContactAddress is string && data.emergencyContactAddress.size() <= 240
+        && data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 40
+        && data.customQrPayload is string && data.customQrPayload.size() <= 512
+        && data.customQrSourceLabel is string && data.customQrSourceLabel.size() <= 100
+        && data.idDisplayMode is string && data.idDisplayMode in ['preset', 'photo', 'pass']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------------------------------------------------------
     // Collection: /users/{userId}
     // Strict Owner PII Isolation + Verified Admin Directory Read
@@ -279,6 +331,51 @@ service cloud.firestore {
         );
 
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      // -------------------------------------------------------
+      // Owner-Only Private Digital ID Metadata: /users/{userId}/privateVault/{vaultId}
+      // Strictly owner-only (never readable by other users or admin)
+      // -------------------------------------------------------
+      match /privateVault/{vaultId} {
+        allow get: if isValidId(userId) && isValidId(vaultId) && vaultId == 'digitalId' && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(vaultId)
+          && vaultId == 'digitalId'
+          && isValidDigitalIdVault(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(vaultId)
+          && vaultId == 'digitalId'
+          && isValidDigitalIdVault(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentNumber',
+            'studentName',
+            'college',
+            'program',
+            'yearLevel',
+            'customCollegeAcronym',
+            'emergencyContactName',
+            'emergencyContactAddress',
+            'emergencyContactPhone',
+            'customQrPayload',
+            'customQrSourceLabel',
+            'idDisplayMode',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(vaultId) && vaultId == 'digitalId';
+      }
 
       // -------------------------------------------------------
       // Legacy Subcollection: /users/{userId}/feedback/{feedbackId}

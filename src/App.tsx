@@ -146,6 +146,7 @@ function AppContent() {
     syncFavoritesAndRecents,
     syncPreferences,
     syncStudentIdentity,
+    clearCloudDigitalId,
   } = useFirebaseSync(pushToast);
 
   // Immediately exit admin view if admin session ends or is not verified
@@ -534,6 +535,7 @@ function AppContent() {
                   isSigningIn={isSigningIn}
                   onClearRecents={handleClearRecents}
                   onIdentityChanged={syncStudentIdentity}
+                  onClearDigitalIdCloud={clearCloudDigitalId}
                   isAdmin={isAdmin}
                 />
               )}
@@ -569,6 +571,7 @@ function AppContent() {
                   onToggleFavorite={handleToggleFavorite}
                   onPreferencesChanged={syncPreferences}
                   onIdentityChanged={syncStudentIdentity}
+                  onClearDigitalIdCloud={clearCloudDigitalId}
                   onGoogleSignIn={handleGoogleSignIn}
                   isSigningIn={isSigningIn}
                   onSignOut={handleSignOutAll}

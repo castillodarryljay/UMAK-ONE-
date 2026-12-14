@@ -323,12 +323,121 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DigitalIdVault": {
+      "title": "DigitalIdVault",
+      "description": "Strictly owner-private text metadata for a student's Digitalized UMak ID (no photos stored in cloud).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Owner Firebase Auth UID."
+        },
+        "studentNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Student ID number printed on the UMak ID."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Full name printed on the UMak ID."
+        },
+        "college": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full college or institute name."
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Degree program or strand."
+        },
+        "yearLevel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Current year level."
+        },
+        "customCollegeAcronym": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Exact college acronym shown on the UMak ID (e.g. CCIS)."
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Emergency contact full name from back of ID."
+        },
+        "emergencyContactAddress": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Emergency contact address from back of ID."
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Emergency contact phone number from back of ID."
+        },
+        "customQrPayload": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Extracted UMak School ID QR text payload."
+        },
+        "customQrSourceLabel": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Source label for the extracted School ID QR."
+        },
+        "idDisplayMode": {
+          "type": "string",
+          "enum": ["preset", "photo", "pass"],
+          "description": "Preferred Digital ID card display mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "uid",
+        "studentNumber",
+        "studentName",
+        "college",
+        "program",
+        "yearLevel",
+        "customCollegeAcronym",
+        "emergencyContactName",
+        "emergencyContactAddress",
+        "emergencyContactPhone",
+        "customQrPayload",
+        "customQrSourceLabel",
+        "idDisplayMode",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Owner-private UMak One user profile and synced Digital ID/preferences (admin read-only access)."
+    },
+    "/users/{userId}/privateVault/{vaultId}": {
+      "schema": { "$ref": "#/entities/DigitalIdVault" },
+      "description": "Strictly owner-only Digital ID text metadata backup (college acronym, emergency contact, School ID QR)."
     },
     "/users/{userId}/feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/FeedbackSubmission" },

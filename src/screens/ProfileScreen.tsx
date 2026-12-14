@@ -47,6 +47,7 @@ interface ProfileScreenProps {
   onToggleFavorite?: (id: string) => void;
   onPreferencesChanged?: () => void | Promise<void>;
   onIdentityChanged?: () => void | Promise<void>;
+  onClearDigitalIdCloud?: () => void | Promise<void>;
   onGoogleSignIn?: (preferUmakDomain?: boolean) => Promise<boolean>;
   isSigningIn?: boolean;
   onSignOut?: () => Promise<void>;
@@ -80,6 +81,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onToggleFavorite,
   onPreferencesChanged,
   onIdentityChanged,
+  onClearDigitalIdCloud,
   onGoogleSignIn,
   isSigningIn = false,
   onSignOut,
@@ -1039,6 +1041,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           });
           void onIdentityChanged?.();
         }}
+        onVaultCleared={onClearDigitalIdCloud}
       />
     </div>
   );

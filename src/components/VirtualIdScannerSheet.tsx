@@ -56,6 +56,7 @@ interface VirtualIdScannerSheetProps {
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onStudentNumberDetected?: (studentNum: string) => void;
   onExtractedProfileApply?: (details: ExtractedProfileUpdate) => void;
+  onVaultCleared?: () => void | Promise<void>;
 }
 
 type CameraMode = 'id-capture' | 'back-capture' | 'qr-only' | null;
@@ -67,6 +68,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   onToast,
   onStudentNumberDetected,
   onExtractedProfileApply,
+  onVaultCleared,
 }) => {
   const {
     studentNumber,
@@ -624,6 +626,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     const cleanNum = (draftStudentNumber.trim() || studentNumber || 'K12345678').toUpperCase();
     const cleanProgram = draftProgram.trim() || program;
 
+    const cleanCollege = draftCollegeFullName.trim() || resolvedCollege.fullName;
+
     saveVirtualIdVault({
       customIdFrontImage: activeRawPhoto,
       customPortraitPhoto: draftPortraitPhoto,
@@ -635,6 +639,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       customQrSourceLabel: finalQr ? draftQrSource || 'UMak School ID QR' : null,
       usePhotoIdAsFront: true,
       idDisplayMode: 'preset',
+      profileOverride: syncToProfile
+        ? {
+            studentName: cleanName,
+            studentNumber: cleanNum,
+            college: cleanCollege,
+            program: cleanProgram,
+          }
+        : undefined,
     });
 
     if (syncToProfile) {
@@ -642,7 +654,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         onExtractedProfileApply({
           studentName: cleanName,
           studentNumber: cleanNum,
-          college: draftCollegeFullName.trim() || resolvedCollege.fullName,
+          college: cleanCollege,
           program: cleanProgram,
         });
       } else if (onStudentNumberDetected && cleanNum !== studentNumber) {
@@ -652,8 +664,8 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
     onToast(
       finalQr
-        ? 'Digitalized UMak ID & School ID QR saved privately on this device'
-        : 'Digitalized UMak ID saved privately on this device',
+        ? 'Digitalized UMak ID & School ID QR saved to your account'
+        : 'Digitalized UMak ID saved to your account',
       'success'
     );
     onClose();
@@ -661,6 +673,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
   const handleClearVault = () => {
     clearVirtualIdVault();
+    void onVaultCleared?.();
     setDraftDigitalImage(null);
     setDraftOriginalImage(null);
     setRawSourceImage(null);

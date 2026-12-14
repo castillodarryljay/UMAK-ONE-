@@ -62,7 +62,7 @@ import {
   type CloudUserProfile,
   type LocalProfileFallback,
 } from './authHelpers';
-import type { ThemeMode } from './store';
+import type { IdDisplayMode, ThemeMode } from './store';
 
 export {
   buildImmediateProfileFromUser,
@@ -374,6 +374,22 @@ export async function updateCloudPreferences(
   }
 }
 
+export interface CloudDigitalIdVault {
+  studentNumber: string;
+  studentName: string;
+  college: string;
+  program: string;
+  yearLevel: string;
+  customCollegeAcronym: string | null;
+  emergencyContactName: string;
+  emergencyContactAddress: string;
+  emergencyContactPhone: string;
+  customQrPayload: string | null;
+  customQrSourceLabel: string | null;
+  idDisplayMode: IdDisplayMode;
+  updatedAtMs: number;
+}
+
 export async function updateCloudStudentIdentity(
   uid: string,
   details: {
@@ -385,23 +401,152 @@ export async function updateCloudStudentIdentity(
     email: string;
     isUmakAccount: boolean;
     photoURL: string;
+    theme?: ThemeMode;
+    language?: Language;
+    favorites?: string[];
+    recents?: string[];
+    enrollmentAlerts?: boolean;
+    scanToPayReminders?: boolean;
+    campusAdvisories?: boolean;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  const identityFields = {
+    displayName: sanitizeBoundedString(details.displayName, 80, 'Makati Heron'),
+    studentNumber: sanitizeStudentNumber(details.studentNumber),
+    college: sanitizeBoundedString(details.college, 120, 'College of Computer Science'),
+    program: sanitizeBoundedString(details.program, 120, 'BS Computer Science'),
+    yearLevel: sanitizeBoundedString(details.yearLevel, 32, '1st Year'),
+    email: sanitizeBoundedString(details.email, 160, 'student@umak.edu.ph'),
+    isUmakAccount: details.isUmakAccount,
+    photoURL: (details.photoURL || '').slice(0, 500),
+  };
+
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      displayName: sanitizeBoundedString(details.displayName, 80, 'Makati Heron'),
-      studentNumber: sanitizeStudentNumber(details.studentNumber),
-      college: sanitizeBoundedString(details.college, 120, 'College of Computer Science'),
-      program: sanitizeBoundedString(details.program, 120, 'BS Computer Science'),
-      yearLevel: sanitizeBoundedString(details.yearLevel, 32, '1st Year'),
-      email: sanitizeBoundedString(details.email, 160, 'student@umak.edu.ph'),
-      isUmakAccount: details.isUmakAccount,
-      photoURL: (details.photoURL || '').slice(0, 500),
+    await updateDoc(userRef, {
+      ...identityFields,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'not-found') {
+      try {
+        await setDoc(userRef, {
+          uid,
+          ...identityFields,
+          theme: details.theme ?? 'system',
+          language: details.language ?? 'en',
+          favorites: sanitizeStringList(details.favorites ?? ['olea', 'scantopay', 'tbl-hub', 'olrog'], 40),
+          recents: sanitizeStringList(details.recents ?? ['olea', 'scantopay'], 12),
+          enrollmentAlerts: details.enrollmentAlerts ?? true,
+          scanToPayReminders: details.scanToPayReminders ?? true,
+          campusAdvisories: details.campusAdvisories ?? true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      } catch (createErr) {
+        handleFirestoreError(createErr, OperationType.CREATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchCloudDigitalIdVault(uid: string): Promise<CloudDigitalIdVault | null> {
+  const path = `users/${uid}/privateVault/digitalId`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'privateVault', 'digitalId'));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Record<string, unknown>;
+    const rawMode = String(data.idDisplayMode || 'preset');
+    const idDisplayMode: IdDisplayMode =
+      rawMode === 'photo' || rawMode === 'pass' ? rawMode : 'preset';
+    const rawAcronym = typeof data.customCollegeAcronym === 'string' ? data.customCollegeAcronym.trim() : '';
+    const rawQr = typeof data.customQrPayload === 'string' ? data.customQrPayload.trim() : '';
+    const rawQrLabel = typeof data.customQrSourceLabel === 'string' ? data.customQrSourceLabel.trim() : '';
+
+    return {
+      studentNumber: sanitizeStudentNumber(String(data.studentNumber || 'K12345678')),
+      studentName: sanitizeBoundedString(String(data.studentName || ''), 80, 'Makati Heron'),
+      college: sanitizeBoundedString(String(data.college || ''), 120, 'College of Computer Science'),
+      program: sanitizeBoundedString(String(data.program || ''), 120, 'BS Computer Science'),
+      yearLevel: sanitizeBoundedString(String(data.yearLevel || ''), 32, '1st Year'),
+      customCollegeAcronym: rawAcronym ? rawAcronym.slice(0, 24) : null,
+      emergencyContactName: String(data.emergencyContactName || '').trim().slice(0, 100),
+      emergencyContactAddress: String(data.emergencyContactAddress || '').trim().slice(0, 240),
+      emergencyContactPhone: String(data.emergencyContactPhone || '').trim().slice(0, 40),
+      customQrPayload: rawQr ? rawQr.slice(0, 512) : null,
+      customQrSourceLabel: rawQrLabel ? rawQrLabel.slice(0, 100) : null,
+      idDisplayMode,
+      updatedAtMs: timestampToMs(data.updatedAt),
+    };
+  } catch (error) {
+    // Graceful fallback if offline or vault has not been created yet
+    console.warn(`Private Digital ID cloud read skipped (${path}):`, error);
+    return null;
+  }
+}
+
+export async function saveCloudDigitalIdVault(
+  uid: string,
+  payload: Omit<CloudDigitalIdVault, 'updatedAtMs'>
+): Promise<void> {
+  const path = `users/${uid}/privateVault/digitalId`;
+  const vaultRef = doc(db, 'users', uid, 'privateVault', 'digitalId');
+  const fields = {
+    studentNumber: sanitizeStudentNumber(payload.studentNumber),
+    studentName: sanitizeBoundedString(payload.studentName, 80, 'Makati Heron'),
+    college: sanitizeBoundedString(payload.college, 120, 'College of Computer Science'),
+    program: sanitizeBoundedString(payload.program, 120, 'BS Computer Science'),
+    yearLevel: sanitizeBoundedString(payload.yearLevel, 32, '1st Year'),
+    customCollegeAcronym: (payload.customCollegeAcronym || '').trim().slice(0, 24),
+    emergencyContactName: (payload.emergencyContactName || '').trim().slice(0, 100),
+    emergencyContactAddress: (payload.emergencyContactAddress || '').trim().slice(0, 240),
+    emergencyContactPhone: (payload.emergencyContactPhone || '').trim().slice(0, 40),
+    customQrPayload: (payload.customQrPayload || '').trim().slice(0, 512),
+    customQrSourceLabel: (payload.customQrSourceLabel || '').trim().slice(0, 100),
+    idDisplayMode:
+      payload.idDisplayMode === 'photo' || payload.idDisplayMode === 'pass'
+        ? payload.idDisplayMode
+        : 'preset',
+  };
+
+  try {
+    const existing = await getDoc(vaultRef);
+    if (existing.exists()) {
+      await updateDoc(vaultRef, {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(vaultRef, {
+        uid,
+        ...fields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCloudDigitalIdVault(uid: string): Promise<void> {
+  const path = `users/${uid}/privateVault/digitalId`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'privateVault', 'digitalId'));
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'not-found') return;
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

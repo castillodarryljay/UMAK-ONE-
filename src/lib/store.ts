@@ -2,6 +2,16 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { Language } from '../data/i18n';
 import { INITIAL_NOTIFICATIONS, type AppNotification, type NewsItem } from '../data/news';
+import {
+  clearLegacyPhotoVaultKeys,
+  deleteAccountDigitalIdVault,
+  hasConfiguredDigitalId,
+  loadAccountDigitalIdVault,
+  readLegacyLocalPhotoVault,
+  readLegacyLocalPortraitVault,
+  saveAccountDigitalIdVault,
+  type StoredDigitalIdVault,
+} from './idVaultStorage';
 import { deriveStudentIdentity } from './umakLogic';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -27,6 +37,29 @@ export interface VirtualIdVaultPayload {
   customQrSourceLabel: string | null;
   usePhotoIdAsFront: boolean;
   idDisplayMode?: IdDisplayMode;
+  profileOverride?: {
+    studentName?: string;
+    studentNumber?: string;
+    college?: string;
+    program?: string;
+    yearLevel?: string;
+  };
+}
+
+export interface CloudDigitalIdMetaPayload {
+  studentNumber: string;
+  studentName: string;
+  college: string;
+  program: string;
+  yearLevel: string;
+  customCollegeAcronym: string | null;
+  emergencyContactName: string;
+  emergencyContactAddress: string;
+  emergencyContactPhone: string;
+  customQrPayload: string | null;
+  customQrSourceLabel: string | null;
+  idDisplayMode: IdDisplayMode;
+  updatedAtMs: number;
 }
 
 export interface UmakState {
@@ -43,7 +76,7 @@ export interface UmakState {
   program: string;
   yearLevel: string;
 
-  // Local-only Private Virtual School ID Vault (NEVER synced to cloud)
+  // Per-account Private Virtual School ID Vault (photos strictly on-device, never uploaded)
   customIdFrontImage: string | null;
   customPortraitPhoto: string | null;
   customCollegeAcronym: string | null;
@@ -87,6 +120,8 @@ export interface UmakState {
     enrollmentAlerts: boolean;
     scanToPayReminders: boolean;
     campusAdvisories: boolean;
+    isImmediateFallback?: boolean;
+    cloudDigitalId?: CloudDigitalIdMetaPayload | null;
   }) => void;
   updateStudentProfileLocal: (details: {
     studentNumber: string;
@@ -113,52 +148,66 @@ export interface UmakState {
 }
 
 const DEFAULT_FAVORITES = ['olea', 'scantopay', 'tbl-hub', 'olrog'];
-const PHOTO_VAULT_KEY = 'umak-one-id-photo-v1';
-const PORTRAIT_VAULT_KEY = 'umak-one-id-portrait-v1';
 
-function readLocalKey(key: string): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+const EMPTY_VAULT_FIELDS = {
+  customIdFrontImage: null as string | null,
+  customPortraitPhoto: null as string | null,
+  customCollegeAcronym: null as string | null,
+  emergencyContactName: '',
+  emergencyContactAddress: '',
+  emergencyContactPhone: '',
+  customQrPayload: null as string | null,
+  customQrSourceLabel: null as string | null,
+  customIdUpdatedAt: null as string | null,
+  usePhotoIdAsFront: true,
+  idDisplayMode: 'preset' as IdDisplayMode,
+};
+
+function buildVaultSnapshotFromState(
+  state: Pick<
+    UmakState,
+    | 'studentName'
+    | 'studentNumber'
+    | 'college'
+    | 'program'
+    | 'yearLevel'
+    | 'customCollegeAcronym'
+    | 'emergencyContactName'
+    | 'emergencyContactAddress'
+    | 'emergencyContactPhone'
+    | 'customQrPayload'
+    | 'customQrSourceLabel'
+    | 'usePhotoIdAsFront'
+    | 'idDisplayMode'
+    | 'customIdUpdatedAt'
+    | 'customIdFrontImage'
+    | 'customPortraitPhoto'
+  >
+): StoredDigitalIdVault {
+  return {
+    studentName: state.studentName,
+    studentNumber: state.studentNumber || '',
+    college: state.college,
+    program: state.program,
+    yearLevel: state.yearLevel,
+    customCollegeAcronym: state.customCollegeAcronym,
+    emergencyContactName: state.emergencyContactName,
+    emergencyContactAddress: state.emergencyContactAddress,
+    emergencyContactPhone: state.emergencyContactPhone,
+    customQrPayload: state.customQrPayload,
+    customQrSourceLabel: state.customQrSourceLabel,
+    usePhotoIdAsFront: state.usePhotoIdAsFront,
+    idDisplayMode: state.idDisplayMode,
+    customIdUpdatedAt: state.customIdUpdatedAt,
+    customIdFrontImage: state.customIdFrontImage,
+    customPortraitPhoto: state.customPortraitPhoto,
+  };
 }
 
-function writeLocalKey(key: string, value: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (value) {
-      window.localStorage.setItem(key, value);
-    } else {
-      window.localStorage.removeItem(key);
-    }
-  } catch (err) {
-    console.warn(`Local vault write skipped (${key}):`, err);
-  }
-}
-
-function readLocalPhotoVault(): string | null {
-  const dedicated = readLocalKey(PHOTO_VAULT_KEY);
-  if (dedicated) return dedicated;
-  try {
-    const legacyRaw = window.localStorage.getItem('umak-one-storage-v2');
-    if (legacyRaw) {
-      const parsed = JSON.parse(legacyRaw) as { state?: { customIdFrontImage?: string | null } };
-      const legacyImg = parsed?.state?.customIdFrontImage ?? null;
-      if (legacyImg) {
-        writeLocalKey(PHOTO_VAULT_KEY, legacyImg);
-        return legacyImg;
-      }
-    }
-  } catch {
-    // ignore restricted storage
-  }
-  return null;
-}
-
-function writeLocalPhotoVault(imageDataUrl: string | null): void {
-  writeLocalKey(PHOTO_VAULT_KEY, imageDataUrl);
+function parseIsoMs(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 const safeLocalStorage: StateStorage = {
@@ -199,17 +248,7 @@ export const useUmakStore = create<UmakState>()(
       college: 'College of Computer Science',
       program: 'BS Computer Science',
       yearLevel: '3rd Year',
-      customIdFrontImage: readLocalPhotoVault(),
-      customPortraitPhoto: readLocalKey(PORTRAIT_VAULT_KEY),
-      customCollegeAcronym: null,
-      emergencyContactName: '',
-      emergencyContactAddress: '',
-      emergencyContactPhone: '',
-      customQrPayload: null,
-      customQrSourceLabel: null,
-      customIdUpdatedAt: null,
-      usePhotoIdAsFront: true,
-      idDisplayMode: 'preset',
+      ...EMPTY_VAULT_FIELDS,
       theme: 'system',
       language: 'en',
       notificationPrefs: {
@@ -227,6 +266,37 @@ export const useUmakStore = create<UmakState>()(
       signIn: (studentNumber, studentName) => {
         const normalized = studentNumber.trim().toUpperCase();
         const derived = deriveStudentIdentity(normalized, studentName);
+        const savedVault = loadAccountDigitalIdVault({ studentNumber: normalized });
+        const explicitName = studentName?.trim() || '';
+
+        if (savedVault && hasConfiguredDigitalId(savedVault)) {
+          set({
+            hasCompletedOnboarding: true,
+            authMode: 'guest',
+            firebaseUid: null,
+            email: null,
+            photoURL: '',
+            isUmakAccount: false,
+            studentNumber: savedVault.studentNumber || derived.studentNumber,
+            studentName: explicitName || savedVault.studentName || derived.displayName,
+            college: savedVault.college || derived.college,
+            program: savedVault.program || derived.program,
+            yearLevel: savedVault.yearLevel || derived.yearLevel,
+            customIdFrontImage: savedVault.customIdFrontImage,
+            customPortraitPhoto: savedVault.customPortraitPhoto,
+            customCollegeAcronym: savedVault.customCollegeAcronym,
+            emergencyContactName: savedVault.emergencyContactName,
+            emergencyContactAddress: savedVault.emergencyContactAddress,
+            emergencyContactPhone: savedVault.emergencyContactPhone,
+            customQrPayload: savedVault.customQrPayload,
+            customQrSourceLabel: savedVault.customQrSourceLabel,
+            customIdUpdatedAt: savedVault.customIdUpdatedAt,
+            usePhotoIdAsFront: savedVault.usePhotoIdAsFront,
+            idDisplayMode: savedVault.idDisplayMode,
+          });
+          return;
+        }
+
         set({
           hasCompletedOnboarding: true,
           authMode: 'guest',
@@ -239,132 +309,393 @@ export const useUmakStore = create<UmakState>()(
           college: derived.college,
           program: derived.program,
           yearLevel: derived.yearLevel,
+          ...EMPTY_VAULT_FIELDS,
         });
       },
 
       hydrateFromCloud: (payload) =>
-        set({
-          hasCompletedOnboarding: true,
-          authMode: 'firebase',
-          firebaseUid: payload.uid,
-          email: payload.email,
-          photoURL: payload.photoURL,
-          isUmakAccount: payload.isUmakAccount,
-          studentNumber: payload.studentNumber,
-          studentName: payload.displayName,
-          college: payload.college,
-          program: payload.program,
-          yearLevel: payload.yearLevel,
-          theme: payload.theme,
-          language: payload.language,
-          favorites: payload.favorites,
-          recents: payload.recents,
-          notificationPrefs: {
-            enrollmentAlerts: payload.enrollmentAlerts,
-            scanToPayReminders: payload.scanToPayReminders,
-            campusAdvisories: payload.campusAdvisories,
-          },
+        set((state) => {
+          const isSameUser = state.firebaseUid === payload.uid;
+          const localVault = loadAccountDigitalIdVault({
+            firebaseUid: payload.uid,
+            email: payload.email,
+            studentNumber: payload.studentNumber,
+          });
+
+          const cloudId = payload.cloudDigitalId ?? null;
+          const localHasId = hasConfiguredDigitalId(localVault);
+          const localMs = parseIsoMs(localVault?.customIdUpdatedAt);
+          const cloudMs = cloudId?.updatedAtMs ?? 0;
+          // Prefer whichever configured Digital ID record is newer; fall back to whichever exists
+          const preferCloudOverLocal = Boolean(cloudId && (!localHasId || cloudMs > localMs));
+
+          const activePortrait =
+            localVault?.customPortraitPhoto ??
+            (isSameUser ? state.customPortraitPhoto : null);
+          const activeFrontImage =
+            localVault?.customIdFrontImage ??
+            (isSameUser ? state.customIdFrontImage : null);
+
+          const mergedAcronym = preferCloudOverLocal
+            ? cloudId?.customCollegeAcronym ?? localVault?.customCollegeAcronym ?? null
+            : localVault?.customCollegeAcronym ??
+              cloudId?.customCollegeAcronym ??
+              (isSameUser ? state.customCollegeAcronym : null);
+
+          const mergedEmergencyName = preferCloudOverLocal
+            ? cloudId?.emergencyContactName || localVault?.emergencyContactName || ''
+            : localVault?.emergencyContactName ||
+              cloudId?.emergencyContactName ||
+              (isSameUser ? state.emergencyContactName : '');
+
+          const mergedEmergencyAddress = preferCloudOverLocal
+            ? cloudId?.emergencyContactAddress || localVault?.emergencyContactAddress || ''
+            : localVault?.emergencyContactAddress ||
+              cloudId?.emergencyContactAddress ||
+              (isSameUser ? state.emergencyContactAddress : '');
+
+          const mergedEmergencyPhone = preferCloudOverLocal
+            ? cloudId?.emergencyContactPhone || localVault?.emergencyContactPhone || ''
+            : localVault?.emergencyContactPhone ||
+              cloudId?.emergencyContactPhone ||
+              (isSameUser ? state.emergencyContactPhone : '');
+
+          const mergedQrPayload = preferCloudOverLocal
+            ? cloudId?.customQrPayload ?? localVault?.customQrPayload ?? null
+            : localVault?.customQrPayload ??
+              cloudId?.customQrPayload ??
+              (isSameUser ? state.customQrPayload : null);
+
+          const mergedQrSourceLabel = preferCloudOverLocal
+            ? cloudId?.customQrSourceLabel ?? localVault?.customQrSourceLabel ?? null
+            : localVault?.customQrSourceLabel ??
+              cloudId?.customQrSourceLabel ??
+              (isSameUser ? state.customQrSourceLabel : null);
+
+          const mergedDisplayMode: IdDisplayMode = preferCloudOverLocal
+            ? cloudId?.idDisplayMode ?? localVault?.idDisplayMode ?? 'preset'
+            : localVault?.idDisplayMode ??
+              cloudId?.idDisplayMode ??
+              (isSameUser ? state.idDisplayMode : 'preset');
+
+          const mergedUpdatedAt = preferCloudOverLocal
+            ? cloudId?.updatedAtMs
+              ? new Date(cloudId.updatedAtMs).toISOString()
+              : localVault?.customIdUpdatedAt ?? null
+            : localVault?.customIdUpdatedAt ??
+              (cloudId?.updatedAtMs ? new Date(cloudId.updatedAtMs).toISOString() : null) ??
+              (isSameUser ? state.customIdUpdatedAt : null);
+
+          // Prevent immediate-fallback login flash or stale cloud defaults from overwriting a saved Digital ID
+          const useLocalIdentity = Boolean(
+            localHasId && (payload.isImmediateFallback || !preferCloudOverLocal)
+          );
+          const mergedStudentNumber = preferCloudOverLocal
+            ? cloudId?.studentNumber || payload.studentNumber
+            : useLocalIdentity && localVault?.studentNumber
+            ? localVault.studentNumber
+            : payload.studentNumber;
+          const mergedStudentName = preferCloudOverLocal
+            ? cloudId?.studentName || payload.displayName
+            : useLocalIdentity && localVault?.studentName
+            ? localVault.studentName
+            : payload.displayName;
+          const mergedCollege = preferCloudOverLocal
+            ? cloudId?.college || payload.college
+            : useLocalIdentity && localVault?.college
+            ? localVault.college
+            : payload.college;
+          const mergedProgram = preferCloudOverLocal
+            ? cloudId?.program || payload.program
+            : useLocalIdentity && localVault?.program
+            ? localVault.program
+            : payload.program;
+          const mergedYearLevel = preferCloudOverLocal
+            ? cloudId?.yearLevel || payload.yearLevel
+            : useLocalIdentity && localVault?.yearLevel
+            ? localVault.yearLevel
+            : payload.yearLevel;
+
+          const nextVault: StoredDigitalIdVault = {
+            studentName: mergedStudentName,
+            studentNumber: mergedStudentNumber,
+            college: mergedCollege,
+            program: mergedProgram,
+            yearLevel: mergedYearLevel,
+            customCollegeAcronym: mergedAcronym,
+            emergencyContactName: mergedEmergencyName,
+            emergencyContactAddress: mergedEmergencyAddress,
+            emergencyContactPhone: mergedEmergencyPhone,
+            customQrPayload: mergedQrPayload,
+            customQrSourceLabel: mergedQrSourceLabel,
+            usePhotoIdAsFront: mergedDisplayMode !== 'pass',
+            idDisplayMode: mergedDisplayMode,
+            customIdUpdatedAt: mergedUpdatedAt,
+            customIdFrontImage: activeFrontImage,
+            customPortraitPhoto: activePortrait,
+          };
+
+          if (hasConfiguredDigitalId(nextVault)) {
+            saveAccountDigitalIdVault(
+              {
+                firebaseUid: payload.uid,
+                email: payload.email,
+                studentNumber: mergedStudentNumber,
+              },
+              nextVault
+            );
+          }
+
+          return {
+            hasCompletedOnboarding: true,
+            authMode: 'firebase',
+            firebaseUid: payload.uid,
+            email: payload.email,
+            photoURL: payload.photoURL,
+            isUmakAccount: payload.isUmakAccount,
+            studentNumber: mergedStudentNumber,
+            studentName: mergedStudentName,
+            college: mergedCollege,
+            program: mergedProgram,
+            yearLevel: mergedYearLevel,
+            customIdFrontImage: activeFrontImage,
+            customPortraitPhoto: activePortrait,
+            customCollegeAcronym: mergedAcronym,
+            emergencyContactName: mergedEmergencyName,
+            emergencyContactAddress: mergedEmergencyAddress,
+            emergencyContactPhone: mergedEmergencyPhone,
+            customQrPayload: mergedQrPayload,
+            customQrSourceLabel: mergedQrSourceLabel,
+            customIdUpdatedAt: mergedUpdatedAt,
+            usePhotoIdAsFront: mergedDisplayMode !== 'pass',
+            idDisplayMode: mergedDisplayMode,
+            theme: payload.theme,
+            language: payload.language,
+            favorites: payload.favorites,
+            recents: payload.recents,
+            notificationPrefs: {
+              enrollmentAlerts: payload.enrollmentAlerts,
+              scanToPayReminders: payload.scanToPayReminders,
+              campusAdvisories: payload.campusAdvisories,
+            },
+          };
         }),
 
       updateStudentProfileLocal: (details) =>
-        set({
-          studentNumber: details.studentNumber.trim().toUpperCase(),
-          studentName: details.studentName.trim() || 'Makati Heron',
-          college: details.college.trim() || 'College of Computer Science',
-          program: details.program.trim() || 'BS Computer Science',
-          yearLevel: details.yearLevel.trim() || '1st Year',
+        set((state) => {
+          const nextNum = details.studentNumber.trim().toUpperCase();
+          const nextName = details.studentName.trim() || 'Makati Heron';
+          const nextCollege = details.college.trim() || 'College of Computer Science';
+          const nextProgram = details.program.trim() || 'BS Computer Science';
+          const nextYear = details.yearLevel.trim() || '1st Year';
+
+          const nextSnapshot = buildVaultSnapshotFromState({
+            ...state,
+            studentNumber: nextNum,
+            studentName: nextName,
+            college: nextCollege,
+            program: nextProgram,
+            yearLevel: nextYear,
+          });
+
+          if (hasConfiguredDigitalId(nextSnapshot)) {
+            saveAccountDigitalIdVault(
+              {
+                firebaseUid: state.firebaseUid,
+                email: state.email,
+                studentNumber: nextNum,
+              },
+              nextSnapshot
+            );
+          }
+
+          return {
+            studentNumber: nextNum,
+            studentName: nextName,
+            college: nextCollege,
+            program: nextProgram,
+            yearLevel: nextYear,
+          };
         }),
 
-      saveVirtualIdVault: (payload) => {
-        writeLocalPhotoVault(payload.customIdFrontImage);
-        if (payload.customPortraitPhoto !== undefined) {
-          writeLocalKey(PORTRAIT_VAULT_KEY, payload.customPortraitPhoto);
-        }
-        set((state) => ({
-          customIdFrontImage: payload.customIdFrontImage,
-          customPortraitPhoto:
+      saveVirtualIdVault: (payload) =>
+        set((state) => {
+          const nextStudentNumber = (
+            payload.profileOverride?.studentNumber ||
+            state.studentNumber ||
+            ''
+          )
+            .trim()
+            .toUpperCase();
+          const nextStudentName =
+            payload.profileOverride?.studentName?.trim() || state.studentName;
+          const nextCollege = payload.profileOverride?.college?.trim() || state.college;
+          const nextProgram = payload.profileOverride?.program?.trim() || state.program;
+          const nextYearLevel = payload.profileOverride?.yearLevel?.trim() || state.yearLevel;
+
+          const nextPortrait =
             payload.customPortraitPhoto !== undefined
               ? payload.customPortraitPhoto
-              : state.customPortraitPhoto,
-          customCollegeAcronym:
+              : state.customPortraitPhoto;
+          const nextAcronym =
             payload.customCollegeAcronym !== undefined
               ? payload.customCollegeAcronym
-              : state.customCollegeAcronym,
-          emergencyContactName:
+              : state.customCollegeAcronym;
+          const nextEmergencyName =
             payload.emergencyContactName !== undefined
               ? payload.emergencyContactName
-              : state.emergencyContactName,
-          emergencyContactAddress:
+              : state.emergencyContactName;
+          const nextEmergencyAddress =
             payload.emergencyContactAddress !== undefined
               ? payload.emergencyContactAddress
-              : state.emergencyContactAddress,
-          emergencyContactPhone:
+              : state.emergencyContactAddress;
+          const nextEmergencyPhone =
             payload.emergencyContactPhone !== undefined
               ? payload.emergencyContactPhone
-              : state.emergencyContactPhone,
-          customQrPayload: payload.customQrPayload,
-          customQrSourceLabel: payload.customQrSourceLabel,
-          usePhotoIdAsFront: payload.usePhotoIdAsFront,
-          idDisplayMode: payload.idDisplayMode ?? state.idDisplayMode ?? 'preset',
-          customIdUpdatedAt: new Date().toISOString(),
-        }));
-      },
+              : state.emergencyContactPhone;
+          const nextMode = payload.idDisplayMode ?? state.idDisplayMode ?? 'preset';
+          const nowIso = new Date().toISOString();
+
+          const vaultRecord: StoredDigitalIdVault = {
+            studentName: nextStudentName,
+            studentNumber: nextStudentNumber,
+            college: nextCollege,
+            program: nextProgram,
+            yearLevel: nextYearLevel,
+            customCollegeAcronym: nextAcronym,
+            emergencyContactName: nextEmergencyName,
+            emergencyContactAddress: nextEmergencyAddress,
+            emergencyContactPhone: nextEmergencyPhone,
+            customQrPayload: payload.customQrPayload,
+            customQrSourceLabel: payload.customQrSourceLabel,
+            usePhotoIdAsFront: payload.usePhotoIdAsFront,
+            idDisplayMode: nextMode,
+            customIdUpdatedAt: nowIso,
+            customIdFrontImage: payload.customIdFrontImage,
+            customPortraitPhoto: nextPortrait,
+          };
+
+          // Save strictly under this user's account keys (UID, email, and student number)
+          saveAccountDigitalIdVault(
+            {
+              firebaseUid: state.firebaseUid,
+              email: state.email,
+              studentNumber: nextStudentNumber || state.studentNumber,
+            },
+            vaultRecord
+          );
+          clearLegacyPhotoVaultKeys();
+
+          return {
+            studentNumber: nextStudentNumber || state.studentNumber,
+            studentName: nextStudentName,
+            college: nextCollege,
+            program: nextProgram,
+            yearLevel: nextYearLevel,
+            customIdFrontImage: payload.customIdFrontImage,
+            customPortraitPhoto: nextPortrait,
+            customCollegeAcronym: nextAcronym,
+            emergencyContactName: nextEmergencyName,
+            emergencyContactAddress: nextEmergencyAddress,
+            emergencyContactPhone: nextEmergencyPhone,
+            customQrPayload: payload.customQrPayload,
+            customQrSourceLabel: payload.customQrSourceLabel,
+            usePhotoIdAsFront: payload.usePhotoIdAsFront,
+            idDisplayMode: nextMode,
+            customIdUpdatedAt: nowIso,
+          };
+        }),
 
       setUsePhotoIdAsFront: (enabled) =>
-        set({
-          usePhotoIdAsFront: enabled,
-          idDisplayMode: enabled ? 'preset' : 'pass',
+        set((state) => {
+          const nextMode: IdDisplayMode = enabled ? 'preset' : 'pass';
+          const snapshot = buildVaultSnapshotFromState({
+            ...state,
+            usePhotoIdAsFront: enabled,
+            idDisplayMode: nextMode,
+          });
+          if (hasConfiguredDigitalId(snapshot)) {
+            saveAccountDigitalIdVault(
+              {
+                firebaseUid: state.firebaseUid,
+                email: state.email,
+                studentNumber: state.studentNumber,
+              },
+              snapshot
+            );
+          }
+          return {
+            usePhotoIdAsFront: enabled,
+            idDisplayMode: nextMode,
+          };
         }),
 
       setIdDisplayMode: (mode) =>
-        set({
-          idDisplayMode: mode,
-          usePhotoIdAsFront: mode !== 'pass',
+        set((state) => {
+          const snapshot = buildVaultSnapshotFromState({
+            ...state,
+            idDisplayMode: mode,
+            usePhotoIdAsFront: mode !== 'pass',
+          });
+          if (hasConfiguredDigitalId(snapshot)) {
+            saveAccountDigitalIdVault(
+              {
+                firebaseUid: state.firebaseUid,
+                email: state.email,
+                studentNumber: state.studentNumber,
+              },
+              snapshot
+            );
+          }
+          return {
+            idDisplayMode: mode,
+            usePhotoIdAsFront: mode !== 'pass',
+          };
         }),
 
-      clearVirtualIdVault: () => {
-        writeLocalPhotoVault(null);
-        writeLocalKey(PORTRAIT_VAULT_KEY, null);
-        set({
-          customIdFrontImage: null,
-          customPortraitPhoto: null,
-          customCollegeAcronym: null,
-          emergencyContactName: '',
-          emergencyContactAddress: '',
-          emergencyContactPhone: '',
-          customQrPayload: null,
-          customQrSourceLabel: null,
-          customIdUpdatedAt: null,
-          usePhotoIdAsFront: true,
-          idDisplayMode: 'preset',
-        });
-      },
+      clearVirtualIdVault: () =>
+        set((state) => {
+          // Explicit user "Reset ID" deletes their saved per-account vault
+          deleteAccountDigitalIdVault({
+            firebaseUid: state.firebaseUid,
+            email: state.email,
+            studentNumber: state.studentNumber,
+          });
+          clearLegacyPhotoVaultKeys();
+          return {
+            ...EMPTY_VAULT_FIELDS,
+          };
+        }),
 
       markUpdateSeen: (updateId) => set({ lastSeenUpdateId: updateId }),
 
-      signOut: () => {
-        writeLocalPhotoVault(null);
-        writeLocalKey(PORTRAIT_VAULT_KEY, null);
-        set({
-          authMode: null,
-          firebaseUid: null,
-          email: null,
-          photoURL: '',
-          isUmakAccount: false,
-          studentNumber: null,
-          customIdFrontImage: null,
-          customPortraitPhoto: null,
-          customCollegeAcronym: null,
-          emergencyContactName: '',
-          emergencyContactAddress: '',
-          emergencyContactPhone: '',
-          customQrPayload: null,
-          customQrSourceLabel: null,
-          customIdUpdatedAt: null,
-          usePhotoIdAsFront: true,
-          idDisplayMode: 'preset',
-        });
-      },
+      signOut: () =>
+        set((state) => {
+          // Preserve this account's configured Digital ID vault on-device BEFORE clearing active session
+          const snapshot = buildVaultSnapshotFromState(state);
+          if (hasConfiguredDigitalId(snapshot)) {
+            saveAccountDigitalIdVault(
+              {
+                firebaseUid: state.firebaseUid,
+                email: state.email,
+                studentNumber: state.studentNumber,
+              },
+              snapshot
+            );
+          }
+          // Remove any legacy unscoped global photo keys so another user cannot inherit them
+          clearLegacyPhotoVaultKeys();
+
+          return {
+            authMode: null,
+            firebaseUid: null,
+            email: null,
+            photoURL: '',
+            isUmakAccount: false,
+            studentNumber: null,
+            ...EMPTY_VAULT_FIELDS,
+          };
+        }),
 
       setTheme: (theme) => set({ theme }),
 
@@ -447,7 +778,7 @@ export const useUmakStore = create<UmakState>()(
     {
       name: 'umak-one-storage-v2',
       storage: createJSONStorage(() => safeLocalStorage),
-      // Exclude heavy base64 School ID photos from frequent state serialization
+      // Exclude heavy base64 School ID photos from frequent Zustand JSON serialization
       partialize: (state) => {
         const {
           customIdFrontImage: _photo,
@@ -457,17 +788,46 @@ export const useUmakStore = create<UmakState>()(
         return rest;
       },
       onRehydrateStorage: () => (state) => {
-        if (state) {
-          if (!state.customIdFrontImage) {
-            const photo = readLocalPhotoVault();
-            if (photo) state.customIdFrontImage = photo;
+        if (!state) return;
+        const hasSession = Boolean(state.firebaseUid || state.studentNumber);
+        if (!hasSession) return;
+
+        // 1. Restore from per-account vault (primary)
+        const saved = loadAccountDigitalIdVault({
+          firebaseUid: state.firebaseUid,
+          email: state.email,
+          studentNumber: state.studentNumber,
+        });
+        if (saved) {
+          if (!state.customIdFrontImage && saved.customIdFrontImage) {
+            state.customIdFrontImage = saved.customIdFrontImage;
           }
-          if (!state.customPortraitPhoto) {
-            const portrait = readLocalKey(PORTRAIT_VAULT_KEY);
-            if (portrait) state.customPortraitPhoto = portrait;
+          if (!state.customPortraitPhoto && saved.customPortraitPhoto) {
+            state.customPortraitPhoto = saved.customPortraitPhoto;
           }
+          return;
+        }
+
+        // 2. Seamless one-time migration for existing users who saved photos in legacy v1 keys
+        const legacyPhoto = readLegacyLocalPhotoVault();
+        const legacyPortrait = readLegacyLocalPortraitVault();
+        if (legacyPhoto) state.customIdFrontImage = legacyPhoto;
+        if (legacyPortrait) state.customPortraitPhoto = legacyPortrait;
+
+        const snapshot = buildVaultSnapshotFromState(state);
+        if (hasConfiguredDigitalId(snapshot)) {
+          saveAccountDigitalIdVault(
+            {
+              firebaseUid: state.firebaseUid,
+              email: state.email,
+              studentNumber: state.studentNumber,
+            },
+            snapshot
+          );
+          clearLegacyPhotoVaultKeys();
         }
       },
     }
   )
 );
+

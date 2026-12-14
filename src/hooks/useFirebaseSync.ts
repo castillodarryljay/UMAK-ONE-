@@ -4,7 +4,10 @@ import { isAdminSession, mapFirebaseAuthError } from '../lib/authHelpers';
 import {
   auth,
   buildImmediateProfileFromUser,
+  deleteCloudDigitalIdVault,
+  fetchCloudDigitalIdVault,
   flushPendingOfflineFeedback,
+  saveCloudDigitalIdVault,
   signInWithUmakGoogle,
   signOutFirebase,
   syncUserProfileSafely,
@@ -13,6 +16,7 @@ import {
   updateCloudStudentIdentity,
   type LocalProfileFallback,
 } from '../lib/firebase';
+import { hasConfiguredDigitalId } from '../lib/idVaultStorage';
 import { useUmakStore } from '../lib/store';
 
 function getLocalFallbackSnapshot(): LocalProfileFallback {
@@ -64,14 +68,17 @@ export function useFirebaseSync(
       const localSnapshot = getLocalFallbackSnapshot();
       const immediateProfile = buildImmediateProfileFromUser(user, localSnapshot);
 
-      // Hydrate UI immediately so login transitions with zero delay even if Firestore is slow/offline
+      // Hydrate UI immediately (and restore any saved per-account Digital ID on this device right away)
       const currentState = useUmakStore.getState();
       if (
         showWelcomeToast ||
         currentState.firebaseUid !== user.uid ||
         !currentState.studentNumber
       ) {
-        hydrateFromCloud(immediateProfile);
+        hydrateFromCloud({
+          ...immediateProfile,
+          isImmediateFallback: true,
+        });
       }
 
       if (showWelcomeToast) {
@@ -90,15 +97,50 @@ export function useFirebaseSync(
       syncingUidRef.current = user.uid;
 
       try {
-        const cloudProfile = await syncUserProfileSafely(user, localSnapshot);
+        const [cloudProfile, cloudDigitalId] = await Promise.all([
+          syncUserProfileSafely(user, localSnapshot),
+          user.emailVerified ? fetchCloudDigitalIdVault(user.uid) : Promise.resolve(null),
+        ]);
+
         // Only apply cloud profile if this user is still the active authenticated session
         if (mountedRef.current && auth.currentUser?.uid === user.uid) {
-          hydrateFromCloud(cloudProfile);
+          hydrateFromCloud({
+            ...cloudProfile,
+            cloudDigitalId,
+            isImmediateFallback: false,
+          });
+
+          // If this device holds a configured Digital ID not yet backed up to cloud, push metadata backup
+          const postHydrate = useUmakStore.getState();
+          const localUpdatedMs = postHydrate.customIdUpdatedAt
+            ? Date.parse(postHydrate.customIdUpdatedAt) || 0
+            : 0;
+          if (
+            user.emailVerified &&
+            hasConfiguredDigitalId(postHydrate) &&
+            (!cloudDigitalId || localUpdatedMs > cloudDigitalId.updatedAtMs + 2000)
+          ) {
+            void saveCloudDigitalIdVault(user.uid, {
+              studentNumber: postHydrate.studentNumber || cloudProfile.studentNumber,
+              studentName: postHydrate.studentName,
+              college: postHydrate.college,
+              program: postHydrate.program,
+              yearLevel: postHydrate.yearLevel,
+              customCollegeAcronym: postHydrate.customCollegeAcronym,
+              emergencyContactName: postHydrate.emergencyContactName,
+              emergencyContactAddress: postHydrate.emergencyContactAddress,
+              emergencyContactPhone: postHydrate.emergencyContactPhone,
+              customQrPayload: postHydrate.customQrPayload,
+              customQrSourceLabel: postHydrate.customQrSourceLabel,
+              idDisplayMode: postHydrate.idDisplayMode,
+            }).catch(() => {});
+          }
+
           if (user.emailVerified) {
             void flushPendingOfflineFeedback(user.uid, {
-              senderName: cloudProfile.displayName,
+              senderName: postHydrate.studentName || cloudProfile.displayName,
               senderEmail: cloudProfile.email,
-              studentNumber: cloudProfile.studentNumber,
+              studentNumber: postHydrate.studentNumber || cloudProfile.studentNumber,
             });
           }
         }
@@ -203,22 +245,56 @@ export function useFirebaseSync(
   }, []);
 
   const syncStudentIdentity = useCallback(async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
+    const user = auth.currentUser;
+    if (!user?.uid) return;
     const s = useUmakStore.getState();
     try {
-      await updateCloudStudentIdentity(uid, {
+      await updateCloudStudentIdentity(user.uid, {
         displayName: s.studentName,
         studentNumber: s.studentNumber || 'K12345678',
         college: s.college,
         program: s.program,
         yearLevel: s.yearLevel,
-        email: s.email || auth.currentUser?.email || 'student@umak.edu.ph',
+        email: s.email || user.email || 'student@umak.edu.ph',
         isUmakAccount: s.isUmakAccount,
         photoURL: s.photoURL,
+        theme: s.theme,
+        language: s.language,
+        favorites: s.favorites,
+        recents: s.recents,
+        enrollmentAlerts: s.notificationPrefs.enrollmentAlerts,
+        scanToPayReminders: s.notificationPrefs.scanToPayReminders,
+        campusAdvisories: s.notificationPrefs.campusAdvisories,
       });
+
+      if (user.emailVerified && hasConfiguredDigitalId(s)) {
+        await saveCloudDigitalIdVault(user.uid, {
+          studentNumber: s.studentNumber || 'K12345678',
+          studentName: s.studentName,
+          college: s.college,
+          program: s.program,
+          yearLevel: s.yearLevel,
+          customCollegeAcronym: s.customCollegeAcronym,
+          emergencyContactName: s.emergencyContactName,
+          emergencyContactAddress: s.emergencyContactAddress,
+          emergencyContactPhone: s.emergencyContactPhone,
+          customQrPayload: s.customQrPayload,
+          customQrSourceLabel: s.customQrSourceLabel,
+          idDisplayMode: s.idDisplayMode,
+        });
+      }
     } catch (err) {
       console.error('Could not sync student identity to cloud:', err);
+    }
+  }, []);
+
+  const clearCloudDigitalId = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user?.uid || !user.emailVerified) return;
+    try {
+      await deleteCloudDigitalIdVault(user.uid);
+    } catch (err) {
+      console.error('Could not clear cloud Digital ID backup:', err);
     }
   }, []);
 
@@ -236,5 +312,7 @@ export function useFirebaseSync(
     syncFavoritesAndRecents,
     syncPreferences,
     syncStudentIdentity,
+    clearCloudDigitalId,
   };
 }
+

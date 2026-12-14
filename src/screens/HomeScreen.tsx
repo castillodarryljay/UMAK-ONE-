@@ -33,6 +33,7 @@ interface HomeScreenProps {
   isSigningIn?: boolean;
   onClearRecents?: () => void;
   onIdentityChanged?: () => void | Promise<void>;
+  onClearDigitalIdCloud?: () => void | Promise<void>;
   isAdmin?: boolean;
 }
 
@@ -57,6 +58,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   isSigningIn = false,
   onClearRecents,
   onIdentityChanged,
+  onClearDigitalIdCloud,
   isAdmin = false,
 }) => {
   const {
@@ -573,6 +575,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           });
           void onIdentityChanged?.();
         }}
+        onVaultCleared={onClearDigitalIdCloud}
       />
     </div>
   );

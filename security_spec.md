@@ -11,6 +11,9 @@
    - Public `get`/`list` is restricted strictly to `active == true` documents (or `isAdmin()` for archived/draft items).
    - Only `isAdmin()` may `create`, `update`, or `delete`. URLs must match `^https?://.+` to block `javascript:` or `data:` payloads.
 5. **Legacy Subcollection Compatibility**: `/users/{userId}/feedback/{feedbackId}` remains protected by owner + parent existence checks, with `isAdmin()` read/delete access for cleanup.
+6. **Strictly Owner-Only Digital ID Metadata Vault (`/users/{userId}/privateVault/{vaultId}`)**:
+   - Stores text-only Digital ID metadata (`customCollegeAcronym`, emergency contact text, School ID QR string, display mode) with zero image blobs.
+   - Strictly `isOwner(userId)` only for `get`, `create`, `update`, and `delete` (`list` denied, and `isAdmin()` intentionally excluded for maximum student PII isolation). Requires parent `/users/{userId}` document to exist and enforces `vaultId == 'digitalId'`.
 
 ## 2. Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **Unauthenticated read of `/users/u1`**: `auth: null` -> `get /users/u1`
@@ -25,3 +28,5 @@
 10. **Malicious announcement URL**: `create /announcements/a1` with `url: 'javascript:alert(1)'`
 11. **Public read of archived announcement**: `auth: null` -> `get /announcements/draft1` where `active == false`
 12. **Path ID poisoning & client timestamp forgery**: `create /feedback/../../evil` or backdated `createdAt != request.time`
+13. **Cross-user or Admin read of another student's Private Digital ID Vault**: `get /users/u1/privateVault/digitalId` as `u2` or as `admin` -> DENIED
+14. **Oversized/photo blob injection into Private Digital ID Vault**: `create /users/u1/privateVault/digitalId` with `customQrPayload` > 512 chars or unknown field `customPortraitPhoto` -> DENIED
