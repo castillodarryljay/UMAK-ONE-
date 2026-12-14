@@ -4,11 +4,6 @@ import { CollapsingHeader } from '../components/CollapsingHeader';
 import { COPY } from '../data/i18n';
 import { NEWS_SOURCES, type NewsCategory, type NewsItem } from '../data/news';
 import { useUmakStore } from '../lib/store';
-import {
-  formatLastSavedTime,
-  UMAK_OFFICIAL_FACEBOOK_URL,
-  type UmakSiteStatusKind,
-} from '../lib/umakSiteHealth';
 
 interface NewsScreenProps {
   newsItems: NewsItem[];
@@ -16,7 +11,6 @@ interface NewsScreenProps {
   isOnline: boolean;
   lastSyncedAt?: string | null;
   syncSourceLabel?: string | null;
-  siteStatus?: UmakSiteStatusKind;
   onRefresh: () => Promise<void>;
 }
 
@@ -41,7 +35,6 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   isOnline,
   lastSyncedAt = null,
   syncSourceLabel = null,
-  siteStatus = 'online',
   onRefresh,
 }) => {
   const language = useUmakStore((s) => s.language);
@@ -257,25 +250,12 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
               Official UMak Website Sync
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isOnline && siteStatus === 'maintenance'
-                ? `umak.edu.ph is under maintenance — showing saved advisories from ${formatLastSavedTime(lastSyncedAt)}. Auto-checking in the background.`
-                : isOnline && formatSyncTime(lastSyncedAt)
+              {isOnline && formatSyncTime(lastSyncedAt)
                 ? `Auto-synced from ${syncSourceLabel || 'umak.edu.ph'} · Updated ${formatSyncTime(lastSyncedAt)}`
                 : 'Auto-updates from umak.edu.ph whenever you are online.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {siteStatus === 'maintenance' && (
-              <a
-                href={UMAK_OFFICIAL_FACEBOOK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] text-white px-3.5 text-xs font-semibold hover:bg-[#1E40AF] transition"
-              >
-                <span>UMak Official Facebook</span>
-                <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-              </a>
-            )}
             <a
               href={NEWS_SOURCES.officialHome}
               target="_blank"

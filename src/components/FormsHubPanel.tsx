@@ -46,7 +46,6 @@ import {
   type LiveFormsSyncResponse,
   type StudentChecklistIdentity,
 } from '../lib/umakFormsSync';
-import type { UmakSiteStatusKind } from '../lib/umakSiteHealth';
 import { FormDownloadSheet } from './FormDownloadSheet';
 
 const FORMS_CACHE_KEY = 'umak-one-forms-cache-v1';
@@ -58,8 +57,6 @@ interface FormsHubPanelProps {
   onGoogleSignIn?: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onResetSearch?: () => void;
-  siteStatus?: UmakSiteStatusKind;
-  formsRefreshVersion?: number;
 }
 
 function getFormatIcon(format: FormFileFormat) {
@@ -105,8 +102,6 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
   onGoogleSignIn,
   onToast,
   onResetSearch,
-  siteStatus = 'online',
-  formsRefreshVersion = 0,
 }) => {
   const signedInGoogleEmail = getSignedInGoogleEmail(authMode, studentIdentity.email);
   const [selectedGroup, setSelectedGroup] = useState<FormGroupKey>('all');
@@ -166,16 +161,14 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
   }, []);
 
   const syncLiveLinks = useCallback(
-    async (force = false, silent = false) => {
+    async (force = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (force && !silent) {
+        if (force) {
           onToast('Offline — direct checklist downloads still work anytime', 'info');
         }
         return;
       }
-      if (!silent) {
-        setIsSyncing(true);
-      }
+      setIsSyncing(true);
       try {
         const res = await fetch(force ? '/api/forms?force=1' : '/api/forms', {
           cache: 'no-store',
@@ -195,33 +188,24 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
             }
             return next;
           });
-          if (force && !silent) {
+          if (force) {
             onToast('Checked latest UMak form links', 'success');
           }
         }
       } catch {
-        if (force && !silent) {
+        if (force) {
           onToast('Using verified official UMak forms directory', 'info');
         }
       } finally {
-        if (!silent) {
-          setIsSyncing(false);
-        }
+        setIsSyncing(false);
       }
     },
     [bundledDirectUrls, onToast]
   );
 
   useEffect(() => {
-    void syncLiveLinks(false, false);
+    void syncLiveLinks(false);
   }, [syncLiveLinks]);
-
-  // Auto-recovery sync: silently refresh forms catalog as soon as umak.edu.ph comes back online
-  useEffect(() => {
-    if (formsRefreshVersion > 0) {
-      void syncLiveLinks(true, true);
-    }
-  }, [formsRefreshVersion, syncLiveLinks]);
 
   const queryMatchesForm = useCallback(
     (form: UmakDownloadableForm, q: string) => {
@@ -387,15 +371,6 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
           </a>
         </div>
       </section>
-
-      {siteStatus === 'maintenance' && (
-        <div
-          role="status"
-          className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-500/12 border border-emerald-200/80 dark:border-emerald-400/25 px-4 py-3 text-xs text-emerald-950 dark:text-emerald-200 leading-relaxed"
-        >
-          <span className="font-bold">Direct form links still work:</span> Google Drive PDFs, CLP templates, and offline checklists stay downloadable even while umak.edu.ph is under maintenance.
-        </div>
-      )}
 
       {/* Official UMak Instructions & Printing Reminder */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

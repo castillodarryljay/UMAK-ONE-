@@ -2,17 +2,14 @@ import React from 'react';
 import {
   ArrowSquareOut,
   Clock,
-  CloudWarning,
   Copy,
   EnvelopeSimple,
-  Globe,
   Key,
   PhoneCall,
   SealCheck,
   ShareNetwork,
   ShieldCheck,
   SignIn,
-  Sparkle,
   Star,
   WarningCircle,
 } from '@phosphor-icons/react';
@@ -26,11 +23,6 @@ import {
   isGoogleHostedServiceUrl,
 } from '../lib/googleAccountUrls';
 import type { AuthMode } from '../lib/store';
-import {
-  getSmartFallbackPlan,
-  isUmakHostedUrl,
-  type UmakSiteStatusKind,
-} from '../lib/umakSiteHealth';
 import { BottomSheet } from './BottomSheet';
 import { ServiceIconTile } from './ServiceIcon';
 
@@ -47,8 +39,6 @@ interface ServiceDetailSheetProps {
   isUmakAccount?: boolean;
   onGoogleSignIn?: () => void;
   isSigningIn?: boolean;
-  siteStatus?: UmakSiteStatusKind;
-  onAskHeronDraft?: (prompt: string) => void;
 }
 
 export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
@@ -64,19 +54,12 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
   isUmakAccount = false,
   onGoogleSignIn,
   isSigningIn = false,
-  siteStatus = 'online',
-  onAskHeronDraft,
 }) => {
   const t = COPY[language].services;
-  const m = COPY[language].maintenance;
   const liveScanStatus = useScanToPayStatus();
   const scanStatus = link?.id === 'scantopay' ? liveScanStatus : null;
   const signedInGoogleEmail = getSignedInGoogleEmail(authMode, studentEmail);
   const isGoogleService = link ? isGoogleHostedServiceUrl(link.url) : false;
-  const isAffectedByMaintenance = Boolean(
-    link && siteStatus === 'maintenance' && isUmakHostedUrl(link.url)
-  );
-  const fallbackPlan = link ? getSmartFallbackPlan(link) : null;
   const hasRealUmakGoogle = Boolean(signedInGoogleEmail && isUmakAccount);
   const resolvedUrl = link ? buildSmartServiceUrl(link.url, signedInGoogleEmail) : '';
 
@@ -169,15 +152,6 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     )}
                     {link.verified ? t.verified : t.verify}
                   </span>
-                  {isAffectedByMaintenance && (
-                    <span
-                      data-testid="service-detail-maintenance-badge"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-[#FACC15]"
-                    >
-                      <CloudWarning className="h-3.5 w-3.5 shrink-0" weight="duotone" aria-hidden="true" />
-                      <span>{m.portalStatusBadge}</span>
-                    </span>
-                  )}
                   {link.requiresUmakAccount && (
                     <span className="text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300">
                       · {link.authType === 'umak-google' ? 'UMak Google Account' : 'Student Account'}
@@ -216,104 +190,6 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               />
             </button>
           </div>
-
-          {/* Smart Fallback Alternatives Panel when umak.edu.ph is under maintenance */}
-          {isAffectedByMaintenance && fallbackPlan && (
-            <div
-              data-testid="service-smart-fallback-panel"
-              className="rounded-2xl bg-amber-50/95 dark:bg-amber-400/10 border border-amber-200/90 dark:border-amber-400/25 p-4 space-y-3"
-            >
-              <div className="flex items-start gap-2.5">
-                <CloudWarning
-                  className="h-5 w-5 shrink-0 text-amber-700 dark:text-[#FACC15] mt-0.5"
-                  weight="duotone"
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-amber-950 dark:text-[#FEF08A]">
-                    {m.fallbackTitle}
-                  </p>
-                  <p className="mt-0.5 text-xs text-amber-900/90 dark:text-slate-300 leading-relaxed">
-                    {m.fallbackBody}
-                  </p>
-                </div>
-              </div>
-
-              {/* Working Web Alternatives */}
-              <div className="flex flex-wrap gap-2">
-                {fallbackPlan.hubUrl && (
-                  <a
-                    href={fallbackPlan.hubUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-amber-200/90 dark:border-white/15 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white hover:bg-amber-100/60 dark:hover:bg-white/15 transition whitespace-nowrap"
-                  >
-                    <Globe className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                    <span>{t.hubFallbackAction}</span>
-                    <ArrowSquareOut className="h-3.5 w-3.5 opacity-75" weight="bold" aria-hidden="true" />
-                  </a>
-                )}
-                <a
-                  href={fallbackPlan.facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-amber-200/90 dark:border-white/15 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white hover:bg-amber-100/60 dark:hover:bg-white/15 transition whitespace-nowrap"
-                >
-                  <span>{m.officialFacebook}</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
-                </a>
-              </div>
-
-              {/* Direct Office Emails & Hotlines (Registrar, Accounting, ITC) */}
-              {fallbackPlan.offices.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-amber-200/70 dark:border-amber-400/15">
-                  <p className="text-[11px] font-semibold text-amber-900/80 dark:text-amber-200/80">
-                    {m.directOfficesHeading}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {fallbackPlan.offices.map((office) => (
-                      <React.Fragment key={`${office.office}-${office.email || office.phone}`}>
-                        {office.email && (
-                          <a
-                            href={`mailto:${office.email}`}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white/90 dark:bg-white/8 border border-amber-200/80 dark:border-white/12 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-white/15 transition"
-                          >
-                            <EnvelopeSimple className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                            <span>{office.office}</span>
-                            <span className="text-slate-500 dark:text-slate-400 font-normal hidden sm:inline">
-                              · {office.email}
-                            </span>
-                          </a>
-                        )}
-                        {office.phone && (
-                          <a
-                            href={`tel:${office.phone}`}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white/90 dark:bg-white/8 border border-amber-200/80 dark:border-white/12 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-white/15 transition tabular-nums"
-                          >
-                            <PhoneCall className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                            <span>{office.phone}</span>
-                          </a>
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Ask Heron Follow-Up Email Drafter CTA */}
-              {onAskHeronDraft && (
-                <button
-                  type="button"
-                  data-testid="service-fallback-heron-btn"
-                  onClick={() => onAskHeronDraft(fallbackPlan.heronDraftPrompt)}
-                  className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0B1F4B] dark:bg-[#FACC15] px-3.5 py-2.5 text-xs font-bold text-white dark:text-[#0B1F4B] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
-                >
-                  <Sparkle className="h-4 w-4 shrink-0" weight="fill" aria-hidden="true" />
-                  <span>{fallbackPlan.heronButtonLabel}</span>
-                </button>
-              )}
-            </div>
-          )}
 
           {/* UMak One Google Account Integration Card for Google & Account-Gated Services */}
           {(link.requiresUmakAccount || isGoogleService) && (
@@ -430,47 +306,24 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
             </div>
           )}
 
-          {/* Unverified Hub Fallback (shown when site is online; during maintenance the Smart Fallback panel above supersedes it) */}
-          {!link.verified && !isAffectedByMaintenance && fallbackPlan && (
-            <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-4 space-y-2.5">
-              <div>
-                <p className="text-xs font-semibold text-amber-900 dark:text-[#FEF08A]">
-                  {t.hubFallbackTitle}
-                </p>
-                <p className="mt-1 text-xs text-amber-800/90 dark:text-slate-300 leading-relaxed">
-                  This portal route may occasionally move or open only during active school periods. Use the official UMak Student Portals hub or UMak Facebook page as a fallback.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={STUDENT_PORTALS_HUB_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500/15 dark:bg-[#FACC15]/20 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-[#FACC15] hover:bg-amber-500/25 transition whitespace-nowrap"
-                >
-                  <span>{t.hubFallbackAction}</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                </a>
-                <a
-                  href={fallbackPlan.facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/80 dark:bg-white/10 border border-amber-200/80 dark:border-white/10 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white transition whitespace-nowrap"
-                >
-                  <span>{m.officialFacebook}</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
-                </a>
-                {onAskHeronDraft && (
-                  <button
-                    type="button"
-                    onClick={() => onAskHeronDraft(fallbackPlan.heronDraftPrompt)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/80 dark:bg-white/10 border border-amber-200/80 dark:border-white/10 px-3 py-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:bg-white transition cursor-pointer whitespace-nowrap"
-                  >
-                    <Sparkle className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
-                    <span>Draft follow-up email</span>
-                  </button>
-                )}
-              </div>
+          {/* Unverified Hub Fallback */}
+          {!link.verified && (
+            <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-400/25 p-4">
+              <p className="text-xs font-semibold text-amber-900 dark:text-[#FEF08A]">
+                {t.hubFallbackTitle}
+              </p>
+              <p className="mt-1 text-xs text-amber-800/90 dark:text-slate-300 leading-relaxed">
+                This portal route may occasionally move or open only during active school periods. Use the official UMak Student Portals hub as a fallback.
+              </p>
+              <a
+                href={STUDENT_PORTALS_HUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500/15 dark:bg-[#FACC15]/20 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-[#FACC15] hover:bg-amber-500/25 transition"
+              >
+                <span>{t.hubFallbackAction}</span>
+                <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+              </a>
             </div>
           )}
 
