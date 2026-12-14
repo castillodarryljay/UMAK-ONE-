@@ -113,10 +113,12 @@ test('buildFormOpenUrl uses direct links when available and #:~:text= scroll fra
   const rvf = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'accounting-rvf')!;
   assert.equal(buildFormOpenUrl(rvf), 'https://umak.edu.ph/assets/pdf/RVForm.pdf');
 
-  const clp06 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-06')!;
-  const fallback = buildFormOpenUrl(clp06, null);
+  // clp-qf-21 has no bundled directUrl yet -> falls back cleanly to #:~:text= scroll fragment
+  const clp21 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-21')!;
+  const fallback = buildFormOpenUrl(clp21, null);
   assert.ok(fallback.startsWith(`${UMAK_CLP_FORMS_URL}#:~:text=`));
 
+  const clp06 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-06')!;
   const liveDirect = buildFormOpenUrl(
     clp06,
     'https://docs.google.com/document/d/123ABC/edit',
@@ -273,4 +275,53 @@ test('all 8 Clinic and Registrar forms have verified direct Google Drive URLs wi
       `https://drive.google.com/file/d/${driveId}/view?usp=drivesdk`
     );
   }
+});
+
+test('all 19 verified CLP forms have live Google Drive/Docs/Drawings/Forms URLs with authuser binding', () => {
+  const verifiedClpIds = [
+    'clp-flowchart-templated-moa',
+    'clp-flowchart-non-internship',
+    'clp-qf-04',
+    'clp-qf-05',
+    'clp-qf-16',
+    'clp-qf-017',
+    'clp-qf-018',
+    'clp-qf-06',
+    'clp-qf-19',
+    'clp-qf-07',
+    'clp-qf-08',
+    'clp-qf-09',
+    'clp-nda-inhouse',
+    'clp-qf-10',
+    'clp-tally-sheet',
+    'clp-qf-13',
+    'clp-qf-14',
+    'clp-qf-02',
+    'clp-qf-20',
+  ];
+
+  for (const id of verifiedClpIds) {
+    const form = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === id);
+    assert.ok(form && form.directUrl, `Missing directUrl on ${id}`);
+    assert.equal(isSafeFormResourceUrl(form.directUrl), true, `Unsafe URL on ${id}`);
+    assert.equal(isGoogleWorkspaceUrl(form.directUrl), true, `Expected Google Workspace URL on ${id}`);
+
+    const actions = buildFormDownloadActions(form, {
+      signedInGoogleEmail: 'student@umak.edu.ph',
+    });
+    assert.equal(actions.hasDirectFile, true);
+    assert.equal(actions.isGoogleHosted, true);
+    assert.ok(
+      actions.directOpenUrl.includes('authuser=student%40umak.edu.ph'),
+      `Expected authuser binding on ${id}: ${actions.directOpenUrl}`
+    );
+  }
+
+  // Google Drawings flowchart exports cleanly to PDF
+  assert.equal(
+    toDirectDownloadUrl(
+      'https://docs.google.com/drawings/d/1yIezN-vZOEzlz-W_bUYjgmkqhJvu890Up51d9FcpySc/edit?usp=sharing'
+    ),
+    'https://docs.google.com/drawings/d/1yIezN-vZOEzlz-W_bUYjgmkqhJvu890Up51d9FcpySc/export/pdf'
+  );
 });

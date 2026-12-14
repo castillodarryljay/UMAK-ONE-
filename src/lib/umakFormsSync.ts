@@ -94,6 +94,12 @@ export function toDirectDownloadUrl(rawUrl: string): string {
       return `https://docs.google.com/presentation/d/${slideMatch[1]}/export/pdf`;
     }
 
+    // Google Drawings -> pdf download
+    const drawingMatch = path.match(/^\/drawings\/d\/([a-zA-Z0-9_-]+)/);
+    if (host === 'docs.google.com' && drawingMatch) {
+      return `https://docs.google.com/drawings/d/${drawingMatch[1]}/export/pdf`;
+    }
+
     return rawUrl;
   } catch {
     return rawUrl;
