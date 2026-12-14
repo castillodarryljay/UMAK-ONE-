@@ -19,6 +19,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         source: 'bundled-fallback',
         sourceLabel: 'Cached UMak Advisories',
         liveCount: 0,
+        websiteStatus: 'maintenance',
         items: INITIAL_NEWS_ITEMS,
       })
     );

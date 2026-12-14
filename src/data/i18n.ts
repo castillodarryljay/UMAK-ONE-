@@ -87,6 +87,21 @@ export const COPY = {
     offlineBanner: 'You are offline — Digital ID, Ask Heron, directory & saved portals remain available.',
     updateBanner: 'New version available.',
     updateAction: 'Refresh',
+    maintenance: {
+      bannerLead: 'UMak website is currently under maintenance',
+      bannerSavedPrefix: 'showing your last saved updates from',
+      retry: 'Retry',
+      checking: 'Checking...',
+      recoveredToast: 'UMak website is back online — updated!',
+      stillMaintenanceToast: 'umak.edu.ph is still under maintenance — showing saved updates',
+      portalStatusBadge: 'Under maintenance',
+      portalStatusHint: 'Alternatives inside',
+      fallbackTitle: 'UMak website may be under maintenance',
+      fallbackBody:
+        'Before waiting on a slow or down portal, try these working alternatives or message the office directly.',
+      officialFacebook: 'UMak Official Facebook',
+      directOfficesHeading: 'Direct Office Contacts',
+    },
   },
   fil: {
     tabs: {
@@ -174,5 +189,20 @@ export const COPY = {
     offlineBanner: 'Ikaw ay offline — gumagana pa rin ang Digital ID, Tanungin si Heron, mga paborito, at direktoryo.',
     updateBanner: 'May bagong bersyon.',
     updateAction: 'I-refresh',
+    maintenance: {
+      bannerLead: 'Kasalukuyang under maintenance ang UMak website',
+      bannerSavedPrefix: 'ipinapakita ang huling na-save na update mula',
+      retry: 'Subukan muli',
+      checking: 'Sinusuri...',
+      recoveredToast: 'Online na ulit ang UMak website — na-update na!',
+      stillMaintenanceToast: 'Under maintenance pa rin ang umak.edu.ph — ipinapakita ang naka-save na update',
+      portalStatusBadge: 'Under maintenance',
+      portalStatusHint: 'May alternatibo sa loob',
+      fallbackTitle: 'Maaaring under maintenance ang UMak website',
+      fallbackBody:
+        'Bago maghintay sa mabagal o down na portal, gamitin ang mga gumaganang alternatibo o kontakin diretso ang opisina.',
+      officialFacebook: 'Opisyal na Facebook ng UMak',
+      directOfficesHeading: 'Direktang Kontak ng Opisina',
+    },
   },
 } as const;

@@ -8,6 +8,7 @@ import { INITIAL_NEWS_ITEMS } from './src/data/news';
 import { answerWithHeronBrain, type HeronChatTurn } from './src/lib/heronBrain';
 import { fetchLiveUmakFormsCatalog } from './src/lib/umakFormsSync';
 import { fetchLiveUmakWebsiteNews } from './src/lib/umakLiveSync';
+import { checkUmakWebsiteHealth } from './src/lib/umakSiteHealth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,6 +20,27 @@ async function createApp() {
   const app = express();
   const httpServer = createHttpServer(app);
   app.use(express.json({ limit: '4mb' }));
+
+  // Live UMak website health check (detects maintenance/outages cleanly without false Cloudflare alarms)
+  app.get('/api/status', async (req, res) => {
+    try {
+      const force = req.query.force === '1';
+      const snapshot = await checkUmakWebsiteHealth({ force });
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.json(snapshot);
+    } catch {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.json({
+        status: 'maintenance',
+        checkedAt: new Date().toISOString(),
+        httpStatus: null,
+        latencyMs: null,
+        reason: 'Unable to reach umak.edu.ph right now',
+        websiteReachable: false,
+        portalReachable: false,
+      });
+    }
+  });
 
   // Live auto-updating UMak website feed (umak.edu.ph WP API / RSS / live index with 5-min cache)
   app.get('/api/news', async (req, res) => {
@@ -34,6 +56,7 @@ async function createApp() {
         source: 'bundled-fallback',
         sourceLabel: 'Cached UMak Advisories',
         liveCount: 0,
+        websiteStatus: 'maintenance',
         items: INITIAL_NEWS_ITEMS,
       });
     }
