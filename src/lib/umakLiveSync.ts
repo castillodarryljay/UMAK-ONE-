@@ -521,7 +521,6 @@ export async function fetchLiveUmakWebsiteNews(options?: { force?: boolean }): P
     source: 'bundled-fallback',
     sourceLabel: 'Cached UMak Advisories',
     liveCount: 0,
-    websiteStatus: 'maintenance',
     items: INITIAL_NEWS_ITEMS,
   };
 }

@@ -8,6 +8,7 @@ import {
   getSmartFallbackPlan,
   inferMaintenanceFromNewsSync,
   isUmakHostedUrl,
+  parseVerifiedServerHealthPayload,
   UMAK_OFFICIAL_FACEBOOK_URL,
 } from './umakSiteHealth';
 
@@ -29,7 +30,7 @@ test('classifyUmakProbeResult detects maintenance vs Cloudflare challenge vs onl
     'online'
   );
 
-  // Cloudflare bot challenge should NOT trigger false maintenance
+  // Cloudflare bot challenges (403, 429, 503 JS challenge) should NOT trigger false maintenance
   assert.equal(
     classifyUmakProbeResult({
       ok: false,
@@ -40,48 +41,125 @@ test('classifyUmakProbeResult detects maintenance vs Cloudflare challenge vs onl
     'online'
   );
 
-  // True 503 or maintenance page HTML triggers maintenance
   assert.equal(
     classifyUmakProbeResult({
       ok: false,
       status: 503,
-      htmlSnippet: '<h1>Briefly unavailable for scheduled maintenance. Check back in a minute.</h1>',
+      htmlSnippet: '<html><title>Just a moment...</title><script src="https://challenges.cloudflare.com/turnstile"></script></html>',
     }).status,
-    'maintenance'
+    'online'
   );
 
+  // Standard 4xx responses mean the origin server is reachable and online
   assert.equal(
     classifyUmakProbeResult({
-      ok: true,
-      status: 200,
-      htmlSnippet: '<div>University of Makati website is currently under maintenance.</div>',
+      ok: false,
+      status: 404,
+      htmlSnippet: '<html><title>Not Found</title></html>',
     }).status,
-    'maintenance'
+    'online'
   );
 
-  assert.equal(
-    classifyUmakProbeResult({ ok: false, status: null, timedOut: true }).status,
-    'maintenance'
-  );
+  // True 503 or maintenance page HTML triggers explicit maintenance
+  const real503 = classifyUmakProbeResult({
+    ok: false,
+    status: 503,
+    htmlSnippet: '<h1>Briefly unavailable for scheduled maintenance. Check back in a minute.</h1>',
+  });
+  assert.equal(real503.status, 'maintenance');
+  assert.equal(real503.explicitMaintenance, true);
 
-  assert.equal(
-    classifyUmakProbeResult({ ok: false, status: 502 }).status,
-    'maintenance'
-  );
+  const maintenance200 = classifyUmakProbeResult({
+    ok: true,
+    status: 200,
+    htmlSnippet: '<div>University of Makati website is currently under maintenance.</div>',
+  });
+  assert.equal(maintenance200.status, 'maintenance');
+  assert.equal(maintenance200.explicitMaintenance, true);
+
+  const timeoutResult = classifyUmakProbeResult({ ok: false, status: null, timedOut: true });
+  assert.equal(timeoutResult.status, 'maintenance');
+  assert.equal(timeoutResult.explicitMaintenance, false);
+
+  const badGateway = classifyUmakProbeResult({ ok: false, status: 502 });
+  assert.equal(badGateway.status, 'maintenance');
+  assert.equal(badGateway.explicitMaintenance, true);
 });
 
-test('inferMaintenanceFromNewsSync accurately classifies API failure and live fallback responses', () => {
-  assert.equal(inferMaintenanceFromNewsSync(null, false), 'maintenance');
+test('parseVerifiedServerHealthPayload accepts verified API payloads and rejects unverified or HTML fallbacks', () => {
+  assert.equal(parseVerifiedServerHealthPayload(null), null);
+  assert.equal(parseVerifiedServerHealthPayload('<!doctype html><html></html>'), null);
+  assert.equal(parseVerifiedServerHealthPayload({ status: 'maintenance' }), null);
+  assert.equal(
+    parseVerifiedServerHealthPayload({ status: 'maintenance', verifiedByServer: false }),
+    null
+  );
+
+  const parsedOnline = parseVerifiedServerHealthPayload({
+    status: 'online',
+    checkedAt: '2026-12-14T10:00:00.000Z',
+    httpStatus: 200,
+    latencyMs: 320,
+    reason: 'umak.edu.ph is online',
+    websiteReachable: true,
+    portalReachable: true,
+    verifiedByServer: true,
+    confirmedOutage: false,
+  });
+  assert.ok(parsedOnline);
+  assert.equal(parsedOnline.status, 'online');
+  assert.equal(parsedOnline.confirmedOutage, false);
+
+  const parsedMaintenance = parseVerifiedServerHealthPayload({
+    status: 'maintenance',
+    checkedAt: '2026-12-14T10:05:00.000Z',
+    httpStatus: 503,
+    latencyMs: 410,
+    reason: 'umak.edu.ph returned HTTP 503',
+    websiteReachable: false,
+    portalReachable: false,
+    verifiedByServer: true,
+    confirmedOutage: true,
+  });
+  assert.ok(parsedMaintenance);
+  assert.equal(parsedMaintenance.status, 'maintenance');
+  assert.equal(parsedMaintenance.confirmedOutage, true);
+});
+
+test('inferMaintenanceFromNewsSync never cries wolf on API errors or fallback caches', () => {
+  // Failed /api/news or unverified bundled fallback MUST return null (never false maintenance)
+  assert.equal(inferMaintenanceFromNewsSync(null, false), null);
   assert.equal(
     inferMaintenanceFromNewsSync({ source: 'bundled-fallback', liveCount: 0 }, true),
-    'maintenance'
+    null
   );
   assert.equal(
-    inferMaintenanceFromNewsSync({ source: 'bundled-fallback', websiteStatus: 'maintenance', liveCount: 0 }, true),
+    inferMaintenanceFromNewsSync(
+      { source: 'bundled-fallback', websiteStatus: 'maintenance', liveCount: 0 },
+      true
+    ),
+    null
+  );
+  // Confirmed maintenance flag explicitly triggers maintenance
+  assert.equal(
+    inferMaintenanceFromNewsSync(
+      {
+        source: 'bundled-fallback',
+        websiteStatus: 'maintenance',
+        confirmedMaintenance: true,
+        liveCount: 0,
+      },
+      true
+    ),
     'maintenance'
   );
+  // Live direct UMak feeds immediately confirm online
   assert.equal(
     inferMaintenanceFromNewsSync({ source: 'umak-wp', websiteStatus: 'online', liveCount: 10 }, true),
+    'online'
+  );
+  assert.equal(
+    inferMaintenanceFromNewsSync({ source: 'umak-rss', websiteStatus: 'online', liveCount: 6 }, true),
     'online'
   );
   // Google News live index returns null so /api/status remains the source of truth

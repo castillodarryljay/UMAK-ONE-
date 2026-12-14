@@ -10,6 +10,10 @@ export interface UmakSiteHealthSnapshot {
   reason: string;
   websiteReachable: boolean;
   portalReachable: boolean;
+  /** Explicit contract flag so HTML/404 SPA fallbacks are never mistaken for health responses */
+  verifiedByServer: true;
+  /** True only when an outage/maintenance state was positively confirmed against umak.edu.ph */
+  confirmedOutage: boolean;
 }
 
 export interface FallbackOfficeContact {
@@ -28,8 +32,11 @@ export interface SmartFallbackPlan {
 }
 
 export const UMAK_OFFICIAL_FACEBOOK_URL = 'https://www.facebook.com/UMakPH';
+export const UMAK_HEALTH_PROBE_FEED_URL =
+  'https://www.umak.edu.ph/category/announcements/feed/';
 export const UMAK_HEALTH_PROBE_PRIMARY_URL = 'https://www.umak.edu.ph/';
 export const UMAK_HEALTH_PROBE_PORTAL_URL = STUDENT_PORTALS_HUB_URL;
+const CONNECTIVITY_ANCHOR_URL = 'https://www.gstatic.com/generate_204';
 
 const HEALTH_CACHE_TTL_MS = 45 * 1000;
 const HEALTH_FORCE_COOLDOWN_MS = 10 * 1000;
@@ -49,6 +56,9 @@ const MAINTENANCE_BODY_PATTERNS = [
   /502\s+bad\s+gateway/i,
   /504\s+gateway\s+time-?out/i,
   /website\s+is\s+currently\s+offline/i,
+  /web\s+server\s+is\s+down/i,
+  /origin\s+is\s+unreachable/i,
+  /connection\s+timed\s+out.*cloudflare/i,
 ];
 
 const CLOUDFLARE_CHALLENGE_PATTERNS = [
@@ -56,6 +66,7 @@ const CLOUDFLARE_CHALLENGE_PATTERNS = [
   /challenges\.cloudflare\.com/i,
   /cf-browser-verification/i,
   /__cf_chl_/i,
+  /Attention Required!\s*\|\s*Cloudflare/i,
 ];
 
 /**
@@ -81,20 +92,25 @@ export interface ProbeEvaluationInput {
   cloudflareChallenge?: boolean;
 }
 
-/**
- * Pure classifier for a single HTTP probe against umak.edu.ph.
- * Carefully distinguishes true maintenance/outages (5xx, timeouts, maintenance HTML)
- * from Cloudflare bot challenges (403/429 challenge pages), preventing false alarms.
- */
-export function classifyUmakProbeResult(input: ProbeEvaluationInput): {
+export interface ProbeEvaluationOutput {
   status: UmakSiteStatusKind;
   reachable: boolean;
+  /** True when the server explicitly returned an HTTP 5xx or maintenance page (not just a transport timeout) */
+  explicitMaintenance: boolean;
   reason: string;
-} {
+}
+
+/**
+ * Pure classifier for a single HTTP probe against umak.edu.ph.
+ * Carefully distinguishes true maintenance/outages (5xx, maintenance HTML, confirmed timeouts)
+ * from Cloudflare bot challenges (403/429/503 JS challenge pages), preventing false alarms.
+ */
+export function classifyUmakProbeResult(input: ProbeEvaluationInput): ProbeEvaluationOutput {
   if (input.timedOut) {
     return {
       status: 'maintenance',
       reachable: false,
+      explicitMaintenance: false,
       reason: 'umak.edu.ph timed out while responding',
     };
   }
@@ -103,6 +119,7 @@ export function classifyUmakProbeResult(input: ProbeEvaluationInput): {
     return {
       status: 'maintenance',
       reachable: false,
+      explicitMaintenance: false,
       reason: 'Unable to reach umak.edu.ph right now',
     };
   }
@@ -112,11 +129,12 @@ export function classifyUmakProbeResult(input: ProbeEvaluationInput): {
     Boolean(input.cloudflareChallenge) ||
     CLOUDFLARE_CHALLENGE_PATTERNS.some((rx) => rx.test(snippet));
 
-  // Cloudflare bot challenge on 403/429 means the origin website is online behind WAF
+  // Cloudflare bot challenge on 403/429/503 means the origin site is online behind WAF
   if (isCfChallenge && (input.status === 403 || input.status === 429 || input.status === 503)) {
     return {
       status: 'online',
       reachable: true,
+      explicitMaintenance: false,
       reason: 'umak.edu.ph is online (protected by Cloudflare)',
     };
   }
@@ -126,15 +144,17 @@ export function classifyUmakProbeResult(input: ProbeEvaluationInput): {
     return {
       status: 'maintenance',
       reachable: false,
+      explicitMaintenance: true,
       reason: 'umak.edu.ph is displaying a maintenance notice',
     };
   }
 
-  // Standard server outage / gateway error statuses (500–599)
+  // Standard server outage / Cloudflare origin-down statuses (500–599)
   if (input.status >= 500) {
     return {
       status: 'maintenance',
       reachable: false,
+      explicitMaintenance: true,
       reason: `umak.edu.ph returned HTTP ${input.status}`,
     };
   }
@@ -143,51 +163,83 @@ export function classifyUmakProbeResult(input: ProbeEvaluationInput): {
     return {
       status: 'online',
       reachable: true,
+      explicitMaintenance: false,
       reason: 'umak.edu.ph is online',
     };
   }
 
-  // 4xx other than Cloudflare challenge
-  if (input.status === 403 || input.status === 429) {
+  // 4xx WAF/rate-limit/auth responses mean the server is alive and responding
+  if (input.status >= 400 && input.status < 500) {
     return {
       status: 'online',
       reachable: true,
+      explicitMaintenance: false,
       reason: 'umak.edu.ph is online',
     };
   }
 
   return {
-    status: 'degraded',
-    reachable: false,
-    reason: `umak.edu.ph responded with HTTP ${input.status}`,
+    status: 'online',
+    reachable: true,
+    explicitMaintenance: false,
+    reason: 'umak.edu.ph is online',
   };
 }
 
 /**
- * Infers website health from a /api/news response so news sync failures can trigger
- * maintenance mode immediately without waiting for a separate probe.
+ * Validates that a JSON payload received by the browser genuinely came from UMak One's
+ * `/api/status` endpoint rather than a static SPA `index.html` fallback or proxy error.
+ */
+export function parseVerifiedServerHealthPayload(
+  raw: unknown
+): UmakSiteHealthSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.verifiedByServer !== true) return null;
+  if (obj.status !== 'online' && obj.status !== 'maintenance' && obj.status !== 'degraded') {
+    return null;
+  }
+
+  return {
+    status: obj.status,
+    checkedAt:
+      typeof obj.checkedAt === 'string' && obj.checkedAt
+        ? obj.checkedAt
+        : new Date().toISOString(),
+    httpStatus: typeof obj.httpStatus === 'number' ? obj.httpStatus : null,
+    latencyMs: typeof obj.latencyMs === 'number' ? obj.latencyMs : null,
+    reason: typeof obj.reason === 'string' ? obj.reason : '',
+    websiteReachable: Boolean(obj.websiteReachable),
+    portalReachable: Boolean(obj.portalReachable),
+    verifiedByServer: true,
+    confirmedOutage: Boolean(obj.confirmedOutage),
+  };
+}
+
+/**
+ * Evaluates a `/api/news` response conservatively so app-host errors (404, static HTML,
+ * local timeouts, or RSS-only hiccups) NEVER falsely trigger a UMak maintenance banner.
+ * Only direct live UMak feeds confirm 'online'; maintenance is verified by `/api/status`.
  */
 export function inferMaintenanceFromNewsSync(
   payload: {
     source?: string;
     websiteStatus?: UmakSiteStatusKind;
+    confirmedMaintenance?: boolean;
     liveCount?: number;
   } | null,
   httpOk: boolean
 ): UmakSiteStatusKind | null {
-  if (!httpOk || !payload) {
-    return 'maintenance';
-  }
-  if (payload.websiteStatus === 'maintenance' || payload.websiteStatus === 'online') {
-    return payload.websiteStatus;
+  if (!httpOk || !payload || typeof payload !== 'object') {
+    // Do NOT assume umak.edu.ph is under maintenance just because /api/news failed or returned non-JSON
+    return null;
   }
   if (payload.source === 'umak-wp' || payload.source === 'umak-rss') {
     return 'online';
   }
-  if (payload.source === 'bundled-fallback' && (payload.liveCount ?? 0) === 0) {
+  if (payload.websiteStatus === 'maintenance' && payload.confirmedMaintenance === true) {
     return 'maintenance';
   }
-  // For umak-live-index (Google News RSS mirror), direct website availability is verified by /api/status
   return null;
 }
 
@@ -287,7 +339,6 @@ export function getSmartFallbackPlan(link: UmakLink): SmartFallbackPlan {
     offices.push(contact);
   };
 
-  // Prioritize the portal's own verified contact first if defined
   if (link.contactEmail || link.contactPhone) {
     pushOffice({
       office: link.category === 'Offices' ? link.title : `${link.title} Contact`,
@@ -318,7 +369,6 @@ export function getSmartFallbackPlan(link: UmakLink): SmartFallbackPlan {
     primaryOfficeLabel = 'Admissions (CAS)';
     heronDraftPrompt = `Draft an email to UMak Admissions about ${link.title} while umak.edu.ph is under maintenance`;
   } else {
-    // Enrollment (OLEA), OLROG, OLTRA, OLCMAT, OLF, OLFP, general portals
     pushOffice(CORE_FALLBACK_OFFICES.registrar);
     pushOffice(CORE_FALLBACK_OFFICES.accounting);
     pushOffice(CORE_FALLBACK_OFFICES.itc);
@@ -339,13 +389,16 @@ export function getSmartFallbackPlan(link: UmakLink): SmartFallbackPlan {
   };
 }
 
-async function probeUrl(url: string, timeoutMs = 5500): Promise<{
+interface DetailedProbeResult {
   status: UmakSiteStatusKind;
   reachable: boolean;
+  explicitMaintenance: boolean;
   httpStatus: number | null;
   latencyMs: number;
   reason: string;
-}> {
+}
+
+async function probeUrl(url: string, timeoutMs = 5500): Promise<DetailedProbeResult> {
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -355,9 +408,9 @@ async function probeUrl(url: string, timeoutMs = 5500): Promise<{
       method: 'GET',
       redirect: 'follow',
       headers: {
-        Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        Accept: 'application/rss+xml, text/html, application/xhtml+xml;q=0.9, */*;q=0.8',
         'User-Agent':
-          'Mozilla/5.0 (compatible; UMakOneHealthCheck/2.5; +https://umakone.vercel.app)',
+          'Mozilla/5.0 (compatible; UMakOneHealthCheck/2.6; +https://umakone.vercel.app)',
       },
       signal: controller.signal,
     });
@@ -382,6 +435,7 @@ async function probeUrl(url: string, timeoutMs = 5500): Promise<{
     return {
       status: evaluated.status,
       reachable: evaluated.reachable,
+      explicitMaintenance: evaluated.explicitMaintenance,
       httpStatus: res.status,
       latencyMs,
       reason: evaluated.reason,
@@ -402,6 +456,7 @@ async function probeUrl(url: string, timeoutMs = 5500): Promise<{
     return {
       status: evaluated.status,
       reachable: false,
+      explicitMaintenance: false,
       httpStatus: null,
       latencyMs,
       reason: evaluated.reason,
@@ -411,9 +466,27 @@ async function probeUrl(url: string, timeoutMs = 5500): Promise<{
   }
 }
 
+async function hasServerOutboundInternet(): Promise<boolean> {
+  try {
+    const res = await fetch(CONNECTIVITY_ANCHOR_URL, {
+      method: 'GET',
+      signal: AbortSignal.timeout(2500),
+    });
+    return res.status === 204 || res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Live server-side check against umak.edu.ph and the Student Portals Hub with short caching
- * so both Express (`server.ts`) and Vercel (`api/status.ts`) detect maintenance fast and safely.
+ * Multi-endpoint server health check against umak.edu.ph (WordPress Announcements RSS,
+ * main homepage, and Student Portals Hub).
+ *
+ * Designed for ZERO false positives:
+ * - If ANY UMak endpoint is reachable (HTTP 200 or Cloudflare WAF challenge), reports 'online'.
+ * - Reports 'maintenance' ONLY when ALL UMak endpoints fail AND either:
+ *   (a) an explicit HTTP 5xx / maintenance HTML page was returned, OR
+ *   (b) outbound internet connectivity is confirmed healthy while umak.edu.ph times out.
  */
 export async function checkUmakWebsiteHealth(options?: {
   force?: boolean;
@@ -431,32 +504,49 @@ export async function checkUmakWebsiteHealth(options?: {
     }
   }
 
-  const primary = await probeUrl(UMAK_HEALTH_PROBE_PRIMARY_URL, 5500);
-  if (primary.reachable) {
+  const [feedProbe, homeProbe, portalProbe] = await Promise.all([
+    probeUrl(UMAK_HEALTH_PROBE_FEED_URL, 5500),
+    probeUrl(UMAK_HEALTH_PROBE_PRIMARY_URL, 5500),
+    probeUrl(UMAK_HEALTH_PROBE_PORTAL_URL, 5500),
+  ]);
+
+  const probes = [feedProbe, homeProbe, portalProbe];
+  const anyReachable = probes.some((p) => p.reachable);
+
+  if (anyReachable) {
+    const best = probes.find((p) => p.reachable) ?? feedProbe;
     const snapshot: UmakSiteHealthSnapshot = {
       status: 'online',
       checkedAt: new Date().toISOString(),
-      httpStatus: primary.httpStatus,
-      latencyMs: primary.latencyMs,
-      reason: primary.reason,
-      websiteReachable: true,
-      portalReachable: true,
+      httpStatus: best.httpStatus,
+      latencyMs: best.latencyMs,
+      reason: best.reason,
+      websiteReachable: feedProbe.reachable || homeProbe.reachable,
+      portalReachable: portalProbe.reachable || feedProbe.reachable,
+      verifiedByServer: true,
+      confirmedOutage: false,
     };
     cachedHealth = { checkedAtMs: now, snapshot };
     return snapshot;
   }
 
-  // Secondary check against Student Portals Hub before declaring full maintenance
-  const portal = await probeUrl(UMAK_HEALTH_PROBE_PORTAL_URL, 4500);
-  const overallStatus: UmakSiteStatusKind = portal.reachable ? 'online' : 'maintenance';
+  // All 3 UMak probes failed — verify whether this is a confirmed UMak outage vs server network restriction
+  const explicitMaintenance = probes.some((p) => p.explicitMaintenance);
+  const confirmedOutage = explicitMaintenance || (await hasServerOutboundInternet());
+  const primaryFailure = probes.find((p) => p.explicitMaintenance) ?? homeProbe;
+
   const snapshot: UmakSiteHealthSnapshot = {
-    status: overallStatus,
+    status: confirmedOutage ? 'maintenance' : 'online',
     checkedAt: new Date().toISOString(),
-    httpStatus: portal.reachable ? portal.httpStatus : primary.httpStatus,
-    latencyMs: portal.reachable ? portal.latencyMs : primary.latencyMs,
-    reason: portal.reachable ? portal.reason : primary.reason,
-    websiteReachable: primary.reachable,
-    portalReachable: portal.reachable,
+    httpStatus: primaryFailure.httpStatus,
+    latencyMs: primaryFailure.latencyMs,
+    reason: confirmedOutage
+      ? primaryFailure.reason
+      : 'Health check skipped while server network is restricted',
+    websiteReachable: !confirmedOutage,
+    portalReachable: !confirmedOutage,
+    verifiedByServer: true,
+    confirmedOutage,
   };
 
   cachedHealth = { checkedAtMs: now, snapshot };

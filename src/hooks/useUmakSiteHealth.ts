@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   computeSiteStatusTransition,
   inferMaintenanceFromNewsSync,
-  type UmakSiteHealthSnapshot,
+  parseVerifiedServerHealthPayload,
   type UmakSiteStatusKind,
 } from '../lib/umakSiteHealth';
 
@@ -16,6 +16,64 @@ interface UseUmakSiteHealthOptions {
 
 const RECOVERY_POLL_INTERVAL_MS = 45 * 1000;
 const NORMAL_RECHECK_INTERVAL_MS = 8 * 60 * 1000;
+
+/**
+ * Lightweight browser-direct fallback check used ONLY if `/api/status` is unavailable
+ * (e.g., static hosting / SPA fallback where `/api/*` returns HTML or 404).
+ * Uses `no-cors` so an opaque response proves umak.edu.ph is alive without CORS issues,
+ * and cross-checks against a neutral internet endpoint so local Wi-Fi drops never trigger false alarms.
+ */
+async function probeUmakDirectFromBrowser(): Promise<{
+  status: UmakSiteStatusKind;
+  reason: string;
+}> {
+  const probeOpaque = async (url: string, timeoutMs: number): Promise<boolean> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      await fetch(url, {
+        method: 'GET',
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      // Reaching here means TCP + TLS + HTTP response succeeded (site is reachable!)
+      return true;
+    } catch {
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  const umakReachable = await probeOpaque(
+    `https://www.umak.edu.ph/favicon.ico?ping=${Date.now()}`,
+    6000
+  );
+  if (umakReachable) {
+    return { status: 'online', reason: 'umak.edu.ph is reachable' };
+  }
+
+  // Verify the device genuinely has internet access before reporting UMak maintenance
+  const internetReachable = await probeOpaque(
+    `https://www.gstatic.com/generate_204?ping=${Date.now()}`,
+    3500
+  );
+  if (!internetReachable) {
+    return { status: 'online', reason: 'Waiting for stable connection' };
+  }
+
+  // Second confirmation check to prevent 1-second transient hiccups from showing maintenance
+  const retryUmakReachable = await probeOpaque(
+    `https://www.umak.edu.ph/?ping=${Date.now()}`,
+    6000
+  );
+  if (retryUmakReachable) {
+    return { status: 'online', reason: 'umak.edu.ph is reachable' };
+  }
+
+  return { status: 'maintenance', reason: 'umak.edu.ph is currently unreachable' };
+}
 
 export function useUmakSiteHealth({
   isOnline,
@@ -90,25 +148,35 @@ export function useUmakSiteHealth({
       try {
         const url = options?.force ? '/api/status?force=1' : '/api/status';
         const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) {
-          await applyStatus('maintenance', `Health check returned HTTP ${res.status}`, {
-            isManualRetry: options?.isManualRetry,
-          });
-          return;
-        }
-        const data = (await res.json()) as Partial<UmakSiteHealthSnapshot>;
-        const resolvedStatus: UmakSiteStatusKind =
-          data.status === 'maintenance' || data.status === 'degraded' || data.status === 'online'
-            ? data.status
-            : 'online';
+        const contentType = res.headers.get('content-type') || '';
 
-        await applyStatus(resolvedStatus, data.reason || '', {
+        // Only trust /api/status if it returns a genuine verified JSON health payload
+        if (res.ok && contentType.includes('application/json')) {
+          const rawJson: unknown = await res.json().catch(() => null);
+          const verified = parseVerifiedServerHealthPayload(rawJson);
+          if (verified) {
+            const effectiveStatus: UmakSiteStatusKind =
+              verified.status === 'maintenance' && verified.confirmedOutage
+                ? 'maintenance'
+                : 'online';
+            await applyStatus(effectiveStatus, verified.reason, {
+              isManualRetry: options?.isManualRetry,
+              checkedAt: verified.checkedAt,
+            });
+            return;
+          }
+        }
+
+        // Fallback for static/preview hosting where /api/status isn't mounted (returns 404 or index.html):
+        // Never blindly report maintenance! Probe umak.edu.ph directly from the browser instead.
+        const direct = await probeUmakDirectFromBrowser();
+        await applyStatus(direct.status, direct.reason, {
           isManualRetry: options?.isManualRetry,
-          checkedAt: data.checkedAt,
         });
       } catch {
-        // Network/timeout on health check while browser says online -> treat as maintenance
-        await applyStatus('maintenance', 'umak.edu.ph timed out while responding', {
+        // Network error talking to our own /api/status — run direct browser probe instead of crying wolf
+        const direct = await probeUmakDirectFromBrowser();
+        await applyStatus(direct.status, direct.reason, {
           isManualRetry: options?.isManualRetry,
         });
       } finally {
@@ -121,12 +189,14 @@ export function useUmakSiteHealth({
     [applyStatus, isOnline]
   );
 
-  // Called whenever /api/news finishes so news outages immediately reflect in siteStatus
+  // Called whenever /api/news finishes: recovers immediately on live UMak data,
+  // but never triggers false maintenance alarms from /api/news errors or fallback caches
   const reportNewsSyncOutcome = useCallback(
     (
       payload: {
         source?: string;
         websiteStatus?: UmakSiteStatusKind;
+        confirmedMaintenance?: boolean;
         liveCount?: number;
         updatedAt?: string;
       } | null,

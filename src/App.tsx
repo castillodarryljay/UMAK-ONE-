@@ -133,11 +133,13 @@ function AppContent() {
   const newsItemsRef = useRef<NewsItem[]>(newsItems);
   newsItemsRef.current = newsItems;
   const lastAutoSyncMsRef = useRef<number>(0);
+  const siteStatusRef = useRef<'online' | 'maintenance' | 'degraded'>('online');
   const reportNewsOutcomeRef = useRef<
     (
       payload: {
         source?: string;
         websiteStatus?: 'online' | 'maintenance' | 'degraded';
+        confirmedMaintenance?: boolean;
         liveCount?: number;
         updatedAt?: string;
       } | null,
@@ -291,14 +293,16 @@ function AppContent() {
           fetchLiveAnnouncements(30),
           fetch(apiUrl, { cache: 'no-store' })
             .then(async (res) => {
-              apiHttpOk = res.ok;
-              if (!res.ok) return null;
+              const contentType = res.headers.get('content-type') || '';
+              apiHttpOk = res.ok && contentType.includes('application/json');
+              if (!apiHttpOk) return null;
               return (await res.json()) as {
                 updatedAt?: string;
                 source?: string;
                 sourceLabel?: string;
                 liveCount?: number;
                 websiteStatus?: 'online' | 'maintenance' | 'degraded';
+                confirmedMaintenance?: boolean;
                 items?: NewsItem[];
               };
             })
@@ -351,8 +355,10 @@ function AppContent() {
         if (options?.showToast) {
           if (isLiveUpdate) {
             pushToast('Synced latest updates from umak.edu.ph', 'success');
-          } else {
+          } else if (siteStatusRef.current === 'maintenance') {
             pushToast(COPY[language].maintenance.stillMaintenanceToast, 'info');
+          } else {
+            pushToast('Showing saved UMak advisories', 'info');
           }
         }
       } catch {
@@ -392,6 +398,7 @@ function AppContent() {
     stillMaintenanceToastText: COPY[language].maintenance.stillMaintenanceToast,
   });
 
+  siteStatusRef.current = siteStatus;
   reportNewsOutcomeRef.current = reportNewsSyncOutcome;
 
   const loadLiveAnnouncements = useCallback(async () => {
