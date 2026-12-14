@@ -236,3 +236,41 @@ test('parseSafeCustomFormLinks keeps valid official URLs and drops malicious or 
     'registrar-loa-2025': 'https://www.umak.edu.ph/wp-content/uploads/2025/08/LOA-2025.pdf',
   });
 });
+
+test('all 8 Clinic and Registrar forms have verified direct Google Drive URLs with automatic authuser binding', () => {
+  const expectedDriveIds: Record<string, string> = {
+    'clinic-medical-dental-form': '1Wu5XXqwRYR9oaxTVLdOSQTgPPF12LCJN',
+    'clinic-referral-grade11': '14_o_jsUWJBDJESZj1Uv9CYSTHXlUiXv0',
+    'clinic-referral-firstyear': '14Hz4Nvm1FyCsPY2tT1efV2MIn8d2E2A1',
+    'clinic-referral-law': '15LevWoll7SvHP4QdSRc_CX4esVOUuJhq',
+    'clinic-referral-allied-health': '14_VdnYSASuCsE2bCAUf1wNnwhiehkU9V',
+    'registrar-inc-completion': '1hacT6axnciK6SrckEi39qEPHuASwkRfh',
+    'registrar-loa-2025': '1mGW9hQtRRKzl2JmDHq03_0Ir7sp9Hdwa',
+    'registrar-erar': '17SWqyw5jJh3MgpLJW4IPhtabw5Y3mvrw',
+  };
+
+  for (const [formId, driveId] of Object.entries(expectedDriveIds)) {
+    const form = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === formId);
+    assert.ok(form, `Missing form ${formId}`);
+    assert.equal(
+      form.directUrl,
+      `https://drive.google.com/file/d/${driveId}/view?usp=drivesdk`
+    );
+
+    const signedIn = buildFormDownloadActions(form, {
+      signedInGoogleEmail: 'darryljaycastillo06@gmail.com',
+    });
+    assert.equal(signedIn.hasDirectFile, true);
+    assert.equal(signedIn.isGoogleHosted, true);
+    assert.equal(
+      signedIn.directOpenUrl,
+      `https://drive.google.com/file/d/${driveId}/view?usp=drivesdk&authuser=darryljaycastillo06%40gmail.com`
+    );
+
+    const guest = buildFormDownloadActions(form, { signedInGoogleEmail: null });
+    assert.equal(
+      guest.directOpenUrl,
+      `https://drive.google.com/file/d/${driveId}/view?usp=drivesdk`
+    );
+  }
+});

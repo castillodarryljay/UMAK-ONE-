@@ -448,25 +448,29 @@ export async function fetchLiveUmakFormsCatalog(options?: {
   ]);
 
   if (studentHtml) {
-    Object.assign(
-      resolvedUrls,
-      extractFormLinksFromHtml(
-        studentHtml,
-        UMAK_STUDENT_FORMS_URL,
-        UMAK_DOWNLOADABLE_FORMS.filter((f) => f.officialPageUrl === UMAK_STUDENT_FORMS_URL)
-      )
+    const liveStudentLinks = extractFormLinksFromHtml(
+      studentHtml,
+      UMAK_STUDENT_FORMS_URL,
+      UMAK_DOWNLOADABLE_FORMS.filter((f) => f.officialPageUrl === UMAK_STUDENT_FORMS_URL)
     );
+    for (const [formId, url] of Object.entries(liveStudentLinks)) {
+      if (!resolvedUrls[formId]) {
+        resolvedUrls[formId] = url;
+      }
+    }
   }
 
   if (clpHtml) {
-    Object.assign(
-      resolvedUrls,
-      extractFormLinksFromHtml(
-        clpHtml,
-        UMAK_CLP_FORMS_URL,
-        UMAK_DOWNLOADABLE_FORMS.filter((f) => f.officialPageUrl === UMAK_CLP_FORMS_URL)
-      )
+    const liveClpLinks = extractFormLinksFromHtml(
+      clpHtml,
+      UMAK_CLP_FORMS_URL,
+      UMAK_DOWNLOADABLE_FORMS.filter((f) => f.officialPageUrl === UMAK_CLP_FORMS_URL)
     );
+    for (const [formId, url] of Object.entries(liveClpLinks)) {
+      if (!resolvedUrls[formId]) {
+        resolvedUrls[formId] = url;
+      }
+    }
   }
 
   const data: LiveFormsSyncResponse = {

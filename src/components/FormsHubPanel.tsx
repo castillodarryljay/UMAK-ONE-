@@ -116,21 +116,29 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
       return {};
     }
   });
+  const bundledDirectUrls = useMemo(() => {
+    const defaults: Record<string, string> = {};
+    for (const form of UMAK_DOWNLOADABLE_FORMS) {
+      if (form.directUrl) defaults[form.id] = form.directUrl;
+    }
+    return defaults;
+  }, []);
+
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>(() => {
+    const defaults: Record<string, string> = {};
+    for (const form of UMAK_DOWNLOADABLE_FORMS) {
+      if (form.directUrl) defaults[form.id] = form.directUrl;
+    }
     try {
       const raw = window.localStorage.getItem(FORMS_CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as { resolvedUrls?: Record<string, string> };
         if (parsed && parsed.resolvedUrls && typeof parsed.resolvedUrls === 'object') {
-          return parsed.resolvedUrls;
+          return { ...parsed.resolvedUrls, ...defaults };
         }
       }
     } catch {
       // ignore storage errors
-    }
-    const defaults: Record<string, string> = {};
-    for (const form of UMAK_DOWNLOADABLE_FORMS) {
-      if (form.directUrl) defaults[form.id] = form.directUrl;
     }
     return defaults;
   });
@@ -169,7 +177,7 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
         const payload = (await res.json()) as LiveFormsSyncResponse;
         if (payload?.resolvedUrls && typeof payload.resolvedUrls === 'object') {
           setResolvedUrls((prev) => {
-            const next = { ...prev, ...payload.resolvedUrls };
+            const next = { ...prev, ...payload.resolvedUrls, ...bundledDirectUrls };
             try {
               window.localStorage.setItem(
                 FORMS_CACHE_KEY,
@@ -192,7 +200,7 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
         setIsSyncing(false);
       }
     },
-    [onToast]
+    [bundledDirectUrls, onToast]
   );
 
   useEffect(() => {
@@ -607,69 +615,47 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Action Footer */}
+                {/* Action Footer — Direct 1-tap link on Download click */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-white/8 flex items-center gap-2">
-                  {isDirectNonGoogleFile && actions.directDownloadUrl ? (
-                    <a
-                      href={actions.directDownloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download
-                      aria-label={`Download ${form.code ? `${form.code} ` : ''}${form.title}`}
-                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
-                    >
-                      <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
-                      <span className="truncate">Download {form.format}</span>
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveDownloadForm(form)}
-                      aria-label={`Download or select Gmail for ${form.code ? `${form.code} ` : ''}${form.title}`}
-                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition cursor-pointer"
-                    >
-                      <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
-                      <span className="truncate">
-                        {form.format === 'Google Form' ? 'Open / Download' : 'Download'}
-                      </span>
-                    </button>
-                  )}
+                  <a
+                    href={
+                      isDirectNonGoogleFile && actions.directDownloadUrl
+                        ? actions.directDownloadUrl
+                        : actions.directOpenUrl
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download={isDirectNonGoogleFile ? true : undefined}
+                    data-testid={`form-download-link-${form.id}`}
+                    aria-label={`Download ${form.code ? `${form.code} ` : ''}${form.title}`}
+                    title={
+                      actions.isGoogleHosted && signedInGoogleEmail
+                        ? `Opens directly with ${signedInGoogleEmail}`
+                        : `Open ${form.title}`
+                    }
+                    className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
+                  >
+                    <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
+                    <span className="truncate">
+                      {form.format === 'Google Form'
+                        ? 'Open Form'
+                        : actions.hasDirectFile
+                        ? `Download ${form.format}`
+                        : 'Download'}
+                    </span>
+                    <ArrowSquareOut className="h-3.5 w-3.5 shrink-0 opacity-85" weight="bold" aria-hidden="true" />
+                  </a>
 
-                  {isDirectNonGoogleFile ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveDownloadForm(form)}
-                      aria-label={`More download and Gmail options for ${form.code ? `${form.code} ` : ''}${form.title}`}
-                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/15 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 active:scale-[0.97] transition cursor-pointer"
-                    >
-                      <EnvelopeSimple className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                      <span>Gmail</span>
-                    </button>
-                  ) : (
-                    <a
-                      href={
-                        actions.isGoogleHosted
-                          ? actions.gmailPrimaryDownloadUrl
-                          : actions.gmailPrimaryOpenUrl
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={
-                        signedInGoogleEmail
-                          ? `Open ${form.code ? `${form.code} ` : ''}${form.title} with ${signedInGoogleEmail}`
-                          : `Select Gmail account to open ${form.code ? `${form.code} ` : ''}${form.title}`
-                      }
-                      title={
-                        signedInGoogleEmail
-                          ? `Automatically opens with ${signedInGoogleEmail}`
-                          : 'Select your Gmail / @umak.edu.ph account via Google Account Chooser'
-                      }
-                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/18 dark:hover:bg-blue-500/28 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 active:scale-[0.97] transition"
-                    >
-                      <EnvelopeSimple className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
-                      <span>{signedInGoogleEmail ? 'Use Gmail' : 'Select Gmail'}</span>
-                    </a>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveDownloadForm(form)}
+                    data-testid={`form-options-btn-${form.id}`}
+                    aria-label={`More download and Gmail options for ${form.code ? `${form.code} ` : ''}${form.title}`}
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/18 dark:hover:bg-blue-500/28 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 active:scale-[0.97] transition cursor-pointer"
+                  >
+                    <EnvelopeSimple className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
+                    <span>Options</span>
+                  </button>
 
                   <button
                     type="button"
