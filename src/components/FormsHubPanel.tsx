@@ -34,19 +34,27 @@ import {
   type FormGroupKey,
   type UmakDownloadableForm,
 } from '../data/forms';
+import { getSignedInGoogleEmail } from '../lib/googleAccountUrls';
+import type { AuthMode } from '../lib/store';
 import {
+  buildFormDownloadActions,
   buildFormOpenUrl,
   buildOfflinePrintableChecklistHtml,
   buildSafeChecklistFilename,
+  CUSTOM_FORM_LINKS_STORAGE_KEY,
+  parseSafeCustomFormLinks,
   type LiveFormsSyncResponse,
   type StudentChecklistIdentity,
 } from '../lib/umakFormsSync';
+import { FormDownloadSheet } from './FormDownloadSheet';
 
 const FORMS_CACHE_KEY = 'umak-one-forms-cache-v1';
 
 interface FormsHubPanelProps {
   searchQuery: string;
   studentIdentity: StudentChecklistIdentity;
+  authMode?: AuthMode;
+  onGoogleSignIn?: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onResetSearch?: () => void;
 }
@@ -90,13 +98,24 @@ function getFormatBadgeTone(format: FormFileFormat): string {
 export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
   searchQuery,
   studentIdentity,
+  authMode,
+  onGoogleSignIn,
   onToast,
   onResetSearch,
 }) => {
+  const signedInGoogleEmail = getSignedInGoogleEmail(authMode, studentIdentity.email);
   const [selectedGroup, setSelectedGroup] = useState<FormGroupKey>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeDownloadForm, setActiveDownloadForm] = useState<UmakDownloadableForm | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [customDirectUrls, setCustomDirectUrls] = useState<Record<string, string>>(() => {
+    try {
+      return parseSafeCustomFormLinks(window.localStorage.getItem(CUSTOM_FORM_LINKS_STORAGE_KEY));
+    } catch {
+      return {};
+    }
+  });
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>(() => {
     try {
       const raw = window.localStorage.getItem(FORMS_CACHE_KEY);
@@ -115,6 +134,23 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
     }
     return defaults;
   });
+
+  const handleSaveCustomDirectUrl = useCallback((formId: string, url: string | null) => {
+    setCustomDirectUrls((prev) => {
+      const next = { ...prev };
+      if (url) {
+        next[formId] = url;
+      } else {
+        delete next[formId];
+      }
+      try {
+        window.localStorage.setItem(CUSTOM_FORM_LINKS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+  }, []);
 
   const syncLiveLinks = useCallback(
     async (force = false) => {
@@ -219,7 +255,8 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
   const handleDownloadChecklist = useCallback(
     (form: UmakDownloadableForm) => {
       try {
-        const openUrl = buildFormOpenUrl(form, resolvedUrls[form.id], true);
+        const preferredUrl = customDirectUrls[form.id] || resolvedUrls[form.id];
+        const openUrl = buildFormOpenUrl(form, preferredUrl, true);
         const html = buildOfflinePrintableChecklistHtml(form, studentIdentity, openUrl);
         const filename = buildSafeChecklistFilename(form);
         const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -237,12 +274,13 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
         onToast('Unable to save offline checklist on this browser', 'info');
       }
     },
-    [onToast, resolvedUrls, studentIdentity]
+    [customDirectUrls, onToast, resolvedUrls, studentIdentity]
   );
 
   const handleCopyLink = useCallback(
-    async (form: UmakDownloadableForm) => {
-      const openUrl = buildFormOpenUrl(form, resolvedUrls[form.id], false);
+    async (form: UmakDownloadableForm, overrideUrl?: string) => {
+      const preferredUrl = customDirectUrls[form.id] || resolvedUrls[form.id];
+      const openUrl = overrideUrl || buildFormOpenUrl(form, preferredUrl, false);
       try {
         await navigator.clipboard.writeText(openUrl);
         setCopiedId(form.id);
@@ -254,10 +292,8 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
         onToast('Copy unavailable on this browser', 'info');
       }
     },
-    [onToast, resolvedUrls]
+    [customDirectUrls, onToast, resolvedUrls]
   );
-
-  const hasDirectFile = (form: UmakDownloadableForm) => Boolean(resolvedUrls[form.id] || form.directUrl);
 
   return (
     <div className="space-y-5" data-testid="forms-hub-panel">
@@ -336,11 +372,23 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
           </div>
           <div className="min-w-0 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
             <p className="font-bold text-slate-900 dark:text-white">
-              CLP Internship Templates (UMak Gmail)
+              {signedInGoogleEmail
+                ? 'Auto-Linked to Your UMak One Google Account'
+                : 'CLP Internship Templates (UMak Gmail)'}
             </p>
             <p className="mt-0.5">
-              Sign in with your <span className="font-semibold">@umak.edu.ph</span> Gmail account to
-              access CLP files, then click <span className="font-semibold">FILE &gt; Make a copy or Download</span> to edit.
+              {signedInGoogleEmail ? (
+                <>
+                  Google Drive &amp; Docs forms automatically open with{' '}
+                  <span className="font-semibold break-all">{signedInGoogleEmail}</span>. Click{' '}
+                  <span className="font-semibold">FILE &gt; Make a copy or Download</span> to edit.
+                </>
+              ) : (
+                <>
+                  Sign in with your <span className="font-semibold">@umak.edu.ph</span> Gmail account to
+                  access CLP files, then click <span className="font-semibold">FILE &gt; Make a copy or Download</span> to edit.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -445,10 +493,15 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {visibleForms.map((form) => {
-            const direct = hasDirectFile(form);
-            const openUrl = buildFormOpenUrl(form, resolvedUrls[form.id], true);
+            const actions = buildFormDownloadActions(form, {
+              resolvedLiveUrl: resolvedUrls[form.id],
+              customDirectUrl: customDirectUrls[form.id],
+              signedInGoogleEmail,
+            });
             const isExpanded = expandedId === form.id;
             const isCopied = copiedId === form.id;
+            const isDirectNonGoogleFile =
+              actions.hasDirectFile && Boolean(actions.directDownloadUrl) && !actions.isGoogleHosted;
 
             return (
               <article
@@ -556,31 +609,67 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
 
                 {/* Action Footer */}
                 <div className="mt-4 pt-3 border-t border-slate-100 dark:border-white/8 flex items-center gap-2">
-                  <a
-                    href={openUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${form.actionLabel} — ${form.code ? `${form.code} ` : ''}${form.title}`}
-                    className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
-                  >
-                    {direct ? (
+                  {isDirectNonGoogleFile && actions.directDownloadUrl ? (
+                    <a
+                      href={actions.directDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download
+                      aria-label={`Download ${form.code ? `${form.code} ` : ''}${form.title}`}
+                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
+                    >
                       <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
-                    ) : (
-                      <ArrowSquareOut className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
-                    )}
-                    <span className="truncate">{direct ? `Direct ${form.actionLabel}` : form.actionLabel}</span>
-                  </a>
+                      <span className="truncate">Download {form.format}</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveDownloadForm(form)}
+                      aria-label={`Download or select Gmail for ${form.code ? `${form.code} ` : ''}${form.title}`}
+                      className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
+                      <span className="truncate">
+                        {form.format === 'Google Form' ? 'Open / Download' : 'Download'}
+                      </span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadChecklist(form)}
-                    aria-label={`Save offline checklist for ${form.code ? `${form.code} ` : ''}${form.title}`}
-                    title="Download offline checklist & submission guide"
-                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/15 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 active:scale-[0.97] transition cursor-pointer"
-                  >
-                    <FileArrowDown className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
-                    <span className="hidden sm:inline">Checklist</span>
-                  </button>
+                  {isDirectNonGoogleFile ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveDownloadForm(form)}
+                      aria-label={`More download and Gmail options for ${form.code ? `${form.code} ` : ''}${form.title}`}
+                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/15 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 active:scale-[0.97] transition cursor-pointer"
+                    >
+                      <EnvelopeSimple className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                      <span>Gmail</span>
+                    </button>
+                  ) : (
+                    <a
+                      href={
+                        actions.isGoogleHosted
+                          ? actions.gmailPrimaryDownloadUrl
+                          : actions.gmailPrimaryOpenUrl
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={
+                        signedInGoogleEmail
+                          ? `Open ${form.code ? `${form.code} ` : ''}${form.title} with ${signedInGoogleEmail}`
+                          : `Select Gmail account to open ${form.code ? `${form.code} ` : ''}${form.title}`
+                      }
+                      title={
+                        signedInGoogleEmail
+                          ? `Automatically opens with ${signedInGoogleEmail}`
+                          : 'Select your Gmail / @umak.edu.ph account via Google Account Chooser'
+                      }
+                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/18 dark:hover:bg-blue-500/28 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 active:scale-[0.97] transition"
+                    >
+                      <EnvelopeSimple className="h-4 w-4 shrink-0" weight="duotone" aria-hidden="true" />
+                      <span>{signedInGoogleEmail ? 'Use Gmail' : 'Select Gmail'}</span>
+                    </a>
+                  )}
 
                   <button
                     type="button"
@@ -654,6 +743,19 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
           </div>
         </div>
       </section>
+
+      <FormDownloadSheet
+        form={activeDownloadForm}
+        resolvedLiveUrl={activeDownloadForm ? resolvedUrls[activeDownloadForm.id] : null}
+        customDirectUrl={activeDownloadForm ? customDirectUrls[activeDownloadForm.id] : null}
+        signedInGoogleEmail={signedInGoogleEmail}
+        onGoogleSignIn={onGoogleSignIn}
+        onClose={() => setActiveDownloadForm(null)}
+        onSaveOfflineChecklist={handleDownloadChecklist}
+        onCopyLink={(form, url) => void handleCopyLink(form, url)}
+        onSaveCustomDirectUrl={handleSaveCustomDirectUrl}
+        onToast={onToast}
+      />
     </div>
   );
 };

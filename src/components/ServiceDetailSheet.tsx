@@ -16,6 +16,13 @@ import {
 import { COPY, type Language } from '../data/i18n';
 import { STUDENT_PORTALS_HUB_URL, type UmakLink } from '../data/links';
 import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
+import {
+  appendGoogleAuthUser,
+  buildSmartServiceUrl,
+  getSignedInGoogleEmail,
+  isGoogleHostedServiceUrl,
+} from '../lib/googleAccountUrls';
+import type { AuthMode } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
 import { ServiceIconTile } from './ServiceIcon';
 
@@ -26,26 +33,12 @@ interface ServiceDetailSheetProps {
   onToggleFavorite: (id: string) => void;
   onToast: (message: string, tone?: 'default' | 'success' | 'info') => void;
   language: Language;
+  authMode?: AuthMode;
   studentEmail?: string | null;
   studentNumber?: string | null;
   isUmakAccount?: boolean;
   onGoogleSignIn?: () => void;
   isSigningIn?: boolean;
-}
-
-/**
- * When signed in with a UMak Google account, append Google's authuser hint on Gmail
- * so the browser opens directly into the student's @umak.edu.ph workspace inbox.
- */
-function buildSmartServiceUrl(
-  link: UmakLink,
-  studentEmail?: string | null,
-  isUmakAccount?: boolean
-): string {
-  if (isUmakAccount && studentEmail && link.id === 'umak-email') {
-    return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(studentEmail)}`;
-  }
-  return link.url;
 }
 
 export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
@@ -55,6 +48,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
   onToggleFavorite,
   onToast,
   language,
+  authMode,
   studentEmail,
   studentNumber,
   isUmakAccount = false,
@@ -64,7 +58,10 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
   const t = COPY[language].services;
   const liveScanStatus = useScanToPayStatus();
   const scanStatus = link?.id === 'scantopay' ? liveScanStatus : null;
-  const resolvedUrl = link ? buildSmartServiceUrl(link, studentEmail, isUmakAccount) : '';
+  const signedInGoogleEmail = getSignedInGoogleEmail(authMode, studentEmail);
+  const isGoogleService = link ? isGoogleHostedServiceUrl(link.url) : false;
+  const hasRealUmakGoogle = Boolean(signedInGoogleEmail && isUmakAccount);
+  const resolvedUrl = link ? buildSmartServiceUrl(link.url, signedInGoogleEmail) : '';
 
   const copyText = async (value: string, label: string) => {
     try {
@@ -105,6 +102,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
               href={resolvedUrl}
               target="_blank"
               rel="noopener noreferrer"
+              data-testid="service-open-external-link"
               className="flex-1 min-w-[140px] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 py-3 text-sm font-semibold text-white shadow-md shadow-blue-600/20 hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap"
             >
               <span>{t.openExternal}</span>
@@ -193,20 +191,23 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
             </button>
           </div>
 
-          {/* UMak Google Account Integration Card for Account-Gated Services (TBL Hub, Gmail, Handbook, Portals) */}
-          {link.requiresUmakAccount && (
+          {/* UMak One Google Account Integration Card for Google & Account-Gated Services */}
+          {(link.requiresUmakAccount || isGoogleService) && (
             <div
+              data-testid="service-google-account-card"
               className={`rounded-2xl border p-4 space-y-3 ${
-                isUmakAccount
-                  ? 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-400/25'
-                  : 'bg-blue-50/80 dark:bg-blue-500/12 border-blue-200 dark:border-blue-400/25'
+                signedInGoogleEmail
+                  ? hasRealUmakGoogle
+                    ? 'bg-emerald-50/80 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-400/25'
+                    : 'bg-blue-50/80 dark:bg-blue-500/12 border-blue-200 dark:border-blue-400/25'
+                  : 'bg-slate-50 dark:bg-white/5 border-slate-200/80 dark:border-white/12'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <ShieldCheck
                     className={`h-5 w-5 shrink-0 mt-0.5 ${
-                      isUmakAccount
+                      hasRealUmakGoogle
                         ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-[#1D4ED8] dark:text-[#FACC15]'
                     }`}
@@ -215,31 +216,31 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-900 dark:text-white">
-                      {isUmakAccount
-                        ? 'UMak Google Account Ready'
-                        : studentEmail
-                        ? 'Personal Google Account Connected'
-                        : 'UMak Account Recommended'}
+                      {signedInGoogleEmail
+                        ? 'Using your UMak One Google Account'
+                        : 'Connect Your Google Account'}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {isUmakAccount
-                        ? `Signed in as ${studentEmail}. Copy your email or student number below for instant portal sign-in.`
+                      {signedInGoogleEmail
+                        ? isGoogleService
+                          ? `Opening this service automatically routes to ${signedInGoogleEmail}.`
+                          : `Signed in as ${signedInGoogleEmail}. Use this Google account for UMak SSO sign-in, or copy it below.`
                         : link.authHint ||
-                          'Connect your @umak.edu.ph Google account via Firebase for quick access to TBL Hub and UMak Workspace services.'}
+                          'Sign in with Google in UMak One so UMak Gmail, Google Sites, Drive forms, and portals automatically use your account.'}
                     </p>
                   </div>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {studentEmail && (
+                {signedInGoogleEmail && (
                   <button
                     type="button"
-                    onClick={() => void copyText(studentEmail, 'UMak email')}
+                    onClick={() => void copyText(signedInGoogleEmail, 'Google email')}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/15 px-3 text-xs font-semibold text-slate-800 dark:text-white hover:bg-slate-50 active:scale-[0.97] transition cursor-pointer"
                   >
                     <Copy className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                    <span className="truncate max-w-[180px]">{studentEmail}</span>
+                    <span className="truncate max-w-[200px]">{signedInGoogleEmail}</span>
                   </button>
                 )}
                 {studentNumber && (
@@ -252,16 +253,24 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                     <span>{studentNumber}</span>
                   </button>
                 )}
-                {!isUmakAccount && onGoogleSignIn && (
+                {onGoogleSignIn && (
                   <button
                     type="button"
                     disabled={isSigningIn}
                     onClick={onGoogleSignIn}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer disabled:opacity-50"
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold active:scale-[0.97] transition cursor-pointer disabled:opacity-50 ${
+                      signedInGoogleEmail
+                        ? 'bg-white/80 dark:bg-white/10 border border-slate-200/80 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/15'
+                        : 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
+                    }`}
                   >
                     <SignIn className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                     <span>
-                      {isSigningIn ? 'Signing in...' : 'Sign in with @umak.edu.ph'}
+                      {isSigningIn
+                        ? 'Signing in...'
+                        : signedInGoogleEmail
+                        ? 'Switch Google Account'
+                        : 'Sign in with Google'}
                     </span>
                   </button>
                 )}
@@ -384,7 +393,7 @@ export const ServiceDetailSheet: React.FC<ServiceDetailSheetProps> = ({
                 {link.extraLinks.map((extra) => (
                   <a
                     key={extra.url}
-                    href={extra.url}
+                    href={appendGoogleAuthUser(extra.url, signedInGoogleEmail)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-white/10 transition"

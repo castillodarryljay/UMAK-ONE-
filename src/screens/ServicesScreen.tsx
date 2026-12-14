@@ -25,6 +25,7 @@ interface ServicesScreenProps {
   onOpenSearch: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onToggleFavorite?: (id: string) => void;
+  onGoogleSignIn?: () => void;
   requestedCategory?: ServiceCategory | null;
   requestedFilter?: string | null;
   onRequestConsumed?: () => void;
@@ -35,6 +36,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   onOpenSearch,
   onToast,
   onToggleFavorite,
+  onGoogleSignIn,
   requestedCategory,
   requestedFilter,
   onRequestConsumed,
@@ -43,6 +45,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
     favorites,
     toggleFavorite,
     language,
+    authMode,
     studentName,
     studentNumber,
     college,
@@ -53,6 +56,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
       favorites: s.favorites,
       toggleFavorite: s.toggleFavorite,
       language: s.language,
+      authMode: s.authMode,
       studentName: s.studentName,
       studentNumber: s.studentNumber,
       college: s.college,
@@ -164,6 +168,8 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
         {selectedCategory === 'Forms' ? (
           <FormsHubPanel
             searchQuery={deferredFilter}
+            authMode={authMode}
+            onGoogleSignIn={onGoogleSignIn}
             studentIdentity={{
               studentName: studentName || 'UMak Student',
               studentNumber: studentNumber || '',

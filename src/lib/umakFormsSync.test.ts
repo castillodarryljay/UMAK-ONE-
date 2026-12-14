@@ -6,11 +6,15 @@ import {
   UMAK_STUDENT_FORMS_URL,
 } from '../data/forms';
 import {
+  buildFormDownloadActions,
   buildFormOpenUrl,
+  buildGoogleAccountChooserUrl,
   buildOfflinePrintableChecklistHtml,
   buildSafeChecklistFilename,
   extractFormLinksFromHtml,
+  isGoogleWorkspaceUrl,
   isSafeFormResourceUrl,
+  parseSafeCustomFormLinks,
   toDirectDownloadUrl,
 } from './umakFormsSync';
 
@@ -137,4 +141,98 @@ test('buildOfflinePrintableChecklistHtml escapes student inputs cleanly to preve
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt; Darryl'));
   assert.ok(html.includes('A12549628'));
   assert.equal(buildSafeChecklistFilename(incForm), 'umak-umak-ur-qf-16-checklist.html');
+});
+
+test('buildGoogleAccountChooserUrl wraps Google Drive/Docs links and never passes non-Google URLs to continue=', () => {
+  assert.equal(isGoogleWorkspaceUrl('https://docs.google.com/document/d/abc123/edit'), true);
+  assert.equal(isGoogleWorkspaceUrl('https://www.umak.edu.ph/student/forms/'), false);
+
+  const driveChooser = buildGoogleAccountChooserUrl(
+    'https://drive.google.com/uc?export=download&id=1AbCdEf',
+    { emailHint: 'student@umak.edu.ph' }
+  );
+  const parsedDrive = new URL(driveChooser);
+  assert.equal(parsedDrive.origin, 'https://accounts.google.com');
+  assert.equal(parsedDrive.pathname, '/AccountChooser');
+  assert.equal(parsedDrive.searchParams.get('Email'), 'student@umak.edu.ph');
+  assert.equal(
+    parsedDrive.searchParams.get('continue'),
+    'https://drive.google.com/uc?export=download&id=1AbCdEf'
+  );
+
+  // Non-Google URL must safely fall back to Drive search so Google AccountChooser never 400s
+  const portalFallback = buildGoogleAccountChooserUrl(UMAK_CLP_FORMS_URL, {
+    fallbackQuery: 'CLP-QF-06 Internship Endorsement',
+  });
+  const parsedFallback = new URL(portalFallback);
+  assert.equal(parsedFallback.origin, 'https://accounts.google.com');
+  assert.ok(
+    parsedFallback.searchParams
+      .get('continue')
+      ?.startsWith('https://drive.google.com/drive/search?q=')
+  );
+});
+
+test('buildFormDownloadActions auto-binds signed-in UMak One Google account and falls back to AccountChooser in guest mode', () => {
+  const rvf = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'accounting-rvf')!;
+  const rvfActions = buildFormDownloadActions(rvf, {
+    signedInGoogleEmail: 'darryl.castillo@umak.edu.ph',
+  });
+  assert.equal(rvfActions.hasDirectFile, true);
+  assert.equal(rvfActions.isGoogleHosted, false);
+  assert.equal(rvfActions.directDownloadUrl, 'https://umak.edu.ph/assets/pdf/RVForm.pdf');
+  assert.equal(rvfActions.signedInGoogleEmail, 'darryl.castillo@umak.edu.ph');
+  assert.ok(rvfActions.gmailPrimaryOpenUrl.includes('authuser=darryl.castillo%40umak.edu.ph'));
+  assert.ok(rvfActions.gmailChooserOpenUrl.startsWith('https://accounts.google.com/AccountChooser'));
+
+  // Any Google account logged into UMak One (including personal Gmail) should automatically bind via authuser=
+  const clp06 = UMAK_DOWNLOADABLE_FORMS.find((f) => f.id === 'clp-qf-06')!;
+  const clpPinned = buildFormDownloadActions(clp06, {
+    customDirectUrl: 'https://docs.google.com/document/d/999Sample/edit',
+    signedInGoogleEmail: 'personal@gmail.com',
+  });
+  assert.equal(clpPinned.hasDirectFile, true);
+  assert.equal(clpPinned.isGoogleHosted, true);
+  assert.equal(
+    clpPinned.directDownloadUrl,
+    'https://docs.google.com/document/d/999Sample/export?format=docx&authuser=personal%40gmail.com'
+  );
+  assert.equal(
+    clpPinned.gmailPrimaryDownloadUrl,
+    'https://docs.google.com/document/d/999Sample/export?format=docx&authuser=personal%40gmail.com'
+  );
+  assert.equal(
+    clpPinned.gmailPrimaryOpenUrl,
+    'https://docs.google.com/document/d/999Sample/edit?authuser=personal%40gmail.com'
+  );
+  assert.equal(clpPinned.signedInGoogleEmail, 'personal@gmail.com');
+  assert.ok(
+    clpPinned.gmailChooserDownloadUrl.includes(
+      encodeURIComponent('https://docs.google.com/document/d/999Sample/export?format=docx')
+    )
+  );
+
+  // Guest / offline mode (no real Firebase Google account) falls back cleanly to AccountChooser
+  const clpGuest = buildFormDownloadActions(clp06, {
+    customDirectUrl: 'https://docs.google.com/document/d/999Sample/edit',
+    signedInGoogleEmail: null,
+  });
+  assert.equal(clpGuest.signedInGoogleEmail, null);
+  assert.equal(clpGuest.gmailPrimaryDownloadUrl, clpGuest.gmailChooserDownloadUrl);
+  assert.ok(!clpGuest.gmailPrimaryDownloadUrl.includes('Email='));
+});
+
+test('parseSafeCustomFormLinks keeps valid official URLs and drops malicious or malformed entries', () => {
+  const safe = parseSafeCustomFormLinks(
+    JSON.stringify({
+      'clp-qf-06': 'https://docs.google.com/document/d/ValidId/edit',
+      'registrar-loa-2025': 'https://www.umak.edu.ph/wp-content/uploads/2025/08/LOA-2025.pdf',
+      evil: 'javascript:alert(1)',
+      phish: 'https://evil.example.com/fake.pdf',
+    })
+  );
+  assert.deepEqual(safe, {
+    'clp-qf-06': 'https://docs.google.com/document/d/ValidId/edit',
+    'registrar-loa-2025': 'https://www.umak.edu.ph/wp-content/uploads/2025/08/LOA-2025.pdf',
+  });
 });

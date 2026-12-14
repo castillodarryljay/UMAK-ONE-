@@ -4,6 +4,7 @@ import {
   UMAK_STUDENT_FORMS_URL,
   type UmakDownloadableForm,
 } from '../data/forms';
+import { appendGoogleAuthUser } from './googleAccountUrls';
 
 export interface LiveFormsSyncResponse {
   updatedAt: string;
@@ -96,6 +97,182 @@ export function toDirectDownloadUrl(rawUrl: string): string {
     return rawUrl;
   } catch {
     return rawUrl;
+  }
+}
+
+export const CUSTOM_FORM_LINKS_STORAGE_KEY = 'umak-one-custom-form-links-v1';
+
+const GOOGLE_WORKSPACE_HOSTS = [
+  'drive.google.com',
+  'docs.google.com',
+  'forms.gle',
+  'sites.google.com',
+  'mail.google.com',
+];
+
+/**
+ * Returns true when a safe URL points to a Google Workspace / Drive / Docs / Forms host
+ * that natively supports Google's accounts.google.com/AccountChooser continue redirect.
+ */
+export function isGoogleWorkspaceUrl(rawUrl: string): boolean {
+  if (!isSafeFormResourceUrl(rawUrl)) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return GOOGLE_WORKSPACE_HOSTS.some(
+      (allowed) => host === allowed || host.endsWith(`.${allowed}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds an official Google Account Chooser URL (accounts.google.com/AccountChooser)
+ * so the user is prompted to select which Gmail / @umak.edu.ph account to use
+ * before opening or downloading a form.
+ *
+ * Google only permits Google-owned domains in `continue=`. When `targetUrl` is a
+ * Google Drive / Docs / Forms link, `continue` points straight to that exact file;
+ * otherwise it opens Google Drive search pre-filled with the selected form code/title.
+ */
+export function buildGoogleAccountChooserUrl(
+  targetUrl: string,
+  options?: {
+    emailHint?: string | null;
+    fallbackQuery?: string;
+  }
+): string {
+  const safeContinue = isGoogleWorkspaceUrl(targetUrl)
+    ? targetUrl
+    : `https://drive.google.com/drive/search?q=${encodeURIComponent(
+        (options?.fallbackQuery || 'UMak form').trim()
+      )}`;
+
+  const params = new URLSearchParams();
+  params.set('service', 'wise');
+  params.set('continue', safeContinue);
+
+  const hint = options?.emailHint?.trim();
+  if (hint && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hint)) {
+    params.set('Email', hint);
+  }
+
+  return `https://accounts.google.com/AccountChooser?${params.toString()}`;
+}
+
+export interface FormDownloadActions {
+  hasDirectFile: boolean;
+  isGoogleHosted: boolean;
+  directDownloadUrl: string | null;
+  directOpenUrl: string;
+  /** Primary Google link: uses signed-in UMak One Google account directly via authuser when logged in, otherwise AccountChooser */
+  gmailPrimaryOpenUrl: string;
+  /** Primary Google download link: uses signed-in UMak One Google account directly via authuser when logged in, otherwise AccountChooser */
+  gmailPrimaryDownloadUrl: string;
+  /** Explicit AccountChooser link for switching to a different Gmail account */
+  gmailChooserOpenUrl: string;
+  gmailChooserDownloadUrl: string;
+  /** Real signed-in Google email (from Firebase Google auth), null in guest/offline mode */
+  signedInGoogleEmail: string | null;
+}
+
+/**
+ * Computes all working download and Google-account links for a given UMak form.
+ * When `signedInGoogleEmail` is provided (from a real Firebase Google login in UMak One),
+ * Google Drive / Docs / Forms links automatically bind to that exact logged-in Google account.
+ */
+export function buildFormDownloadActions(
+  form: UmakDownloadableForm,
+  options?: {
+    resolvedLiveUrl?: string | null;
+    customDirectUrl?: string | null;
+    signedInGoogleEmail?: string | null;
+  }
+): FormDownloadActions {
+  const directCandidate =
+    options?.customDirectUrl && isSafeFormResourceUrl(options.customDirectUrl)
+      ? options.customDirectUrl
+      : options?.resolvedLiveUrl && isSafeFormResourceUrl(options.resolvedLiveUrl)
+      ? options.resolvedLiveUrl
+      : form.directUrl && isSafeFormResourceUrl(form.directUrl)
+      ? form.directUrl
+      : null;
+
+  const signedInGoogleEmail =
+    options?.signedInGoogleEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(options.signedInGoogleEmail.trim())
+      ? options.signedInGoogleEmail.trim()
+      : null;
+
+  const hasDirectFile = Boolean(directCandidate);
+  const isGoogleHosted = Boolean(directCandidate && isGoogleWorkspaceUrl(directCandidate));
+  const rawDirectDownloadUrl = directCandidate ? toDirectDownloadUrl(directCandidate) : null;
+  const directDownloadUrl =
+    rawDirectDownloadUrl && isGoogleHosted && signedInGoogleEmail
+      ? appendGoogleAuthUser(rawDirectDownloadUrl, signedInGoogleEmail)
+      : rawDirectDownloadUrl;
+
+  const rawDirectOpenUrl = buildFormOpenUrl(form, directCandidate, false);
+  const directOpenUrl =
+    isGoogleHosted && signedInGoogleEmail
+      ? appendGoogleAuthUser(rawDirectOpenUrl, signedInGoogleEmail)
+      : rawDirectOpenUrl;
+
+  const fallbackQuery = form.code ? `${form.code} ${form.title}` : form.title;
+  const driveSearchUrl = `https://drive.google.com/drive/search?q=${encodeURIComponent(fallbackQuery)}`;
+
+  const googleOpenTarget =
+    directCandidate && isGoogleWorkspaceUrl(directCandidate) ? directCandidate : driveSearchUrl;
+  const googleDownloadTarget =
+    rawDirectDownloadUrl && isGoogleWorkspaceUrl(rawDirectDownloadUrl)
+      ? rawDirectDownloadUrl
+      : googleOpenTarget;
+
+  const gmailChooserOpenUrl = buildGoogleAccountChooserUrl(googleOpenTarget, {
+    fallbackQuery,
+  });
+  const gmailChooserDownloadUrl = buildGoogleAccountChooserUrl(googleDownloadTarget, {
+    fallbackQuery,
+  });
+
+  // When logged into UMak One with Google, automatically use THAT Google account (?authuser=<email>)
+  const gmailPrimaryOpenUrl = signedInGoogleEmail
+    ? appendGoogleAuthUser(googleOpenTarget, signedInGoogleEmail)
+    : gmailChooserOpenUrl;
+  const gmailPrimaryDownloadUrl = signedInGoogleEmail
+    ? appendGoogleAuthUser(googleDownloadTarget, signedInGoogleEmail)
+    : gmailChooserDownloadUrl;
+
+  return {
+    hasDirectFile,
+    isGoogleHosted,
+    directDownloadUrl,
+    directOpenUrl,
+    gmailPrimaryOpenUrl,
+    gmailPrimaryDownloadUrl,
+    gmailChooserOpenUrl,
+    gmailChooserDownloadUrl,
+    signedInGoogleEmail,
+  };
+}
+
+/**
+ * Safely parses user-pinned direct form links from localStorage, dropping any
+ * malformed or non-allowlisted URLs.
+ */
+export function parseSafeCustomFormLinks(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'string' && isSafeFormResourceUrl(value.trim())) {
+        out[key] = value.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 

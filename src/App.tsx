@@ -564,6 +564,7 @@ function AppContent() {
                   onOpenSearch={() => setSearchOpen(true)}
                   onToast={pushToast}
                   onToggleFavorite={handleToggleFavorite}
+                  onGoogleSignIn={() => void handleGoogleSignIn(true)}
                   requestedCategory={requestedServiceCategory}
                   requestedFilter={requestedServiceFilter}
                   onRequestConsumed={() => {
@@ -666,6 +667,7 @@ function AppContent() {
         onToggleFavorite={handleToggleFavorite}
         onToast={pushToast}
         language={language}
+        authMode={authMode}
         studentEmail={email}
         studentNumber={studentNumber}
         isUmakAccount={isUmakAccount}

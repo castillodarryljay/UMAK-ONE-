@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowSquareOut,
   Buildings,
@@ -20,6 +21,7 @@ import {
   type CampusUnitType,
 } from '../data/campus';
 import { COPY } from '../data/i18n';
+import { appendGoogleAuthUser, getSignedInGoogleEmail } from '../lib/googleAccountUrls';
 import { useUmakStore } from '../lib/store';
 
 interface CampusScreenProps {
@@ -40,7 +42,14 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
   externalSelectedUnit,
   onClearExternalUnit,
 }) => {
-  const language = useUmakStore((s) => s.language);
+  const { language, authMode, email } = useUmakStore(
+    useShallow((s) => ({
+      language: s.language,
+      authMode: s.authMode,
+      email: s.email,
+    }))
+  );
+  const signedInGoogleEmail = getSignedInGoogleEmail(authMode, email);
   const [unitFilter, setUnitFilter] = useState<'All' | CampusUnitType>('All');
   const [localUnit, setLocalUnit] = useState<CampusUnit | null>(null);
 
@@ -244,7 +253,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                     </a>
                   ))}
                   <a
-                    href={office.url}
+                    href={appendGoogleAuthUser(office.url, signedInGoogleEmail)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Open ${office.name} official webpage`}
@@ -271,7 +280,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
             <div className="flex flex-wrap gap-2.5">
               {activeUnit.url ? (
                 <a
-                  href={activeUnit.url}
+                  href={appendGoogleAuthUser(activeUnit.url, signedInGoogleEmail)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
