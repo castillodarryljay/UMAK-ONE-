@@ -1,4 +1,4 @@
-export type CampusUnitType = 'College' | 'Institute' | 'Senior High';
+export type CampusUnitType = 'College' | 'School' | 'Institute' | 'Senior High';
 
 export interface CampusUnit {
   id: string;
@@ -7,6 +7,9 @@ export interface CampusUnit {
   type: CampusUnitType;
   summary: string;
   programs: string[];
+  aliases?: string[];
+  /** Optional path to an official UMak CIC-issued college seal image (never auto-generated) */
+  logoUrl?: string;
   url?: string;
   email?: string;
   building: string;
@@ -36,18 +39,147 @@ export const CAMPUS_INFO = {
 
 export const CAMPUS_UNITS: CampusUnit[] = [
   {
-    id: 'coahs',
-    acronym: 'COAHS',
-    name: 'College of Allied Health Studies',
+    id: 'ccs',
+    acronym: 'CCIS',
+    name: 'College of Computing and Information Sciences',
     type: 'College',
+    aliases: ['CCS', 'College of Computer Science'],
     summary:
-      'Prepares compassionate healthcare professionals through clinical training and community health immersion.',
+      'Formerly College of Computer Science (CCS). Drives innovation in software engineering, information technology, networks, and applied computing.',
     programs: [
-      'BS Radiologic Technology',
-      'BS Pharmacy',
-      'Allied Health Sciences Foundations',
+      'BS Computer Science',
+      'BS Information Technology',
+      'Associate in Application Development',
     ],
-    building: 'Health & Physical Science Building',
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Health & Physical Science Building (HPSB)',
+  },
+  {
+    id: 'cos',
+    acronym: 'COS',
+    name: 'College of Science',
+    type: 'College',
+    aliases: ['CS', 'College of Science'],
+    summary:
+      'Focuses on holistic scientific instruction, empirical research, psychological assessment, and evidence-based laboratory and community practice.',
+    programs: [
+      'BS Psychology',
+      'Natural & Behavioral Sciences Foundations',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Health & Physical Science Building (HPSB)',
+  },
+  {
+    id: 'cbfs',
+    acronym: 'CBFS',
+    name: 'College of Business and Financial Science',
+    type: 'College',
+    aliases: ['CBA', 'College of Business Administration'],
+    summary:
+      'Also known as the College of Business Administration (CBA). Equips Makati business leaders in financial management, marketing, entrepreneurship, and office administration.',
+    programs: [
+      'BSBA Financial Management',
+      'BSBA Marketing Management',
+      'BS Entrepreneurship',
+      'BS Office Administration',
+    ],
+    url: 'https://www.umak.edu.ph/?p=873',
+    building: 'Academic Building I',
+  },
+  {
+    id: 'cite',
+    acronym: 'CITE',
+    name: 'College of Innovative Teacher Education',
+    type: 'College',
+    aliases: ['CTED', 'College of Education'],
+    summary:
+      'Prepares future-ready educators and instructional innovators across elementary, secondary, and technical-vocational teaching tracks.',
+    programs: [
+      'Bachelor of Elementary Education (BEEd)',
+      'BSEd Major in English',
+      'BSEd Major in Mathematics',
+      'BSEd Major in Social Studies',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building II',
+  },
+  {
+    id: 'cgpp',
+    acronym: 'CGPP',
+    name: 'College of Governance and Public Policy',
+    type: 'College',
+    aliases: ['Governance', 'Political Science', 'Public Policy'],
+    summary:
+      'Trains ethical public servants, paralegals, and policy analysts committed to local governance and accountable civic leadership.',
+    programs: [
+      'BA Political Science major in Paralegal Studies',
+      'BA Political Science major in Policy Management',
+      'BA Political Science major in Local Government Administration',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building II',
+  },
+  {
+    id: 'chk',
+    acronym: 'CHK',
+    name: 'College of Human Kinetics',
+    type: 'College',
+    aliases: ['Sports Science', 'Physical Education', 'Herons Varsity'],
+    summary:
+      'Advances sports science, physical wellness, coaching, and athletic excellence as home of the UMak Herons Varsity programs.',
+    programs: [
+      'BS Exercise and Sports Science (BSESS)',
+      'Physical Education & Athletics Foundations',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'UMak Track Oval & Gymnasium Wing',
+  },
+  {
+    id: 'cthm',
+    acronym: 'CTHM',
+    name: 'College of Tourism and Hospitality Management',
+    type: 'College',
+    aliases: ['Hospitality', 'Tourism', 'BSHM', 'BSTM'],
+    summary:
+      'Prepares globally competitive professionals in hotel operations, culinary arts, events, and sustainable tourism management.',
+    programs: [
+      'BS Hospitality Management (BSHM)',
+      'BS Tourism Management (BSTM)',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building I',
+  },
+  {
+    id: 'cet',
+    acronym: 'CET',
+    name: 'College of Engineering and Technology',
+    type: 'College',
+    aliases: ['CCSE', 'CTM', 'COE', 'College of Construction Sciences and Engineering'],
+    summary:
+      'Formerly CCSE and CTM. Develops industry-ready civil engineers, engineering technologists, and industrial mechanics through applied labs.',
+    programs: [
+      'BS Civil Engineering (Construction Engineering & Management)',
+      'BS Engineering Technology major in Electrical Technology',
+      'BS Engineering Technology major in Electronics Technology',
+      'Diploma in Electrical & Industrial Facilities Technology',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Technology & Engineering Wing',
+  },
+  {
+    id: 'class',
+    acronym: 'CLASS',
+    name: 'College of Liberal Arts and Social Sciences',
+    type: 'College',
+    aliases: ['CLAS', 'Liberal Arts', 'Social Sciences'],
+    summary:
+      'Grounds UMak Herons in critical thinking, humanities, social inquiry, and interdisciplinary general education.',
+    programs: [
+      'Liberal Arts & Social Sciences Core',
+      'General Education & Humanities Tracks',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building II',
   },
   {
     id: 'cal',
@@ -66,56 +198,58 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     building: 'Academic Building II',
   },
   {
-    id: 'cbfs',
-    acronym: 'CBFS',
-    name: 'College of Business and Financial Science',
+    id: 'coahs',
+    acronym: 'COAHS',
+    name: 'College of Allied Health Studies',
     type: 'College',
     summary:
-      'Equips future Makati business leaders in financial management, marketing, entrepreneurship, and office administration.',
+      'Prepares compassionate healthcare professionals through clinical training and community health immersion.',
     programs: [
-      'BSBA Financial Management',
-      'BSBA Marketing Management',
-      'BS Entrepreneurship',
-      'BS Office Administration',
+      'BS Radiologic Technology',
+      'BS Pharmacy',
+      'Allied Health Sciences Foundations',
     ],
-    url: 'https://www.umak.edu.ph/?p=873',
-    building: 'Academic Building I',
+    building: 'Health & Physical Science Building (HPSB)',
   },
   {
-    id: 'ccs',
-    acronym: 'CCS',
-    name: 'College of Computer Science',
+    id: 'ccaps',
+    acronym: 'CCAPS',
+    name: 'College of Continuing, Advanced and Professional Studies',
     type: 'College',
+    aliases: ['SCOPE', 'School of Continuing, Open and Professional Education', 'Graduate School'],
     summary:
-      'Drives innovation in software engineering, information technology, networks, and applied computing.',
+      'Formerly SCOPE. Administers flexible open-learning pathways, graduate degrees, executive certificates, and continuing education for working professionals.',
     programs: [
-      'BS Computer Science',
-      'BS Information Technology',
-      'Associate in Application Development',
+      'Graduate & Executive Degree Programs',
+      'Open Learning & Continuing Education',
+      'Professional Certificate Courses',
     ],
-    building: 'Academic Building III (IT Wing)',
-  },
-  {
-    id: 'scope',
-    acronym: 'SCOPE',
-    name: 'School of Continuing, Open and Professional Education',
-    type: 'College',
-    summary:
-      'Offers flexible open-learning pathways, executive certificates, and professional upskilling for working learners.',
-    programs: [
-      'Open Learning Degree Programs',
-      'Professional Continuing Education',
-      'Executive Certificate Courses',
-    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
     building: 'Administration Building',
+  },
+  {
+    id: 'sol',
+    acronym: 'SOL',
+    name: 'School of Law',
+    type: 'School',
+    aliases: ['UMak Law', 'Juris Doctor', 'UMakLSAT'],
+    summary:
+      'Delivers rigorous legal education anchored on public service, rule of law, and merit-based full scholarship support funded by the City Government of Makati.',
+    programs: [
+      'Juris Doctor (J.D.) Program',
+      'Bar Preparation & Legal Aid Clinic',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'School of Law Wing, Academic Building',
   },
   {
     id: 'ioa',
     acronym: 'IoA',
     name: 'Institute of Accountancy',
     type: 'Institute',
+    aliases: ['IAF', 'Institute of Accountancy and Finance', 'BSA'],
     summary:
-      'Develops ethical Certified Public Accountants and financial analysts with rigorous audit and taxation training.',
+      'Also recognized as the Institute of Accountancy and Finance (IAF). Develops ethical Certified Public Accountants and financial analysts with rigorous audit and taxation training.',
     programs: [
       'BS Accountancy',
       'BS Management Accounting',
@@ -125,41 +259,62 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     building: 'Academic Building I',
   },
   {
+    id: 'iad',
+    acronym: 'IAD',
+    name: 'Institute of Arts and Design',
+    type: 'Institute',
+    aliases: ['Arts and Design', 'Multimedia Arts', 'Animation', 'Film'],
+    summary:
+      'Nurtures visual storytellers, animators, filmmakers, and communication specialists through studio-driven creative production.',
+    programs: [
+      'Bachelor in Multimedia Arts (Animation Track)',
+      'Bachelor in Multimedia Arts (Film Production Track)',
+      'BA Communication',
+      'Associate in Customer Service Communication',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building II',
+  },
+  {
     id: 'ion',
     acronym: 'IoN',
     name: 'Institute of Nursing',
     type: 'Institute',
+    aliases: ['CON', 'College of Nursing', 'BSN'],
     summary:
       'Trains globally competitive nurses through simulation labs and hospital clinical rotations.',
     programs: ['BS Nursing'],
     url: 'https://www.umak.edu.ph/?p=2185',
-    building: 'Health & Physical Science Building',
+    building: 'Health & Physical Science Building (HPSB)',
   },
   {
     id: 'iop',
     acronym: 'IoP',
     name: 'Institute of Pharmacy',
     type: 'Institute',
+    aliases: ['Pharmacy', 'BS Pharmacy'],
     summary:
       'Focuses on pharmaceutical sciences, clinical dispensing, and community medication safety.',
     programs: ['BS Pharmacy'],
-    building: 'Health & Physical Science Building',
+    building: 'Health & Physical Science Building (HPSB)',
   },
   {
     id: 'iihs',
     acronym: 'IIHS',
-    name: 'Institute of Imaging and Health Sciences',
+    name: 'Institute of Imaging Health Sciences',
     type: 'Institute',
+    aliases: ['Radiologic Technology', 'RadTech', 'Institute of Imaging and Health Sciences'],
     summary:
       'Specializes in medical imaging technology, radiation safety, and diagnostic healthcare support.',
     programs: ['BS Radiologic Technology'],
-    building: 'Health & Physical Science Building',
+    building: 'Health & Physical Science Building (HPSB)',
   },
   {
     id: 'itest',
     acronym: 'ITEST',
     name: 'Institute of Technical Education and Skills Training',
     type: 'Institute',
+    aliases: ['Tech-Voc', 'Skills Training'],
     summary:
       'Delivers hands-on technical-vocational training and industry-certified skills programs.',
     programs: [
@@ -169,12 +324,45 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     building: 'Technical Skills Annex',
   },
   {
+    id: 'isdnb',
+    acronym: 'ISDNB',
+    name: 'Institute for Social Development and Nation Building',
+    type: 'Institute',
+    aliases: ['NSTP', 'CWTS', 'LTS', 'ROTC'],
+    summary:
+      'Administers the National Service Training Program (NSTP) across CWTS, LTS, and ROTC alongside civic engagement and nation-building initiatives.',
+    programs: [
+      'NSTP — Civic Welfare Training Service (CWTS)',
+      'NSTP — Literacy Training Service (LTS)',
+      'NSTP — Reserve Officers’ Training Corps (ROTC)',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Academic Building',
+  },
+  {
+    id: 'idem',
+    acronym: 'IDEM',
+    name: 'Institute for Disaster and Emergency Management',
+    type: 'Institute',
+    aliases: ['ISW', 'Social Work', 'Paramedicine', 'Disaster Risk Management'],
+    summary:
+      'Pioneers disaster resilience, emergency medical response, and community social work programs for Makati and Metro Manila.',
+    programs: [
+      'BS Social Work (BSSW)',
+      'BS Disaster Risk Management (BSDRM)',
+      'Diploma in Emergency Medical Services (Paramedicine)',
+    ],
+    url: 'https://www.umak.edu.ph/academics/colleges/',
+    building: 'Health & Physical Science Building (HPSB)',
+  },
+  {
     id: 'hsu',
     acronym: 'HSU',
     name: 'Higher School ng UMak',
     type: 'Senior High',
+    aliases: ['CITE-HSU', 'Senior High School', 'SHS'],
     summary:
-      'UMak Senior High School preparing Grade 11 and 12 Herons across Academic, Arts, Sports, and Tech-Voc strands.',
+      'UMak Senior High School (CITE-HSU) preparing Grade 11 and 12 Herons across Academic, Arts, Sports, and Tech-Voc strands.',
     programs: [
       'STEM, ABM, HUMSS Academic Strands',
       'Arts & Design Track',

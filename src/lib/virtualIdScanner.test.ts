@@ -13,6 +13,7 @@ import {
   extractStudentNumberFromQr,
   maskSensitiveQrPreview,
   normalizeScannedQrPayload,
+  parseStudentDetailsFromQrPayload,
   warpQuadToPortraitPixels,
 } from './virtualIdScanner';
 
@@ -66,8 +67,60 @@ test('normalizeScannedQrPayload trims, validates, and masks sensitive QR tokens'
   const res = normalizeScannedQrPayload('  https://umak.edu.ph/id/verify/A12549628-TOKEN99  ');
   assert.equal(res.valid, true);
   assert.equal(res.extractedStudentNumber, 'A12549628');
+  assert.equal(res.parsedDetails.studentNumber, 'A12549628');
   assert.ok(res.maskedPreview.includes('••••'));
   assert.equal(maskSensitiveQrPreview('SHORT123'), 'SHORT123');
+});
+
+test('parseStudentDetailsFromQrPayload extracts full student details from JSON, URL, Key-Value, vCard, and pipe payloads', () => {
+  const jsonParsed = parseStudentDetailsFromQrPayload(
+    JSON.stringify({
+      studentNumber: 'A12551632',
+      fullName: 'RENYER YABUT',
+      college: 'COS',
+      program: 'BS Psychology',
+      email: 'ryabut.1632@umak.edu.ph',
+    })
+  );
+  assert.equal(jsonParsed.studentNumber, 'A12551632');
+  assert.equal(jsonParsed.fullName, 'RENYER YABUT');
+  assert.equal(jsonParsed.collegeAcronym, 'COS');
+  assert.equal(jsonParsed.collegeFullName, 'College of Science');
+  assert.equal(jsonParsed.program, 'BS Psychology');
+  assert.equal(jsonParsed.email, 'ryabut.1632@umak.edu.ph');
+  assert.equal(jsonParsed.isOpaqueOrEncrypted, false);
+
+  const pipeParsed = parseStudentDetailsFromQrPayload(
+    'K12463975|SUBERON, YVEIN CATALINE|SOL|Juris Doctor'
+  );
+  assert.equal(pipeParsed.studentNumber, 'K12463975');
+  assert.equal(pipeParsed.fullName, 'YVEIN CATALINE SUBERON');
+  assert.equal(pipeParsed.collegeAcronym, 'SOL');
+  assert.equal(pipeParsed.collegeFullName, 'School of Law');
+  assert.equal(pipeParsed.program, 'Juris Doctor');
+
+  const urlParsed = parseStudentDetailsFromQrPayload(
+    'https://umak.edu.ph/verify?id=A12551632&name=Renyer+Yabut&college=CCIS&program=BS+Information+Technology'
+  );
+  assert.equal(urlParsed.studentNumber, 'A12551632');
+  assert.equal(urlParsed.fullName, 'Renyer Yabut');
+  assert.equal(urlParsed.collegeAcronym, 'CCIS');
+  assert.equal(urlParsed.program, 'BS Information Technology');
+
+  const kvParsed = parseStudentDetailsFromQrPayload(
+    'ID: K12463975\nName: Yvein Cataline Suberon\nCollege: COS\nProgram: BS Psychology'
+  );
+  assert.equal(kvParsed.studentNumber, 'K12463975');
+  assert.equal(kvParsed.fullName, 'Yvein Cataline Suberon');
+  assert.equal(kvParsed.collegeAcronym, 'COS');
+  assert.equal(kvParsed.program, 'BS Psychology');
+
+  const opaque = parseStudentDetailsFromQrPayload(
+    'https://verify.umak.edu.ph/t/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.opaquehash'
+  );
+  assert.equal(opaque.studentNumber, null);
+  assert.equal(opaque.fullName, null);
+  assert.equal(opaque.isOpaqueOrEncrypted, true);
 });
 
 test('calculateScaledDimensions preserves aspect ratio within max dimension', () => {

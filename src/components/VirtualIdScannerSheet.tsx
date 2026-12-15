@@ -32,12 +32,17 @@ import {
   buildScannableQrSvgData,
   extractStudentNumberFromQr,
   maskSensitiveQrPreview,
+  parseStudentDetailsFromQrPayload,
   quadFromRect,
   type CardQuad,
   type DetectedCardBounds,
+  type NormalizedQrResult,
 } from '../lib/virtualIdScanner';
 import { runOnDeviceBackIdOcr, runOnDeviceFrontIdOcr } from '../lib/umakIdOcr';
-import { resolveCollegeFromAcronym } from '../lib/umakIdPreset';
+import {
+  resolveCollegeFromAcronym,
+  UMAK_ID_COLLEGE_OPTIONS,
+} from '../lib/umakIdPreset';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
 import { IdCornerCropEditor } from './IdCornerCropEditor';
@@ -156,7 +161,9 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
   const frontFileInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
   const backIdFileInputRef = useRef<HTMLInputElement | null>(null);
+  const qrFileInputRef = useRef<HTMLInputElement | null>(null);
   const portraitFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [useCustomCollegeInput, setUseCustomCollegeInput] = useState(false);
 
   const activeRawPhoto = useDigitalFilter
     ? draftDigitalImage ?? draftOriginalImage
@@ -190,8 +197,12 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
 
       setDraftFullName(studentName || 'Makati Heron');
       setDraftStudentNumber(studentNumber ?? 'K12345678');
-      setDraftCollegeAcronym(customCollegeAcronym || resolvedCol.acronym);
+      const initAcronym = (customCollegeAcronym || resolvedCol.acronym).toUpperCase();
+      setDraftCollegeAcronym(initAcronym);
       setDraftCollegeFullName(college || resolvedCol.fullName);
+      setUseCustomCollegeInput(
+        Boolean(initAcronym) && !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === initAcronym)
+      );
       setDraftProgram(program || 'Bachelor of Science in Information Technology');
       setDraftPortraitPhoto(customPortraitPhoto || null);
 
@@ -264,8 +275,24 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           setDraftQr(updated.qr.payload);
           setDraftQrSource('Auto-extracted from Cropped ID');
           setReplaceAccountQr(true);
-          if (updated.qr.extractedStudentNumber) {
-            setDraftStudentNumber(updated.qr.extractedStudentNumber);
+          const qrDetails = updated.qr.parsedDetails;
+          if (qrDetails?.studentNumber) {
+            setDraftStudentNumber(qrDetails.studentNumber);
+          }
+          if (qrDetails?.fullName) {
+            setDraftFullName(qrDetails.fullName);
+          }
+          if (qrDetails?.collegeAcronym) {
+            setDraftCollegeAcronym(qrDetails.collegeAcronym);
+            setDraftCollegeFullName(
+              qrDetails.collegeFullName || resolveCollegeFromAcronym(qrDetails.collegeAcronym).fullName
+            );
+            setUseCustomCollegeInput(
+              !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === qrDetails.collegeAcronym)
+            );
+          }
+          if (qrDetails?.program) {
+            setDraftProgram(qrDetails.program);
           }
         }
         if (closeEditor) {
@@ -337,6 +364,60 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     [facingMode]
   );
 
+  const applyScannedQrResult = useCallback(
+    (found: NormalizedQrResult, sourceLabel: string, notifyUser = true) => {
+      setDraftQr(found.payload);
+      setDraftQrSource(sourceLabel);
+      setReplaceAccountQr(true);
+
+      const details = found.parsedDetails ?? parseStudentDetailsFromQrPayload(found.payload);
+      const filledLabels: string[] = [];
+
+      if (details.studentNumber) {
+        setDraftStudentNumber(details.studentNumber);
+        filledLabels.push('Student No.');
+      }
+      if (details.fullName) {
+        setDraftFullName(details.fullName);
+        filledLabels.push('Full Name');
+      }
+      if (details.collegeAcronym) {
+        setDraftCollegeAcronym(details.collegeAcronym);
+        setDraftCollegeFullName(
+          details.collegeFullName || resolveCollegeFromAcronym(details.collegeAcronym).fullName
+        );
+        setUseCustomCollegeInput(
+          !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === details.collegeAcronym)
+        );
+        filledLabels.push('College');
+      }
+      if (details.program) {
+        setDraftProgram(details.program);
+        filledLabels.push('Program');
+      }
+
+      if (!notifyUser) return;
+
+      if (filledLabels.length >= 2) {
+        setScanNote(
+          `School ID QR scanned! Automatically filled ${filledLabels.join(', ')} from your QR code and embedded it on your Digital ID.`
+        );
+        onToast(`Auto-filled ${filledLabels.join(', ')} from ID QR!`, 'success');
+      } else if (details.studentNumber) {
+        setScanNote(
+          `School ID QR captured & Student No. (${details.studentNumber}) auto-filled! This QR only stores your ID number — use Capture/Upload Front ID or edit below to complete your Name, College, Program, and 1×1 photo.`
+        );
+        onToast(`QR scanned — Student No. ${details.studentNumber} auto-filled!`, 'success');
+      } else {
+        setScanNote(
+          'Official School ID QR captured and embedded on your Digital ID! Physical UMak ID QR codes protect personal details behind an encrypted/portal verification code — tap Capture Front ID or Upload Front ID to auto-read your printed Name, College, Program, and 1×1 photo on-device.'
+        );
+        onToast('Official School ID QR embedded! Scan Front ID to auto-fill text.', 'info');
+      }
+    },
+    [onToast]
+  );
+
   // Lightweight live QR polling
   useEffect(() => {
     if (!cameraMode) return;
@@ -344,7 +425,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       scratchCanvasRef.current = document.createElement('canvas');
     }
 
-    const pollMs = cameraMode === 'qr-only' ? 600 : 950;
+    const pollMs = cameraMode === 'qr-only' ? 500 : 950;
     const interval = window.setInterval(() => {
       const video = videoRef.current;
       const canvas = scratchCanvasRef.current;
@@ -353,21 +434,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       if (found?.valid) {
         setLiveQrDetected(found.payload);
         if (cameraMode === 'qr-only') {
-          setDraftQr(found.payload);
-          setDraftQrSource('Scanned via Live Camera');
-          setReplaceAccountQr(true);
-          if (found.extractedStudentNumber) {
-            setDraftStudentNumber(found.extractedStudentNumber);
-          }
-          setScanNote('School ID QR code captured! It is now embedded into your Digitalized UMak ID.');
+          applyScannedQrResult(found, 'Scanned via Live Camera', true);
           stopCamera();
-          onToast('School ID QR code scanned!', 'success');
         }
       }
     }, pollMs);
 
     return () => window.clearInterval(interval);
-  }, [cameraMode, onToast, stopCamera]);
+  }, [applyScannedQrResult, cameraMode, stopCamera]);
 
   /**
    * Unified Front ID pipeline:
@@ -400,16 +474,23 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       : null;
 
     if (detectedQr) {
-      setDraftQr(detectedQr);
-      setDraftQrSource(
+      const qrResult: NormalizedQrResult =
+        result.qr?.valid
+          ? result.qr
+          : {
+              valid: true,
+              payload: detectedQr,
+              maskedPreview: maskSensitiveQrPreview(detectedQr),
+              extractedStudentNumber: idFromQr,
+              parsedDetails: parseStudentDetailsFromQrPayload(detectedQr),
+            };
+      applyScannedQrResult(
+        qrResult,
         sourceKind === 'capture'
           ? 'Auto-extracted from Captured UMak ID'
-          : 'Auto-extracted from Uploaded UMak ID'
+          : 'Auto-extracted from Uploaded UMak ID',
+        false
       );
-      setReplaceAccountQr(true);
-      if (idFromQr) {
-        setDraftStudentNumber(idFromQr);
-      }
     }
 
     // 1. Lock in our border-snapped 1x1 portrait from the straightened upright card (100% on-device)
@@ -439,6 +520,9 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         setDraftCollegeAcronym(localExt.collegeAcronym);
         setDraftCollegeFullName(
           localExt.collegeFullName || resolveCollegeFromAcronym(localExt.collegeAcronym).fullName
+        );
+        setUseCustomCollegeInput(
+          !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === localExt.collegeAcronym)
         );
       }
       if (localExt.program) setDraftProgram(localExt.program);
@@ -588,9 +672,45 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
         extractQrFromUploadedFile(file),
         fileToCompactDataUrl(file, 960, 0.82),
       ]);
+      if (qr?.valid) {
+        applyScannedQrResult(qr, 'Extracted from Back of UMak ID', false);
+      }
       await runBackExtractFlow(compactBack, qr?.valid ? qr.payload : null);
     } catch {
       setScanError('Unable to process that Back ID image. Please try a clearer photo.');
+    } finally {
+      setIsProcessing(false);
+      setProcessingLabel('');
+    }
+  };
+
+  const handleQrImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setScanError('Please choose a valid image containing your School ID QR code.');
+      return;
+    }
+
+    setIsProcessing(true);
+    setProcessingLabel('Scanning School ID QR code on-device...');
+    setScanError(null);
+    setScanNote(null);
+
+    try {
+      const qr = await extractQrFromUploadedFile(file);
+      if (qr?.valid) {
+        setPreviewTab('front-preset');
+        applyScannedQrResult(qr, 'Scanned from Uploaded QR Image', true);
+      } else {
+        setScanError(
+          'No readable QR code was detected in that photo. Try a closer, glare-free photo of the QR code or use Scan ID QR with your camera.'
+        );
+      }
+    } catch {
+      setScanError('Could not read that QR image. Please try another clearer photo.');
     } finally {
       setIsProcessing(false);
       setProcessingLabel('');
@@ -801,6 +921,14 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
           className="hidden"
         />
         <input
+          ref={qrFileInputRef}
+          type="file"
+          accept="image/*"
+          aria-label="Upload UMak ID QR code image"
+          onChange={(e) => void handleQrImageUpload(e)}
+          className="hidden"
+        />
+        <input
           ref={portraitFileInputRef}
           type="file"
           accept="image/*"
@@ -928,6 +1056,27 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               >
                 <UploadSimple className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span className="text-xs font-bold">Upload Front ID</span>
+              </button>
+            </div>
+            {/* Dedicated ID QR Auto-Fill Scanner Row */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => void startCamera('qr-only')}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-amber-50 dark:bg-[#FACC15]/12 border border-amber-300/80 dark:border-[#FACC15]/30 px-2.5 text-[11.5px] font-bold text-amber-950 dark:text-[#FEF08A] hover:bg-amber-100 dark:hover:bg-[#FACC15]/20 active:scale-[0.98] transition cursor-pointer disabled:opacity-50"
+              >
+                <QrCode className="h-4 w-4 text-amber-700 dark:text-[#FACC15] shrink-0" weight="bold" aria-hidden="true" />
+                <span>Scan ID QR</span>
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => qrFileInputRef.current?.click()}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 px-2.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/12 active:scale-[0.98] transition cursor-pointer disabled:opacity-50"
+              >
+                <UploadSimple className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15] shrink-0" weight="duotone" aria-hidden="true" />
+                <span>Upload QR Photo</span>
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -1168,31 +1317,79 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-5 gap-2">
-              <div className="col-span-3">
-                <label
-                  htmlFor="preset-student-num"
-                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+            <div>
+              <label
+                htmlFor="preset-student-num"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+              >
+                Student No.
+              </label>
+              <input
+                id="preset-student-num"
+                type="text"
+                maxLength={24}
+                value={draftStudentNumber}
+                onChange={(e) => setDraftStudentNumber(e.target.value.toUpperCase())}
+                placeholder="A12549628"
+                className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-mono font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="preset-college-select"
+              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+            >
+              College / School / Institute
+            </label>
+            <select
+              id="preset-college-select"
+              value={
+                useCustomCollegeInput ||
+                !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === draftCollegeAcronym.toUpperCase())
+                  ? '__CUSTOM__'
+                  : draftCollegeAcronym.toUpperCase()
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '__CUSTOM__') {
+                  setUseCustomCollegeInput(true);
+                  return;
+                }
+                setUseCustomCollegeInput(false);
+                setDraftCollegeAcronym(val);
+                const matched = UMAK_ID_COLLEGE_OPTIONS.find((o) => o.acronym === val);
+                setDraftCollegeFullName(matched?.fullName ?? resolveCollegeFromAcronym(val).fullName);
+              }}
+              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            >
+              {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
+                <optgroup
+                  key={group}
+                  label={
+                    group === 'College'
+                      ? 'Colleges'
+                      : group === 'School'
+                      ? 'Schools'
+                      : group === 'Institute'
+                      ? 'Institutes'
+                      : 'Senior High School'
+                  }
                 >
-                  Student No.
-                </label>
-                <input
-                  id="preset-student-num"
-                  type="text"
-                  maxLength={24}
-                  value={draftStudentNumber}
-                  onChange={(e) => setDraftStudentNumber(e.target.value.toUpperCase())}
-                  placeholder="A12549628"
-                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-mono font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
-                />
-              </div>
-              <div className="col-span-2">
-                <label
-                  htmlFor="preset-college-code"
-                  className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
-                >
-                  College
-                </label>
+                  {UMAK_ID_COLLEGE_OPTIONS.filter((o) => o.type === group).map((opt) => (
+                    <option key={opt.acronym} value={opt.acronym}>
+                      {opt.acronym} — {opt.fullName}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <option value="__CUSTOM__">Other / Custom College Code...</option>
+            </select>
+
+            {(useCustomCollegeInput ||
+              !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === draftCollegeAcronym.toUpperCase())) && (
+              <div className="mt-2 grid grid-cols-3 gap-2">
                 <input
                   id="preset-college-code"
                   type="text"
@@ -1204,11 +1401,21 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                     const resolved = resolveCollegeFromAcronym(val);
                     setDraftCollegeFullName(resolved.fullName);
                   }}
-                  placeholder="CCIS"
-                  className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2.5 text-xs font-extrabold uppercase text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+                  placeholder="Acronym (e.g. COS)"
+                  aria-label="Custom College Acronym"
+                  className="col-span-1 min-h-[38px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2.5 text-xs font-extrabold uppercase text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={draftCollegeFullName}
+                  onChange={(e) => setDraftCollegeFullName(e.target.value)}
+                  placeholder="Full College / Institute Name"
+                  aria-label="Custom College Full Name"
+                  className="col-span-2 min-h-[38px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-medium text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
                 />
               </div>
-            </div>
+            )}
           </div>
 
           <div>

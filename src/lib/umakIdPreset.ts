@@ -35,29 +35,55 @@ export interface DigitalizedUmakIdData {
   emergencyContact: string;
 }
 
-const KNOWN_UMAK_COLLEGES: Record<string, string> = {
+export const KNOWN_UMAK_COLLEGES: Record<string, string> = {
   CCIS: 'College of Computing and Information Sciences',
   CCS: 'College of Computer Science',
+  COS: 'College of Science',
+  CS: 'College of Science',
   CBFS: 'College of Business and Financial Science',
-  COAHS: 'College of Allied Health Studies',
-  CAL: 'College of Arts and Letters',
-  IOA: 'Institute of Accountancy',
-  CTHM: 'College of Tourism and Hospitality Management',
-  CGPP: 'College of Governance and Public Policy',
-  CHK: 'College of Human Kinetics',
-  CON: 'College of Nursing',
-  ION: 'Institute of Nursing',
-  IOH: 'Institute of Healthcare',
+  CBA: 'College of Business Administration',
   CITE: 'College of Innovative Teacher Education',
   CTED: 'College of Teacher Education',
-  CLAS: 'College of Liberal Arts and Sciences',
-  COS: 'College of Science',
+  CGPP: 'College of Governance and Public Policy',
+  CHK: 'College of Human Kinetics',
+  CTHM: 'College of Tourism and Hospitality Management',
+  CET: 'College of Engineering and Technology',
+  CCSE: 'College of Construction Sciences and Engineering',
+  CTM: 'College of Technology Management',
   COE: 'College of Engineering',
-  CET: 'College of Engineering Technology',
-  HSU: 'Higher School ng UMak',
+  CLASS: 'College of Liberal Arts and Social Sciences',
+  CLAS: 'College of Liberal Arts and Sciences',
+  CAL: 'College of Arts and Letters',
+  COAHS: 'College of Allied Health Studies',
+  CCAPS: 'College of Continuing, Advanced and Professional Studies',
   SCOPE: 'School of Continuing, Open and Professional Education',
   SOL: 'School of Law',
+  IOA: 'Institute of Accountancy',
+  IAF: 'Institute of Accountancy and Finance',
+  IAD: 'Institute of Arts and Design',
+  ION: 'Institute of Nursing',
+  CON: 'College of Nursing',
+  IOP: 'Institute of Pharmacy',
+  IIHS: 'Institute of Imaging Health Sciences',
+  IOH: 'Institute of Healthcare',
+  ITEST: 'Institute of Technical Education and Skills Training',
+  ISDNB: 'Institute for Social Development and Nation Building',
+  IDEM: 'Institute for Disaster and Emergency Management',
+  ISW: 'Institute of Social Work',
+  HSU: 'Higher School ng UMak',
 };
+
+export interface UmakIdCollegeOption {
+  acronym: string;
+  fullName: string;
+  type: 'College' | 'School' | 'Institute' | 'Senior High';
+}
+
+export const UMAK_ID_COLLEGE_OPTIONS: UmakIdCollegeOption[] = CAMPUS_UNITS.map((unit) => ({
+  acronym: unit.acronym.toUpperCase(),
+  fullName: unit.name,
+  type: unit.type,
+}));
 
 export function resolveCollegeFromAcronym(
   acronymOrName: string | null | undefined
@@ -419,9 +445,39 @@ export function parseUmakIdFrontOcrText(inputs: {
     .trim()
     .slice(0, 120);
 
-  // Infer CCIS if program clearly says Information Technology or Computer Science and band was glare-obscured
-  if (!collegeAcronym && /\b(INFORMATION TECHNOLOGY|COMPUTER SCIENCE|MULTIMEDIA COMPUTING)\b/i.test(program)) {
-    collegeAcronym = 'CCIS';
+  // Infer official UMak unit if program text clearly identifies it and the slate band was glare-obscured
+  if (!collegeAcronym && program) {
+    if (/\b(INFORMATION TECHNOLOGY|COMPUTER SCIENCE|MULTIMEDIA COMPUTING|APPLICATION DEVELOPMENT)\b/i.test(program)) {
+      collegeAcronym = 'CCIS';
+    } else if (/\b(PSYCHOLOGY|BIOLOGY)\b/i.test(program)) {
+      collegeAcronym = 'COS';
+    } else if (/\b(JURIS DOCTOR|\bLAW\b)\b/i.test(program)) {
+      collegeAcronym = 'SOL';
+    } else if (/\b(ACCOUNTANCY|MANAGEMENT ACCOUNTING)\b/i.test(program)) {
+      collegeAcronym = 'IOA';
+    } else if (/\bNURSING\b/i.test(program)) {
+      collegeAcronym = 'ION';
+    } else if (/\bPHARMACY\b/i.test(program)) {
+      collegeAcronym = 'IOP';
+    } else if (/\bRADIOLOGIC\b/i.test(program)) {
+      collegeAcronym = 'IIHS';
+    } else if (/\b(HOSPITALITY|TOURISM)\b/i.test(program)) {
+      collegeAcronym = 'CTHM';
+    } else if (/\b(ELEMENTARY EDUCATION|SECONDARY EDUCATION|TEACHER EDUCATION)\b/i.test(program)) {
+      collegeAcronym = 'CITE';
+    } else if (/\b(POLITICAL SCIENCE|PUBLIC ADMINISTRATION|GOVERNANCE)\b/i.test(program)) {
+      collegeAcronym = 'CGPP';
+    } else if (/\b(EXERCISE|SPORTS SCIENCE|PHYSICAL EDUCATION)\b/i.test(program)) {
+      collegeAcronym = 'CHK';
+    } else if (/\b(CIVIL ENGINEERING|ELECTRICAL TECHNOLOGY|ELECTRONICS TECHNOLOGY|BUILDING TECHNOLOGY)\b/i.test(program)) {
+      collegeAcronym = 'CET';
+    } else if (/\b(MULTIMEDIA ARTS|ANIMATION|FILM PRODUCTION)\b/i.test(program)) {
+      collegeAcronym = 'IAD';
+    } else if (/\b(SOCIAL WORK|DISASTER RISK|EMERGENCY MEDICAL|PARAMEDICINE)\b/i.test(program)) {
+      collegeAcronym = 'IDEM';
+    } else if (/\b(FINANCIAL MANAGEMENT|MARKETING MANAGEMENT|ENTREPRENEURSHIP|OFFICE ADMINISTRATION|BUSINESS ADMINISTRATION)\b/i.test(program)) {
+      collegeAcronym = 'CBFS';
+    }
   }
 
   const resolved = collegeAcronym

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CAMPUS_UNITS } from '../data/campus';
 import {
   clampPhotoBox,
   matchKnownUmakCollegeAcronym,
@@ -10,6 +11,7 @@ import {
   parseUmakIdFrontOcrText,
   resolveCollegeFromAcronym,
   splitUmakIdDisplayName,
+  UMAK_ID_COLLEGE_OPTIONS,
 } from './umakIdPreset';
 import { detectUmakPortraitBox } from './umakIdPortrait';
 
@@ -24,6 +26,68 @@ describe('umakIdPreset pure helpers', () => {
 
     const fallback = resolveCollegeFromAcronym('');
     assert.equal(fallback.acronym, 'CCIS');
+
+    const cos = resolveCollegeFromAcronym('COS');
+    assert.equal(cos.acronym, 'COS');
+    assert.equal(cos.fullName, 'College of Science');
+
+    const sol = resolveCollegeFromAcronym('SOL');
+    assert.equal(sol.acronym, 'SOL');
+    assert.equal(sol.fullName, 'School of Law');
+
+    const iad = resolveCollegeFromAcronym('IAD');
+    assert.equal(iad.acronym, 'IAD');
+    assert.equal(iad.fullName, 'Institute of Arts and Design');
+
+    const idem = resolveCollegeFromAcronym('IDEM');
+    assert.equal(idem.acronym, 'IDEM');
+    assert.equal(idem.fullName, 'Institute for Disaster and Emergency Management');
+  });
+
+  it('includes COS, SOL, and all official UMak colleges, schools, and institutes in CAMPUS_UNITS and Digital ID options', () => {
+    const expectedAcronyms = [
+      'CCIS',
+      'COS',
+      'CBFS',
+      'CITE',
+      'CGPP',
+      'CHK',
+      'CTHM',
+      'CET',
+      'CLASS',
+      'CAL',
+      'COAHS',
+      'CCAPS',
+      'SOL',
+      'IOA',
+      'IAD',
+      'ION',
+      'IOP',
+      'IIHS',
+      'ITEST',
+      'ISDNB',
+      'IDEM',
+      'HSU',
+    ];
+    const campusAcronyms = new Set(CAMPUS_UNITS.map((u) => u.acronym.toUpperCase()));
+    const idAcronyms = new Set(UMAK_ID_COLLEGE_OPTIONS.map((o) => o.acronym.toUpperCase()));
+
+    for (const code of expectedAcronyms) {
+      assert.ok(campusAcronyms.has(code), `CAMPUS_UNITS missing ${code}`);
+      assert.ok(idAcronyms.has(code), `UMAK_ID_COLLEGE_OPTIONS missing ${code}`);
+    }
+
+    const solUnit = CAMPUS_UNITS.find((u) => u.id === 'sol');
+    assert.equal(solUnit?.type, 'School');
+
+    // Program inference fallback when slate band is glare-obscured
+    const inferredCos = parseUmakIdFrontOcrText({
+      collegeText: '',
+      studentNumberText: 'K12463975',
+      nameProgramText: 'YVEIN CATALINE\nSUBERON\nBACHELOR OF SCIENCE IN PSYCHOLOGY',
+    });
+    assert.equal(inferredCos.collegeAcronym, 'COS');
+    assert.equal(inferredCos.collegeFullName, 'College of Science');
   });
 
   it('matches noisy OCR college acronyms accurately and preserves CCIS over CCS', () => {

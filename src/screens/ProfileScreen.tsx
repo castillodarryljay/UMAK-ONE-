@@ -792,7 +792,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               htmlFor="edit-college"
               className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
             >
-              College / Institute
+              College / School / Institute
             </label>
             <select
               id="edit-college"
@@ -803,10 +803,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {!CAMPUS_UNITS.some((u) => u.name === draftCollege) && draftCollege && (
                 <option value={draftCollege}>{draftCollege}</option>
               )}
-              {CAMPUS_UNITS.map((unit) => (
-                <option key={unit.id} value={unit.name}>
-                  {unit.name} ({unit.acronym})
-                </option>
+              {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
+                <optgroup
+                  key={group}
+                  label={
+                    group === 'College'
+                      ? 'Colleges'
+                      : group === 'School'
+                      ? 'Schools'
+                      : group === 'Institute'
+                      ? 'Institutes'
+                      : 'Senior High School'
+                  }
+                >
+                  {CAMPUS_UNITS.filter((unit) => unit.type === group).map((unit) => (
+                    <option key={unit.id} value={unit.name}>
+                      {unit.acronym} — {unit.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

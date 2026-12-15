@@ -33,6 +33,7 @@ interface CampusScreenProps {
 const UNIT_FILTERS: Array<'All' | CampusUnitType> = [
   'All',
   'College',
+  'School',
   'Institute',
   'Senior High',
 ];
@@ -179,8 +180,23 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 className="content-auto flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100/90 dark:bg-blue-500/20 text-xs font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
-                    {unit.acronym}
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-100/90 dark:bg-blue-500/20 px-1 text-center font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
+                    {unit.logoUrl ? (
+                      <img
+                        src={unit.logoUrl}
+                        alt={`${unit.name} official logo`}
+                        className="h-10 w-10 object-contain"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span
+                        className={`leading-none tracking-tight ${
+                          unit.acronym.length >= 5 ? 'text-[10.5px]' : 'text-xs'
+                        }`}
+                      >
+                        {unit.acronym}
+                      </span>
+                    )}
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">

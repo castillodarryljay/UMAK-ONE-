@@ -1591,8 +1591,9 @@ interface PreindexedEntity {
 // Pre-tokenize every UMak entity once at startup so inference runs in <0.5ms with zero GC lag
 const PREINDEXED_ENTITIES: PreindexedEntity[] = [
   ...CAMPUS_UNITS.map((unit): PreindexedEntity => {
+    const aliasText = unit.aliases?.join(' ') ?? '';
     const hayTokens = tokenize(
-      `${unit.acronym} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary}`
+      `${unit.acronym} ${aliasText} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary}`
     );
     return {
       kind: 'unit',
@@ -1680,7 +1681,20 @@ function scorePreindexedEntity(
     }
   }
 
-  if (entry.kind === 'unit' && entry.acronymLower && (queryTokens.includes(entry.acronymLower) || (entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)))) {
+  const matchesUnitAlias = Boolean(
+    entry.kind === 'unit' &&
+      entry.unit?.aliases?.some((alias) => {
+        const lowerAlias = alias.toLowerCase();
+        return queryTokens.includes(lowerAlias) || normalizedQuery.includes(lowerAlias);
+      })
+  );
+
+  if (
+    entry.kind === 'unit' &&
+    ((entry.acronymLower && queryTokens.includes(entry.acronymLower)) ||
+      (entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)) ||
+      matchesUnitAlias)
+  ) {
     score += 45;
   } else if (entry.kind === 'office' && entry.exactPhrase && normalizedQuery.includes(entry.exactPhrase)) {
     score += 40;

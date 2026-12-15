@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { KNOWN_UMAK_COLLEGES, resolveCollegeFromAcronym } from './umakIdPreset';
 
 /** Official CR80 vertical School ID aspect ratio (54mm × 85.6mm ≈ 0.6308) */
 export const PORTRAIT_ID_ASPECT = 54 / 85.6;
@@ -11,11 +12,26 @@ export interface ScanRegion {
   height: number;
 }
 
+export type QrExtractedField = 'studentNumber' | 'fullName' | 'college' | 'program' | 'email';
+
+export interface ParsedQrStudentDetails {
+  studentNumber: string | null;
+  fullName: string | null;
+  collegeAcronym: string | null;
+  collegeFullName: string | null;
+  program: string | null;
+  email: string | null;
+  extractedFields: QrExtractedField[];
+  /** True when the QR is valid but carries only an encrypted/opaque token or portal URL with no readable student details */
+  isOpaqueOrEncrypted: boolean;
+}
+
 export interface NormalizedQrResult {
   valid: boolean;
   payload: string;
   maskedPreview: string;
   extractedStudentNumber: string | null;
+  parsedDetails: ParsedQrStudentDetails;
 }
 
 export interface QrMatrixSvgData {
@@ -213,6 +229,268 @@ export function maskSensitiveQrPreview(payload: string): string {
   return `${trimmed.slice(0, 10)}••••••${trimmed.slice(-6)}`;
 }
 
+const QR_PROGRAM_RE =
+  /\b(BACHELOR|ASSOCIATE|MASTER|DOCTOR|JURIS\s+DOCTOR|DIPLOMA|BSBA|BSCS|BSIT|BSIS|BSN|BSP|BSA|BSMA|BSHM|BSTM|BSESS|BSSW|BSDRM|BSED|BEED|BMMA|B\.?S\.?\s+[A-Z]|B\.?A\.?\s+[A-Z]|SENIOR\s+HIGH|STEM|ABM|HUMSS|TVL)\b/i;
+
+const QR_EMAIL_RE = /\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
+
+function matchCollegeInText(value: string): { acronym: string; fullName: string } | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 120) return null;
+  const upperCompact = trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (upperCompact in KNOWN_UMAK_COLLEGES) {
+    return resolveCollegeFromAcronym(upperCompact);
+  }
+  const lower = trimmed.toLowerCase();
+  for (const [code, full] of Object.entries(KNOWN_UMAK_COLLEGES)) {
+    if (full.toLowerCase() === lower || (lower.length >= 12 && full.toLowerCase().includes(lower))) {
+      return { acronym: code, fullName: full };
+    }
+  }
+  // Check standalone college acronym token inside a short phrase (e.g. "College: COS")
+  const tokens = trimmed
+    .toUpperCase()
+    .replace(/[^A-Z\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const tok of tokens) {
+    if (tok in KNOWN_UMAK_COLLEGES && tok.length >= 3) {
+      return resolveCollegeFromAcronym(tok);
+    }
+  }
+  return null;
+}
+
+function cleanHumanNameCandidate(raw: string): string | null {
+  const cleaned = raw
+    .replace(/\s+/g, ' ')
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  if (!cleaned || cleaned.length < 4 || cleaned.length > 80) return null;
+  if (/https?:\/\/|@|\d{3,}|[{}[\]|;=_/\\]/.test(cleaned)) return null;
+  if (QR_PROGRAM_RE.test(cleaned)) return null;
+  if (matchCollegeInText(cleaned)) return null;
+  if (/^(UMAK|UNIVERSITY OF MAKATI|STUDENT|ACTIVE|VALID|VERIFIED|TRUE|FALSE)$/i.test(cleaned)) {
+    return null;
+  }
+  // Normalize "SURNAME, GIVEN NAME" -> "GIVEN NAME SURNAME"
+  const commaParts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+  const formatted =
+    commaParts.length === 2 && !/\d/.test(cleaned)
+      ? `${commaParts[1]} ${commaParts[0]}`
+      : cleaned;
+  const words = formatted.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 6) return null;
+  if (!words.every((w) => /^[A-Za-zÀ-ÖØ-öø-ÿ.'-]+$/.test(w))) return null;
+  return formatted.slice(0, 80);
+}
+
+/**
+ * Automatically extracts any readable student details (Student Number, Full Name,
+ * College/School/Institute, Degree Program, Email) embedded inside a scanned ID QR payload.
+ * Supports JSON, URL query parameters, vCard, Key-Value lines, and delimited strings.
+ * Honestly flags encrypted/opaque university verification QR tokens when no personal fields exist.
+ */
+export function parseStudentDetailsFromQrPayload(raw: string): ParsedQrStudentDetails {
+  const trimmed = raw.trim().slice(0, 1024);
+  const empty: ParsedQrStudentDetails = {
+    studentNumber: null,
+    fullName: null,
+    collegeAcronym: null,
+    collegeFullName: null,
+    program: null,
+    email: null,
+    extractedFields: [],
+    isOpaqueOrEncrypted: false,
+  };
+  if (!trimmed) return empty;
+
+  let studentNumber: string | null = extractStudentNumberFromQr(trimmed);
+  let fullName: string | null = null;
+  let collegeAcronym: string | null = null;
+  let collegeFullName: string | null = null;
+  let program: string | null = null;
+  let email: string | null = QR_EMAIL_RE.exec(trimmed)?.[1]?.toLowerCase() ?? null;
+
+  const setCollege = (val: string | null | undefined) => {
+    if (!val || collegeAcronym) return;
+    const matched = matchCollegeInText(val);
+    if (matched) {
+      collegeAcronym = matched.acronym;
+      collegeFullName = matched.fullName;
+    }
+  };
+
+  const setProgram = (val: string | null | undefined) => {
+    if (!val || program) return;
+    const clean = val.replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (clean.length >= 3 && !/https?:\/\//i.test(clean)) {
+      program = clean;
+    }
+  };
+
+  const setName = (val: string | null | undefined) => {
+    if (!val || fullName) return;
+    const clean = cleanHumanNameCandidate(val);
+    if (clean) fullName = clean;
+  };
+
+  // 1. JSON payload
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const obj = JSON.parse(trimmed) as Record<string, unknown>;
+      if (obj && typeof obj === 'object') {
+        const str = (...keys: string[]): string | null => {
+          for (const k of keys) {
+            const direct = obj[k];
+            if (typeof direct === 'string' && direct.trim()) return direct.trim();
+            const foundKey = Object.keys(obj).find((ok) => ok.toLowerCase() === k.toLowerCase());
+            if (foundKey && typeof obj[foundKey] === 'string' && String(obj[foundKey]).trim()) {
+              return String(obj[foundKey]).trim();
+            }
+          }
+          return null;
+        };
+        const idCandidate = str('studentNumber', 'student_number', 'studentNo', 'student_no', 'studentId', 'student_id', 'id', 'idNumber');
+        if (idCandidate && !studentNumber) {
+          studentNumber = extractStudentNumberFromQr(idCandidate) ?? idCandidate.toUpperCase().slice(0, 24);
+        }
+        const first = str('firstName', 'first_name', 'givenName');
+        const last = str('lastName', 'last_name', 'surname');
+        setName(str('fullName', 'full_name', 'studentName', 'student_name', 'name') ?? (first && last ? `${first} ${last}` : null));
+        setCollege(str('college', 'collegeAcronym', 'college_acronym', 'collegeName', 'department', 'unit', 'school', 'institute'));
+        setProgram(str('program', 'course', 'degree', 'degreeProgram', 'strand'));
+        const mail = str('email', 'umakEmail', 'umak_email');
+        if (mail && QR_EMAIL_RE.test(mail)) email = mail.toLowerCase();
+      }
+    } catch {
+      // Fall through to text parsers
+    }
+  }
+
+  // 2. URL query parameters (e.g. https://umak.edu.ph/verify?id=A12551632&name=...&college=COS)
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsedUrl = new URL(trimmed);
+      const param = (...keys: string[]): string | null => {
+        for (const k of keys) {
+          const val = parsedUrl.searchParams.get(k);
+          if (val && val.trim()) return val.trim();
+        }
+        return null;
+      };
+      const idParam = param('studentNumber', 'student_no', 'student_id', 'id', 'sid');
+      if (idParam && !studentNumber) {
+        studentNumber = extractStudentNumberFromQr(idParam) ?? idParam.toUpperCase().slice(0, 24);
+      }
+      setName(param('fullName', 'name', 'student_name', 'student'));
+      setCollege(param('college', 'dept', 'department', 'unit', 'school'));
+      setProgram(param('program', 'course', 'degree'));
+      const mailParam = param('email');
+      if (mailParam && QR_EMAIL_RE.test(mailParam)) email = mailParam.toLowerCase();
+    } catch {
+      // Ignore invalid URL
+    }
+  }
+
+  // 3. vCard format (FN:, ORG:, TITLE:, EMAIL:)
+  if (/BEGIN:VCARD/i.test(trimmed)) {
+    const lines = trimmed.split(/\r?\n/);
+    for (const line of lines) {
+      const fn = /^FN(?:;[^:]*)?:(.+)$/i.exec(line);
+      if (fn) setName(fn[1]);
+      const org = /^ORG(?:;[^:]*)?:(.+)$/i.exec(line);
+      if (org) setCollege(org[1].replace(/;/g, ' '));
+      const title = /^TITLE(?:;[^:]*)?:(.+)$/i.exec(line);
+      if (title) setProgram(title[1]);
+      const mail = /^EMAIL(?:;[^:]*)?:(.+)$/i.exec(line);
+      if (mail && QR_EMAIL_RE.test(mail[1])) email = mail[1].trim().toLowerCase();
+    }
+  }
+
+  // 4. Key-Value lines (e.g. "Name: Renyer Yabut\nCollege: COS\nProgram: BS Psychology")
+  const kvLines = trimmed.split(/\r?\n|;/).map((l) => l.trim()).filter(Boolean);
+  for (const line of kvLines) {
+    const m = /^([A-Za-z\s._-]+?)\s*[:=]\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const key = m[1].trim().toLowerCase();
+    const val = m[2].trim();
+    if (/^(student\s*(no|num|number|id)|id\s*(no|num|number)?)$/.test(key) && !studentNumber) {
+      studentNumber = extractStudentNumberFromQr(val) ?? val.toUpperCase().slice(0, 24);
+    } else if (/^(full\s*name|student\s*name|name)$/.test(key)) {
+      setName(val);
+    } else if (/^(college|school|institute|department|dept|unit)$/.test(key)) {
+      setCollege(val);
+    } else if (/^(program|course|degree|strand)$/.test(key)) {
+      setProgram(val);
+    } else if (/^(email|umak\s*email)$/.test(key) && QR_EMAIL_RE.test(val)) {
+      email = val.toLowerCase();
+    }
+  }
+
+  // 5. Delimited payloads (e.g. "A12551632|RENYER YABUT|CCIS|BS INFORMATION TECHNOLOGY")
+  if (!fullName || !collegeAcronym || !program) {
+    const delimiter = trimmed.includes('|')
+      ? '|'
+      : trimmed.includes('\t')
+      ? '\t'
+      : trimmed.includes(';')
+      ? ';'
+      : trimmed.includes('\n')
+      ? '\n'
+      : null;
+
+    if (delimiter) {
+      const parts = trimmed.split(delimiter).map((p) => p.trim()).filter(Boolean);
+      for (const part of parts) {
+        if (!studentNumber) {
+          const foundId = extractStudentNumberFromQr(part);
+          if (foundId) {
+            studentNumber = foundId;
+            continue;
+          }
+        }
+        if (extractStudentNumberFromQr(part) && part.length <= 16) continue;
+        if (QR_EMAIL_RE.test(part)) {
+          if (!email) email = QR_EMAIL_RE.exec(part)![1].toLowerCase();
+          continue;
+        }
+        if (!collegeAcronym && matchCollegeInText(part)) {
+          setCollege(part);
+          continue;
+        }
+        if (!program && QR_PROGRAM_RE.test(part)) {
+          setProgram(part);
+          continue;
+        }
+        if (!fullName) {
+          setName(part);
+        }
+      }
+    }
+  }
+
+  const extractedFields: QrExtractedField[] = [];
+  if (studentNumber) extractedFields.push('studentNumber');
+  if (fullName) extractedFields.push('fullName');
+  if (collegeAcronym) extractedFields.push('college');
+  if (program) extractedFields.push('program');
+  if (email) extractedFields.push('email');
+
+  const isOpaqueOrEncrypted = extractedFields.length === 0;
+
+  return {
+    studentNumber,
+    fullName,
+    collegeAcronym,
+    collegeFullName,
+    program,
+    email,
+    extractedFields,
+    isOpaqueOrEncrypted,
+  };
+}
+
 /**
  * Validates and normalizes a QR code string scanned from a physical School ID.
  */
@@ -224,14 +502,27 @@ export function normalizeScannedQrPayload(raw: string): NormalizedQrResult {
       payload: '',
       maskedPreview: '',
       extractedStudentNumber: null,
+      parsedDetails: {
+        studentNumber: null,
+        fullName: null,
+        collegeAcronym: null,
+        collegeFullName: null,
+        program: null,
+        email: null,
+        extractedFields: [],
+        isOpaqueOrEncrypted: false,
+      },
     };
   }
+
+  const parsedDetails = parseStudentDetailsFromQrPayload(trimmed);
 
   return {
     valid: true,
     payload: trimmed,
     maskedPreview: maskSensitiveQrPreview(trimmed),
-    extractedStudentNumber: extractStudentNumberFromQr(trimmed),
+    extractedStudentNumber: parsedDetails.studentNumber ?? extractStudentNumberFromQr(trimmed),
+    parsedDetails,
   };
 }
 
