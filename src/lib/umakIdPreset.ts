@@ -77,12 +77,14 @@ export interface UmakIdCollegeOption {
   acronym: string;
   fullName: string;
   type: 'College' | 'School' | 'Institute' | 'Senior High';
+  logoUrl?: string;
 }
 
 export const UMAK_ID_COLLEGE_OPTIONS: UmakIdCollegeOption[] = CAMPUS_UNITS.map((unit) => ({
   acronym: unit.acronym.toUpperCase(),
   fullName: unit.name,
   type: unit.type,
+  logoUrl: unit.logoUrl,
 }));
 
 export function resolveCollegeFromAcronym(

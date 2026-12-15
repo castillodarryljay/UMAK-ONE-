@@ -24,6 +24,7 @@ import {
 } from '@phosphor-icons/react';
 import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
+import { CollegeLogoBadge } from '../components/CollegeLogoBadge';
 import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InstallCard } from '../components/InstallCard';
 import { LegalSheet } from '../components/LegalSheet';
@@ -794,36 +795,50 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               College / School / Institute
             </label>
-            <select
-              id="edit-college"
-              value={draftCollege}
-              onChange={(e) => setDraftCollege(e.target.value)}
-              className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#08132B] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
-            >
-              {!CAMPUS_UNITS.some((u) => u.name === draftCollege) && draftCollege && (
-                <option value={draftCollege}>{draftCollege}</option>
-              )}
-              {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
-                <optgroup
-                  key={group}
-                  label={
-                    group === 'College'
-                      ? 'Colleges'
-                      : group === 'School'
-                      ? 'Schools'
-                      : group === 'Institute'
-                      ? 'Institutes'
-                      : 'Senior High School'
-                  }
-                >
-                  {CAMPUS_UNITS.filter((unit) => unit.type === group).map((unit) => (
-                    <option key={unit.id} value={unit.name}>
-                      {unit.acronym} — {unit.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <div className="flex items-center gap-2.5">
+              {(() => {
+                const selectedUnit = CAMPUS_UNITS.find((u) => u.name === draftCollege);
+                return (
+                  <CollegeLogoBadge
+                    acronym={selectedUnit?.acronym ?? 'UMAK'}
+                    name={selectedUnit?.name ?? (draftCollege || 'University of Makati')}
+                    logoUrl={selectedUnit?.logoUrl}
+                    size="sm"
+                    className="h-[46px] w-[46px] rounded-2xl"
+                  />
+                );
+              })()}
+              <select
+                id="edit-college"
+                value={draftCollege}
+                onChange={(e) => setDraftCollege(e.target.value)}
+                className="min-w-0 flex-1 min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#08132B] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              >
+                {!CAMPUS_UNITS.some((u) => u.name === draftCollege) && draftCollege && (
+                  <option value={draftCollege}>{draftCollege}</option>
+                )}
+                {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
+                  <optgroup
+                    key={group}
+                    label={
+                      group === 'College'
+                        ? 'Colleges'
+                        : group === 'School'
+                        ? 'Schools'
+                        : group === 'Institute'
+                        ? 'Institutes'
+                        : 'Senior High School'
+                    }
+                  >
+                    {CAMPUS_UNITS.filter((unit) => unit.type === group).map((unit) => (
+                      <option key={unit.id} value={unit.name}>
+                        {unit.acronym} — {unit.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

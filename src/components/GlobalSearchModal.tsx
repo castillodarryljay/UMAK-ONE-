@@ -16,6 +16,7 @@ import { UMAK_DOWNLOADABLE_FORMS, type UmakDownloadableForm } from '../data/form
 import { UMAK_LINKS, type UmakLink } from '../data/links';
 import type { NewsItem } from '../data/news';
 import { searchGlobalResources, type GlobalSearchResult } from '../lib/umakLogic';
+import { CollegeLogoBadge } from './CollegeLogoBadge';
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -232,9 +233,27 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           className="flex w-full min-h-[56px] items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-slate-100/90 dark:hover:bg-white/10 active:scale-[0.99] transition cursor-pointer"
                         >
                           <div className="flex items-start gap-3 min-w-0">
-                            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10">
-                              {renderIcon(item.type)}
-                            </div>
+                            {(() => {
+                              if (item.type === 'college') {
+                                const unit = CAMPUS_UNITS.find((u) => u.id === item.refId);
+                                if (unit?.logoUrl) {
+                                  return (
+                                    <CollegeLogoBadge
+                                      acronym={unit.acronym}
+                                      name={unit.name}
+                                      logoUrl={unit.logoUrl}
+                                      size="sm"
+                                      className="mt-0.5"
+                                    />
+                                  );
+                                }
+                              }
+                              return (
+                                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10">
+                                  {renderIcon(item.type)}
+                                </div>
+                              );
+                            })()}
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                                 {item.title}

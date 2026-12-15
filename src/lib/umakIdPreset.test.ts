@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { CAMPUS_UNITS } from '../data/campus';
 import {
   clampPhotoBox,
@@ -88,6 +90,26 @@ describe('umakIdPreset pure helpers', () => {
     });
     assert.equal(inferredCos.collegeAcronym, 'COS');
     assert.equal(inferredCos.collegeFullName, 'College of Science');
+  });
+
+  it('wires all 17 official UMak college logos (including CCIS) to real files in public/college-logos/', () => {
+    const unitsWithLogos = CAMPUS_UNITS.filter((u) => Boolean(u.logoUrl));
+    assert.equal(unitsWithLogos.length, 17);
+
+    for (const unit of unitsWithLogos) {
+      assert.ok(
+        unit.logoUrl!.startsWith('/college-logos/') && unit.logoUrl!.endsWith('.png'),
+        `Invalid logoUrl format for ${unit.id}: ${unit.logoUrl}`
+      );
+      const diskPath = path.resolve(process.cwd(), 'public', unit.logoUrl!.slice(1));
+      assert.ok(fs.existsSync(diskPath), `Missing logo file on disk for ${unit.id}: ${diskPath}`);
+      assert.ok(fs.statSync(diskPath).size > 1000, `Logo file unexpectedly empty for ${unit.id}`);
+
+      const idOption = UMAK_ID_COLLEGE_OPTIONS.find(
+        (opt) => opt.acronym === unit.acronym.toUpperCase()
+      );
+      assert.equal(idOption?.logoUrl, unit.logoUrl);
+    }
   });
 
   it('matches noisy OCR college acronyms accurately and preserves CCIS over CCS', () => {

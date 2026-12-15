@@ -45,6 +45,7 @@ import {
 } from '../lib/umakIdPreset';
 import { useUmakStore } from '../lib/store';
 import { BottomSheet } from './BottomSheet';
+import { CollegeLogoBadge } from './CollegeLogoBadge';
 import { IdCornerCropEditor } from './IdCornerCropEditor';
 import { UmakIdPresetCard } from './UmakIdPresetCard';
 
@@ -1343,49 +1344,65 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
             >
               College / School / Institute
             </label>
-            <select
-              id="preset-college-select"
-              value={
-                useCustomCollegeInput ||
-                !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === draftCollegeAcronym.toUpperCase())
-                  ? '__CUSTOM__'
-                  : draftCollegeAcronym.toUpperCase()
-              }
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === '__CUSTOM__') {
-                  setUseCustomCollegeInput(true);
-                  return;
+            <div className="flex items-center gap-2.5">
+              {(() => {
+                const selectedOpt = UMAK_ID_COLLEGE_OPTIONS.find(
+                  (o) => o.acronym === draftCollegeAcronym.toUpperCase()
+                );
+                return (
+                  <CollegeLogoBadge
+                    acronym={selectedOpt?.acronym ?? (draftCollegeAcronym.toUpperCase() || 'UMAK')}
+                    name={selectedOpt?.fullName ?? (draftCollegeFullName || 'University of Makati')}
+                    logoUrl={selectedOpt?.logoUrl}
+                    size="sm"
+                    className="h-[42px] w-[42px]"
+                  />
+                );
+              })()}
+              <select
+                id="preset-college-select"
+                value={
+                  useCustomCollegeInput ||
+                  !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === draftCollegeAcronym.toUpperCase())
+                    ? '__CUSTOM__'
+                    : draftCollegeAcronym.toUpperCase()
                 }
-                setUseCustomCollegeInput(false);
-                setDraftCollegeAcronym(val);
-                const matched = UMAK_ID_COLLEGE_OPTIONS.find((o) => o.acronym === val);
-                setDraftCollegeFullName(matched?.fullName ?? resolveCollegeFromAcronym(val).fullName);
-              }}
-              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
-            >
-              {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
-                <optgroup
-                  key={group}
-                  label={
-                    group === 'College'
-                      ? 'Colleges'
-                      : group === 'School'
-                      ? 'Schools'
-                      : group === 'Institute'
-                      ? 'Institutes'
-                      : 'Senior High School'
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__CUSTOM__') {
+                    setUseCustomCollegeInput(true);
+                    return;
                   }
-                >
-                  {UMAK_ID_COLLEGE_OPTIONS.filter((o) => o.type === group).map((opt) => (
-                    <option key={opt.acronym} value={opt.acronym}>
-                      {opt.acronym} — {opt.fullName}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              <option value="__CUSTOM__">Other / Custom College Code...</option>
-            </select>
+                  setUseCustomCollegeInput(false);
+                  setDraftCollegeAcronym(val);
+                  const matched = UMAK_ID_COLLEGE_OPTIONS.find((o) => o.acronym === val);
+                  setDraftCollegeFullName(matched?.fullName ?? resolveCollegeFromAcronym(val).fullName);
+                }}
+                className="min-w-0 flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-3 text-xs font-bold text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+              >
+                {(['College', 'School', 'Institute', 'Senior High'] as const).map((group) => (
+                  <optgroup
+                    key={group}
+                    label={
+                      group === 'College'
+                        ? 'Colleges'
+                        : group === 'School'
+                        ? 'Schools'
+                        : group === 'Institute'
+                        ? 'Institutes'
+                        : 'Senior High School'
+                    }
+                  >
+                    {UMAK_ID_COLLEGE_OPTIONS.filter((o) => o.type === group).map((opt) => (
+                      <option key={opt.acronym} value={opt.acronym}>
+                        {opt.acronym} — {opt.fullName}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="__CUSTOM__">Other / Custom College Code...</option>
+              </select>
+            </div>
 
             {(useCustomCollegeInput ||
               !UMAK_ID_COLLEGE_OPTIONS.some((o) => o.acronym === draftCollegeAcronym.toUpperCase())) && (

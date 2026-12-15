@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
+import { CollegeLogoBadge } from '../components/CollegeLogoBadge';
 import {
   CAMPUS_INFO,
   CAMPUS_OFFICES,
@@ -180,27 +181,18 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 className="content-auto flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-100/90 dark:bg-blue-500/20 px-1 text-center font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
-                    {unit.logoUrl ? (
-                      <img
-                        src={unit.logoUrl}
-                        alt={`${unit.name} official logo`}
-                        className="h-10 w-10 object-contain"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span
-                        className={`leading-none tracking-tight ${
-                          unit.acronym.length >= 5 ? 'text-[10.5px]' : 'text-xs'
-                        }`}
-                      >
-                        {unit.acronym}
-                      </span>
-                    )}
-                  </div>
+                  <CollegeLogoBadge
+                    acronym={unit.acronym}
+                    name={unit.name}
+                    logoUrl={unit.logoUrl}
+                    size="md"
+                  />
                   <div className="min-w-0">
                     <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {unit.type} · {unit.building}
+                      <span className="font-bold text-[#1D4ED8] dark:text-[#FACC15]">
+                        {unit.acronym}
+                      </span>{' '}
+                      · {unit.type} · {unit.building}
                     </p>
                     <h3 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white leading-snug">
                       {unit.name}
@@ -330,6 +322,26 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
       >
         {activeUnit && (
           <div className="space-y-4">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 p-3.5">
+              <CollegeLogoBadge
+                acronym={activeUnit.acronym}
+                name={activeUnit.name}
+                logoUrl={activeUnit.logoUrl}
+                size="lg"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8] dark:text-[#FACC15]">
+                  {activeUnit.acronym} · {activeUnit.type}
+                </p>
+                <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                  {activeUnit.name}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {activeUnit.building}
+                </p>
+              </div>
+            </div>
+
             <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
               {activeUnit.summary}
             </p>
