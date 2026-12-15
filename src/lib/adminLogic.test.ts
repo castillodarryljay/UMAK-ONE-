@@ -6,6 +6,7 @@ import {
   filterFeedbackTickets,
   filterUserDirectory,
   isSafeHttpUrl,
+  mergeAdminUserPages,
   mergeLiveAnnouncementsWithNews,
   mergeLiveAppUpdatesWithDefaults,
   sanitizeAnnouncementDraft,
@@ -180,6 +181,31 @@ test('computeAdminKpis aggregates users, feedback statuses/categories, and activ
   );
   assert.equal(filterUserDirectory(users, { filter: 'umak', query: 'juan' }).length, 1);
   assert.equal(filterUserDirectory(users, { filter: 'external', query: '' }).length, 1);
+
+  // Exact server-side counts override capped 100-item page length
+  const serverKpis = computeAdminKpis(users, tickets, announcements, {
+    totalUsers: 147,
+    umakVerifiedUsers: 112,
+    externalUsers: 35,
+  });
+  assert.equal(serverKpis.totalUsers, 147);
+  assert.equal(serverKpis.umakVerifiedUsers, 112);
+  assert.equal(serverKpis.externalUsers, 35);
+
+  // Paginated page merging deduplicates by uid while keeping fresher record
+  const mergedPages = mergeAdminUserPages(users, [
+    { ...users[0], displayName: 'Juan Updated' },
+    {
+      ...users[1],
+      uid: 'u3',
+      email: 'newstudent@umak.edu.ph',
+      isUmakAccount: true,
+      displayName: 'New Student',
+    },
+  ]);
+  assert.equal(mergedPages.length, 3);
+  assert.equal(mergedPages.find((u) => u.uid === 'u1')?.displayName, 'Juan Updated');
+  assert.equal(mergedPages.some((u) => u.uid === 'u3'), true);
 });
 
 test('mergeLiveAnnouncementsWithNews prepends only active safe advisories with featured first', () => {

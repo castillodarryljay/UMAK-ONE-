@@ -28,10 +28,12 @@ import {
   filterUserDirectory,
   formatRelativeTimestamp,
   formatShortDateLabel,
+  mergeAdminUserPages,
   sanitizeAnnouncementDraft,
   sanitizeAppUpdateDraft,
   type AdminAppUpdateRecord,
   type AdminFeedbackTicket,
+  type AdminUserCounts,
   type AdminUserRecord,
   type AnnouncementCategory,
   type AnnouncementDraftInput,
@@ -49,10 +51,12 @@ import {
   fetchAdminAnnouncements,
   fetchAdminAppUpdates,
   fetchAdminFeedback,
-  fetchAdminUsers,
+  fetchAdminUserCounts,
+  fetchAdminUsersPage,
   updateAdminAnnouncement,
   updateAdminAppUpdate,
   updateAdminFeedbackTicket,
+  type AdminUsersCursor,
 } from '../lib/firebase';
 
 interface AdminScreenProps {
@@ -104,6 +108,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   const [tickets, setTickets] = useState<AdminFeedbackTicket[]>([]);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
+  const [userCounts, setUserCounts] = useState<AdminUserCounts | null>(null);
+  const [usersCursor, setUsersCursor] = useState<AdminUsersCursor | null>(null);
+  const [hasMoreUsers, setHasMoreUsers] = useState(false);
+  const [loadingMoreUsers, setLoadingMoreUsers] = useState(false);
   const [announcements, setAnnouncements] = useState<CampusAnnouncementRecord[]>([]);
   const [appUpdates, setAppUpdates] = useState<AdminAppUpdateRecord[]>([]);
 
@@ -145,14 +153,18 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     setLoading(true);
     setLoadError(null);
     try {
-      const [fbList, userList, annList, updList] = await Promise.all([
+      const [fbList, usersPage, exactCounts, annList, updList] = await Promise.all([
         fetchAdminFeedback(100),
-        fetchAdminUsers(100),
+        fetchAdminUsersPage({ pageSize: 100 }),
+        fetchAdminUserCounts().catch(() => null),
         fetchAdminAnnouncements(50),
         fetchAdminAppUpdates(30).catch(() => []),
       ]);
       setTickets(fbList);
-      setUsers(userList);
+      setUsers(usersPage.users);
+      setUsersCursor(usersPage.lastDoc);
+      setHasMoreUsers(usersPage.hasMore);
+      setUserCounts(exactCounts);
       setAnnouncements(annList);
       setAppUpdates(updList);
       setNoteDrafts((prev) => {
@@ -178,13 +190,31 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
     }
   }, [onToast]);
 
+  const handleLoadMoreUsers = useCallback(async () => {
+    if (!usersCursor || loadingMoreUsers || !hasMoreUsers) return;
+    setLoadingMoreUsers(true);
+    try {
+      const nextPage = await fetchAdminUsersPage({
+        pageSize: 100,
+        cursor: usersCursor,
+      });
+      setUsers((prev) => mergeAdminUserPages(prev, nextPage.users));
+      setUsersCursor(nextPage.lastDoc);
+      setHasMoreUsers(nextPage.hasMore);
+    } catch {
+      onToast('Could not load additional student accounts.', 'info');
+    } finally {
+      setLoadingMoreUsers(false);
+    }
+  }, [hasMoreUsers, loadingMoreUsers, onToast, usersCursor]);
+
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
 
   const kpis = useMemo(
-    () => computeAdminKpis(users, tickets, announcements),
-    [users, tickets, announcements]
+    () => computeAdminKpis(users, tickets, announcements, userCounts),
+    [users, tickets, announcements, userCounts]
   );
 
   const visibleTickets = useMemo(
@@ -551,10 +581,10 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               <UsersThree className="h-5 w-5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
             </div>
             <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">
-              {loading ? '—' : kpis.totalUsers}
+              {loading ? '—' : kpis.totalUsers.toLocaleString()}
             </p>
             <p className="mt-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              {kpis.umakVerifiedUsers} @umak.edu.ph · {kpis.externalUsers} external
+              {kpis.umakVerifiedUsers.toLocaleString()} @umak.edu.ph · {kpis.externalUsers.toLocaleString()} external
             </p>
           </div>
 
@@ -1231,12 +1261,12 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {(
                   [
-                    { key: 'all', label: `All (${users.length})` },
-                    { key: 'umak', label: `@umak.edu.ph (${kpis.umakVerifiedUsers})` },
-                    { key: 'external', label: `External (${kpis.externalUsers})` },
+                    { key: 'all', label: `All (${kpis.totalUsers.toLocaleString()})` },
+                    { key: 'umak', label: `@umak.edu.ph (${kpis.umakVerifiedUsers.toLocaleString()})` },
+                    { key: 'external', label: `External (${kpis.externalUsers.toLocaleString()})` },
                   ] as const
                 ).map(({ key, label }) => (
                   <button
@@ -1255,11 +1285,38 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
               </div>
             </div>
 
+            {hasMoreUsers && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-400/20 px-4 py-2.5 text-xs text-slate-700 dark:text-slate-200">
+                <span>
+                  Showing <strong className="tabular-nums">{users.length.toLocaleString()}</strong> loaded of{' '}
+                  <strong className="tabular-nums">{kpis.totalUsers.toLocaleString()}</strong> registered students
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMoreUsers()}
+                  disabled={loadingMoreUsers}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D4ED8] text-white px-3 py-1.5 text-[11px] font-bold hover:opacity-95 active:scale-[0.98] disabled:opacity-60 transition cursor-pointer"
+                >
+                  <ArrowsClockwise
+                    className={`h-3.5 w-3.5 ${loadingMoreUsers ? 'animate-spin' : ''}`}
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                  <span>{loadingMoreUsers ? 'Loading...' : 'Load more students'}</span>
+                </button>
+              </div>
+            )}
+
             {visibleUsers.length === 0 ? (
-              <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-10 text-center">
+              <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-10 text-center space-y-2">
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
                   No registered accounts match your search
                 </p>
+                {hasMoreUsers && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Older registrations may not be loaded yet — tap Load more students above to search further back.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1320,6 +1377,28 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {hasMoreUsers && visibleUsers.length > 0 && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMoreUsers()}
+                  disabled={loadingMoreUsers}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/12 px-5 text-xs font-bold text-slate-800 dark:text-white hover:bg-slate-50 dark:hover:bg-white/10 disabled:opacity-60 transition cursor-pointer shadow-xs"
+                >
+                  <ArrowsClockwise
+                    className={`h-4 w-4 ${loadingMoreUsers ? 'animate-spin' : ''}`}
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {loadingMoreUsers
+                      ? 'Loading more students...'
+                      : `Load more students (${users.length.toLocaleString()} of ${kpis.totalUsers.toLocaleString()} loaded)`}
+                  </span>
+                </button>
               </div>
             )}
           </section>

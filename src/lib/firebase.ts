@@ -17,6 +17,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocFromServer,
   getDocs,
@@ -29,10 +30,14 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
+  type DocumentData,
   type Firestore,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { Language } from '../data/i18n';
@@ -41,6 +46,7 @@ import {
   sanitizeAppUpdateDraft,
   type AdminAppUpdateRecord,
   type AdminFeedbackTicket,
+  type AdminUserCounts,
   type AdminUserRecord,
   type AnnouncementCategory,
   type AnnouncementDraftInput,
@@ -795,35 +801,92 @@ export async function deleteAdminFeedbackTicket(ticketId: string): Promise<void>
   }
 }
 
-export async function fetchAdminUsers(maxItems = 100): Promise<AdminUserRecord[]> {
+export type AdminUsersCursor = QueryDocumentSnapshot<DocumentData>;
+
+export interface AdminUsersPageResult {
+  users: AdminUserRecord[];
+  lastDoc: AdminUsersCursor | null;
+  hasMore: boolean;
+}
+
+function mapAdminUserDoc(d: QueryDocumentSnapshot<DocumentData>): AdminUserRecord {
+  const data = d.data() as Record<string, unknown>;
+  return {
+    uid: d.id,
+    email: String(data.email || ''),
+    isUmakAccount: Boolean(data.isUmakAccount),
+    displayName: String(data.displayName || 'Makati Heron'),
+    photoURL: String(data.photoURL || ''),
+    studentNumber: String(data.studentNumber || ''),
+    college: String(data.college || ''),
+    program: String(data.program || ''),
+    yearLevel: String(data.yearLevel || ''),
+    favoritesCount: Array.isArray(data.favorites) ? data.favorites.length : 0,
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+/**
+ * Fetches exact server-side registered user counts via Firestore aggregation
+ * (`getCountFromServer`), so Admin KPIs never cap at a query `limit(...)`.
+ */
+export async function fetchAdminUserCounts(): Promise<AdminUserCounts> {
   const path = 'users';
   try {
-    const q = query(
-      collection(db, 'users'),
-      orderBy('updatedAt', 'desc'),
-      limit(maxItems)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data() as Record<string, unknown>;
-      return {
-        uid: d.id,
-        email: String(data.email || ''),
-        isUmakAccount: Boolean(data.isUmakAccount),
-        displayName: String(data.displayName || 'Makati Heron'),
-        photoURL: String(data.photoURL || ''),
-        studentNumber: String(data.studentNumber || ''),
-        college: String(data.college || ''),
-        program: String(data.program || ''),
-        yearLevel: String(data.yearLevel || ''),
-        favoritesCount: Array.isArray(data.favorites) ? data.favorites.length : 0,
-        createdAtMs: timestampToMs(data.createdAt),
-        updatedAtMs: timestampToMs(data.updatedAt),
-      };
-    });
+    const usersCol = collection(db, 'users');
+    const [totalSnap, umakSnap] = await Promise.all([
+      getCountFromServer(usersCol),
+      getCountFromServer(query(usersCol, where('isUmakAccount', '==', true))),
+    ]);
+    const totalUsers = totalSnap.data().count;
+    const umakVerifiedUsers = umakSnap.data().count;
+    return {
+      totalUsers,
+      umakVerifiedUsers,
+      externalUsers: Math.max(0, totalUsers - umakVerifiedUsers),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+/**
+ * Fetches a paginated slice of registered student profiles ordered by most recently active.
+ * Requests `pageSize + 1` rows to determine `hasMore` accurately without an extra round-trip.
+ */
+export async function fetchAdminUsersPage(options?: {
+  pageSize?: number;
+  cursor?: AdminUsersCursor | null;
+}): Promise<AdminUsersPageResult> {
+  const path = 'users';
+  const pageSize = Math.max(1, Math.min(options?.pageSize ?? 100, 200));
+  try {
+    const constraints: QueryConstraint[] = [orderBy('updatedAt', 'desc')];
+    if (options?.cursor) {
+      constraints.push(startAfter(options.cursor));
+    }
+    constraints.push(limit(pageSize + 1));
+
+    const q = query(collection(db, 'users'), ...constraints);
+    const snap = await getDocs(q);
+    const hasMore = snap.docs.length > pageSize;
+    const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+
+    return {
+      users: pageDocs.map(mapAdminUserDoc),
+      lastDoc,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAdminUsers(maxItems = 100): Promise<AdminUserRecord[]> {
+  const page = await fetchAdminUsersPage({ pageSize: maxItems });
+  return page.users;
 }
 
 export async function fetchAdminAnnouncements(

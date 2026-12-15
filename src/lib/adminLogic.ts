@@ -74,6 +74,12 @@ export interface SanitizedAnnouncementPayload {
   active: boolean;
 }
 
+export interface AdminUserCounts {
+  totalUsers: number;
+  umakVerifiedUsers: number;
+  externalUsers: number;
+}
+
 export interface AdminKpiSummary {
   totalUsers: number;
   umakVerifiedUsers: number;
@@ -171,12 +177,21 @@ export function sanitizeAnnouncementDraft(
 export function computeAdminKpis(
   users: AdminUserRecord[],
   feedback: AdminFeedbackTicket[],
-  announcements: CampusAnnouncementRecord[]
+  announcements: CampusAnnouncementRecord[],
+  userCountsOverride?: AdminUserCounts | null
 ): AdminKpiSummary {
-  let umakVerifiedUsers = 0;
+  let loadedUmakUsers = 0;
   for (const u of users) {
-    if (u.isUmakAccount) umakVerifiedUsers += 1;
+    if (u.isUmakAccount) loadedUmakUsers += 1;
   }
+
+  const totalUsers = userCountsOverride
+    ? Math.max(userCountsOverride.totalUsers, users.length)
+    : users.length;
+  const umakVerifiedUsers = userCountsOverride
+    ? Math.min(totalUsers, Math.max(userCountsOverride.umakVerifiedUsers, loadedUmakUsers))
+    : loadedUmakUsers;
+  const externalUsers = Math.max(0, totalUsers - umakVerifiedUsers);
 
   let openFeedback = 0;
   let reviewedFeedback = 0;
@@ -204,9 +219,9 @@ export function computeAdminKpis(
   }
 
   return {
-    totalUsers: users.length,
+    totalUsers,
     umakVerifiedUsers,
-    externalUsers: users.length - umakVerifiedUsers,
+    externalUsers,
     totalFeedback: feedback.length,
     openFeedback,
     reviewedFeedback,
@@ -215,6 +230,24 @@ export function computeAdminKpis(
     activeAnnouncements,
     feedbackByCategory,
   };
+}
+
+/**
+ * Merges a newly fetched page of admin user records into the existing list,
+ * deduplicating by `uid` while keeping newest records fresh.
+ */
+export function mergeAdminUserPages(
+  existing: AdminUserRecord[],
+  incoming: AdminUserRecord[]
+): AdminUserRecord[] {
+  const byUid = new Map<string, AdminUserRecord>();
+  for (const u of existing) {
+    byUid.set(u.uid, u);
+  }
+  for (const u of incoming) {
+    byUid.set(u.uid, u);
+  }
+  return Array.from(byUid.values());
 }
 
 export function filterFeedbackTickets(

@@ -137,6 +137,10 @@ export default defineConfig(() => {
               },
             },
             {
+              urlPattern: ({ url }) => url.pathname.startsWith('/api/status'),
+              handler: 'NetworkOnly',
+            },
+            {
               urlPattern: ({ url }) => url.pathname.startsWith('/api/news'),
               handler: 'NetworkFirst',
               options: {

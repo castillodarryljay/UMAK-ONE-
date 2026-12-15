@@ -7,6 +7,7 @@ export interface LiveUmakSyncResult {
   source: LiveSyncSourceKind;
   sourceLabel: string;
   liveCount: number;
+  websiteStatus?: 'online' | 'maintenance' | 'degraded';
   items: NewsItem[];
 }
 
@@ -426,6 +427,7 @@ export async function fetchLiveUmakWebsiteNews(options?: { force?: boolean }): P
           source: 'umak-wp',
           sourceLabel: 'Live · umak.edu.ph',
           liveCount: wpItems.length,
+          websiteStatus: 'online',
           items: wpItems,
         };
         cachedResult = result;
@@ -463,6 +465,7 @@ export async function fetchLiveUmakWebsiteNews(options?: { force?: boolean }): P
       source: 'umak-rss',
       sourceLabel: 'Live · umak.edu.ph',
       liveCount: directRssItems.length,
+      websiteStatus: 'online',
       items: directRssItems,
     };
     cachedResult = result;

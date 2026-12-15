@@ -7,6 +7,7 @@ import { BottomTabBar } from './components/BottomTabBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { HeronBadgeSvg } from './components/ServiceIcon';
 import { ServiceDetailSheet } from './components/ServiceDetailSheet';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
@@ -20,6 +21,7 @@ import { BUILT_IN_APP_UPDATES, type AppUpdateRecord } from './data/updates';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
+import { useUmakSiteHealth } from './hooks/useUmakSiteHealth';
 import {
   mergeLiveAnnouncementsWithNews,
   mergeLiveAppUpdatesWithDefaults,
@@ -102,6 +104,7 @@ function AppContent() {
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [heronOpen, setHeronOpen] = useState(false);
+  const [heronInitialPrompt, setHeronInitialPrompt] = useState<string | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [appUpdates, setAppUpdates] = useState<AppUpdateRecord[]>(BUILT_IN_APP_UPDATES);
   const [newsItems, setNewsItems] = useState<NewsItem[]>(() => {
@@ -127,7 +130,22 @@ function AppContent() {
     }
   });
   const [newsSyncSourceLabel, setNewsSyncSourceLabel] = useState<string | null>('umak.edu.ph');
+  const newsItemsRef = useRef<NewsItem[]>(newsItems);
+  newsItemsRef.current = newsItems;
   const lastAutoSyncMsRef = useRef<number>(0);
+  const siteStatusRef = useRef<'online' | 'maintenance' | 'degraded'>('online');
+  const reportNewsOutcomeRef = useRef<
+    (
+      payload: {
+        source?: string;
+        websiteStatus?: 'online' | 'maintenance' | 'degraded';
+        confirmedMaintenance?: boolean;
+        liveCount?: number;
+        updatedAt?: string;
+      } | null,
+      httpOk: boolean
+    ) => void
+  >(() => {});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const pushToast = useCallback(
@@ -270,48 +288,81 @@ function AppContent() {
 
       try {
         const apiUrl = options?.force ? '/api/news?force=1' : '/api/news';
+        let apiHttpOk = false;
         const [liveAnns, apiPayload] = await Promise.all([
           fetchLiveAnnouncements(30),
           fetch(apiUrl, { cache: 'no-store' })
             .then(async (res) => {
-              if (!res.ok) return null;
+              const contentType = res.headers.get('content-type') || '';
+              apiHttpOk = res.ok && contentType.includes('application/json');
+              if (!apiHttpOk) return null;
               return (await res.json()) as {
                 updatedAt?: string;
+                source?: string;
                 sourceLabel?: string;
+                liveCount?: number;
+                websiteStatus?: 'online' | 'maintenance' | 'degraded';
+                confirmedMaintenance?: boolean;
                 items?: NewsItem[];
               };
             })
             .catch(() => null),
         ]);
 
+        // Notify automatic maintenance detector of /api/news health outcome
+        reportNewsOutcomeRef.current(apiPayload, apiHttpOk);
+
         const apiItems =
           Array.isArray(apiPayload?.items) && apiPayload.items.length > 0
             ? apiPayload.items
             : null;
-        const base = apiItems ?? INITIAL_NEWS_ITEMS;
+        const isLiveUpdate = Boolean(
+          apiPayload && apiPayload.source !== 'bundled-fallback' && (apiPayload.liveCount ?? 0) > 0
+        );
+
+        const prevNews = newsItemsRef.current;
+        // During maintenance fallback, keep previously saved live news items instead of overwriting with defaults
+        const base = isLiveUpdate
+          ? apiItems ?? prevNews
+          : prevNews.length > 0
+          ? prevNews
+          : apiItems ?? INITIAL_NEWS_ITEMS;
         const merged = mergeLiveAnnouncementsWithNews(liveAnns, base);
 
         setNewsItems(merged);
         syncLiveNotifications(merged);
-        lastAutoSyncMsRef.current = Date.now();
-
-        const syncedAt = apiPayload?.updatedAt || new Date().toISOString();
-        setLastNewsSyncAt(syncedAt);
-        if (apiPayload?.sourceLabel) {
-          setNewsSyncSourceLabel(apiPayload.sourceLabel.replace(/^Live\s*·\s*/i, ''));
-        }
-
         try {
           window.localStorage.setItem('umak-one-cached-news-v1', JSON.stringify(merged));
-          window.localStorage.setItem('umak-one-news-sync-at-v1', syncedAt);
         } catch {
           // ignore quota errors
         }
 
+        lastAutoSyncMsRef.current = Date.now();
+
+        if (isLiveUpdate || !lastNewsSyncAt) {
+          const syncedAt = apiPayload?.updatedAt || new Date().toISOString();
+          setLastNewsSyncAt(syncedAt);
+          try {
+            window.localStorage.setItem('umak-one-news-sync-at-v1', syncedAt);
+          } catch {
+            // ignore quota errors
+          }
+        }
+        if (apiPayload?.sourceLabel && isLiveUpdate) {
+          setNewsSyncSourceLabel(apiPayload.sourceLabel.replace(/^Live\s*·\s*/i, ''));
+        }
+
         if (options?.showToast) {
-          pushToast('Synced latest updates from umak.edu.ph', 'success');
+          if (isLiveUpdate) {
+            pushToast('Synced latest updates from umak.edu.ph', 'success');
+          } else if (siteStatusRef.current === 'maintenance') {
+            pushToast(COPY[language].maintenance.stillMaintenanceToast, 'info');
+          } else {
+            pushToast('Showing saved UMak advisories', 'info');
+          }
         }
       } catch {
+        reportNewsOutcomeRef.current(null, false);
         if (options?.showToast) {
           pushToast('Offline — showing cached advisories', 'info');
         }
@@ -321,8 +372,34 @@ function AppContent() {
         }
       }
     },
-    [pushToast, syncLiveNotifications]
+    [language, lastNewsSyncAt, pushToast, syncLiveNotifications]
   );
+
+  // Automatic UMak website maintenance detection + quiet background auto-recovery sync
+  const {
+    siteStatus,
+    isMaintenance,
+    isChecking: isCheckingSite,
+    bannerDismissed: maintenanceBannerDismissed,
+    dismissBanner: dismissMaintenanceBanner,
+    formsRefreshVersion,
+    retryNow: retryUmakWebsite,
+    reportNewsSyncOutcome,
+  } = useUmakSiteHealth({
+    isOnline,
+    onRecovered: async () => {
+      await Promise.all([
+        syncLiveFeed({ force: true, showToast: false }),
+        loadLiveAppUpdates(),
+      ]);
+    },
+    onToast: pushToast,
+    recoveredToastText: COPY[language].maintenance.recoveredToast,
+    stillMaintenanceToastText: COPY[language].maintenance.stillMaintenanceToast,
+  });
+
+  siteStatusRef.current = siteStatus;
+  reportNewsOutcomeRef.current = reportNewsSyncOutcome;
 
   const loadLiveAnnouncements = useCallback(async () => {
     await syncLiveFeed({ force: false, showToast: false });
@@ -433,6 +510,12 @@ function AppContent() {
     },
     [handleOpenFormsHub]
   );
+
+  const handleAskHeronDraftFromFallback = useCallback((prompt: string) => {
+    setSelectedLink(null);
+    setHeronInitialPrompt(prompt);
+    setHeronOpen(true);
+  }, []);
 
   const handleSelectTab = useCallback(
     (tab: TabKey) => {
@@ -546,6 +629,16 @@ function AppContent() {
           )}
         </AnimatePresence>
 
+        {/* Calm UMak Website Maintenance Banner (auto-hides on recovery or when offline banner is active) */}
+        <MaintenanceBanner
+          visible={isOnline && isMaintenance && !maintenanceBannerDismissed}
+          lastSavedAt={lastNewsSyncAt}
+          isChecking={isCheckingSite}
+          language={language}
+          onRetry={() => void retryUmakWebsite()}
+          onDismiss={dismissMaintenanceBanner}
+        />
+
         {/* Active Screen (eagerly bundled + CSS GPU fade for instant 0-wait tab switching) */}
         <div className="flex-1 min-w-0">
           <div key={activeTab} className="animate-tab-enter">
@@ -563,6 +656,7 @@ function AppContent() {
                   onClearDigitalIdCloud={clearCloudDigitalId}
                   onOpenFormsHub={() => handleOpenFormsHub('')}
                   isAdmin={isAdmin}
+                  siteStatus={siteStatus}
                 />
               )}
               {activeTab === 'services' && (
@@ -578,6 +672,8 @@ function AppContent() {
                     setRequestedServiceCategory(null);
                     setRequestedServiceFilter(null);
                   }}
+                  siteStatus={siteStatus}
+                  formsRefreshVersion={formsRefreshVersion}
                 />
               )}
               {activeTab === 'campus' && (
@@ -594,6 +690,7 @@ function AppContent() {
                   isOnline={isOnline}
                   lastSyncedAt={lastNewsSyncAt}
                   syncSourceLabel={newsSyncSourceLabel}
+                  siteStatus={siteStatus}
                   onRefresh={refreshNews}
                 />
               )}
@@ -680,6 +777,8 @@ function AppContent() {
         isUmakAccount={isUmakAccount}
         onGoogleSignIn={() => void handleGoogleSignIn(true)}
         isSigningIn={isSigningIn}
+        siteStatus={siteStatus}
+        onAskHeronDraft={handleAskHeronDraftFromFallback}
       />
 
       <GlobalSearchModal
@@ -698,6 +797,8 @@ function AppContent() {
         isOnline={isOnline}
         language={language}
         newsItems={newsItems}
+        initialPrompt={heronInitialPrompt}
+        onInitialPromptConsumed={() => setHeronInitialPrompt(null)}
         studentContext={{
           studentName,
           studentNumber,

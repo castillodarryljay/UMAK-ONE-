@@ -5,6 +5,7 @@ import {
   Bell,
   CaretRight,
   Clock,
+  CloudWarning,
   MagnifyingGlass,
   SealCheck,
   ShieldCheck,
@@ -22,6 +23,7 @@ import type { AppNotification, NewsItem } from '../data/news';
 import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
 import { useUmakStore, type TabKey } from '../lib/store';
 import { getTimeGreeting } from '../lib/umakLogic';
+import { isUmakHostedUrl, type UmakSiteStatusKind } from '../lib/umakSiteHealth';
 
 interface HomeScreenProps {
   newsItems: NewsItem[];
@@ -36,6 +38,7 @@ interface HomeScreenProps {
   onClearDigitalIdCloud?: () => void | Promise<void>;
   onOpenFormsHub?: () => void;
   isAdmin?: boolean;
+  siteStatus?: UmakSiteStatusKind;
 }
 
 const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boolean }> = [
@@ -62,6 +65,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onClearDigitalIdCloud,
   onOpenFormsHub,
   isAdmin = false,
+  siteStatus = 'online',
 }) => {
   const {
     studentNumber,
@@ -356,6 +360,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 {QUICK_ACTION_IDS.map(({ id, shortLabel, isFormsHub }) => {
                   const link = getLinkById(id);
                   if (!link) return null;
+                  const isDownPortal =
+                    !isFormsHub && siteStatus === 'maintenance' && isUmakHostedUrl(link.url);
                   return (
                     <button
                       key={id}
@@ -367,8 +373,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         }
                         onSelectLink(link);
                       }}
-                      className="flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.97] transition cursor-pointer"
+                      aria-label={
+                        isDownPortal
+                          ? `${shortLabel} — under maintenance, tap for alternatives`
+                          : shortLabel
+                      }
+                      className="relative flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.97] transition cursor-pointer"
                     >
+                      {isDownPortal && (
+                        <span
+                          title="Under maintenance — tap for alternatives"
+                          className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]"
+                        >
+                          <CloudWarning className="h-3 w-3" weight="fill" aria-hidden="true" />
+                        </span>
+                      )}
                       <ServiceIconTile
                         name={isFormsHub ? 'ScrollText' : link.icon}
                         category={isFormsHub ? 'Forms' : link.category}
@@ -477,24 +496,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               ) : (
                 <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-                  {favoriteLinks.map((link) => (
-                    <button
-                      key={link.id}
-                      type="button"
-                      onClick={() => onSelectLink(link)}
-                      className="shrink-0 w-[196px] flex items-center gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
-                    >
-                      <ServiceIconTile name={link.icon} category={link.category} size="sm" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {link.title}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {link.category}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
+                  {favoriteLinks.map((link) => {
+                    const isDownPortal =
+                      siteStatus === 'maintenance' && isUmakHostedUrl(link.url);
+                    return (
+                      <button
+                        key={link.id}
+                        type="button"
+                        onClick={() => onSelectLink(link)}
+                        className="shrink-0 w-[196px] flex items-center gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+                      >
+                        <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {link.title}
+                          </p>
+                          <p
+                            className={`text-[11px] truncate ${
+                              isDownPortal
+                                ? 'font-semibold text-amber-700 dark:text-[#FACC15]'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {isDownPortal ? 'Under maintenance' : link.category}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </section>

@@ -36,6 +36,8 @@ interface AskHeronSheetProps {
   language: Language;
   newsItems?: NewsItem[];
   studentContext?: HeronStudentContext;
+  initialPrompt?: string | null;
+  onInitialPromptConsumed?: () => void;
 }
 
 /**
@@ -199,6 +201,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
   language,
   newsItems,
   studentContext,
+  initialPrompt,
+  onInitialPromptConsumed,
 }) => {
   const t = COPY[language].heron;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -332,6 +336,19 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       }
     }, 32);
   };
+
+  // Auto-send prefilled prompt (e.g., from Smart Fallback "Ask Heron to draft follow-up email")
+  const sendMessageRef = useRef(sendMessage);
+  sendMessageRef.current = sendMessage;
+  useEffect(() => {
+    if (!open || !initialPrompt || !initialPrompt.trim()) return;
+    const promptToSend = initialPrompt.trim();
+    onInitialPromptConsumed?.();
+    const timer = window.setTimeout(() => {
+      sendMessageRef.current(promptToSend);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [open, initialPrompt, onInitialPromptConsumed]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
