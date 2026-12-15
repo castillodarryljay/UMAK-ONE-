@@ -297,27 +297,15 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
         footer={
           activeUnit && (
             <div className="flex flex-wrap gap-2.5">
-              {activeUnit.url ? (
-                <a
-                  href={appendGoogleAuthUser(activeUnit.url, signedInGoogleEmail)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
-                >
-                  <span>{t.visitSite}</span>
-                  <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
-                </a>
-              ) : (
-                <a
-                  href={CAMPUS_INFO.websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
-                >
-                  <span>Explore on umak.edu.ph</span>
-                  <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
-                </a>
-              )}
+              <a
+                href={appendGoogleAuthUser(activeUnit.url, signedInGoogleEmail)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#1D4ED8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition"
+              >
+                <span>{t.visitSite}</span>
+                <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
+              </a>
               {activeUnit.email && (
                 <a
                   href={`mailto:${activeUnit.email}`}

@@ -112,6 +112,55 @@ describe('umakIdPreset pure helpers', () => {
     }
   });
 
+  it('maps every college, school, institute, and HSU in CAMPUS_UNITS to a verified official umak.edu.ph page', () => {
+    assert.equal(CAMPUS_UNITS.length, 22);
+
+    const expectedOfficialUrls: Record<string, string> = {
+      ccs: 'https://www.umak.edu.ph/academics/college/ccis/',
+      cos: 'https://www.umak.edu.ph/academics/college/science/',
+      cbfs: 'https://www.umak.edu.ph/academics/college/business/',
+      cite: 'https://www.umak.edu.ph/academics/college/cite/',
+      cgpp: 'https://www.umak.edu.ph/academics/college/cgpp/',
+      chk: 'https://www.umak.edu.ph/academics/college/chk/',
+      cthm: 'https://www.umak.edu.ph/academics/college/cthm/',
+      cet: 'https://www.umak.edu.ph/academics/college/cet/',
+      class: 'https://www.umak.edu.ph/academics/college/liberal-arts/',
+      cal: 'https://www.umak.edu.ph/academics/college/iad/',
+      coahs: 'https://www.umak.edu.ph/admissions/programofferings/',
+      ccaps: 'https://www.umak.edu.ph/academics/college/ccaps/',
+      sol: 'https://www.umak.edu.ph/academics/college/school-of-law/',
+      ioa: 'https://www.umak.edu.ph/academics/college/accountancy/',
+      iad: 'https://www.umak.edu.ph/academics/college/iad/',
+      ion: 'https://www.umak.edu.ph/academics/college/ion/',
+      iop: 'https://www.umak.edu.ph/academics/college/iop/',
+      iihs: 'https://www.umak.edu.ph/academics/college/iihs/',
+      itest: 'https://www.umak.edu.ph/academics/college/itest/',
+      isdnb: 'https://www.umak.edu.ph/academics/college/isdnb/',
+      idem: 'https://www.umak.edu.ph/academics/college/idem/',
+      hsu: 'https://www.umak.edu.ph/academics/college/cite/hsu/',
+    };
+
+    for (const unit of CAMPUS_UNITS) {
+      assert.ok(unit.url, `Missing official url for ${unit.id}`);
+      const parsed = new URL(unit.url);
+      assert.equal(parsed.protocol, 'https:');
+      assert.equal(parsed.hostname, 'www.umak.edu.ph');
+      assert.ok(
+        !unit.url.includes('/academics/colleges/'),
+        `Unit ${unit.id} still uses broken plural /academics/colleges/ URL`
+      );
+      assert.ok(
+        !parsed.searchParams.has('p'),
+        `Unit ${unit.id} still uses legacy WordPress ?p= URL: ${unit.url}`
+      );
+      assert.equal(
+        unit.url,
+        expectedOfficialUrls[unit.id],
+        `Unexpected official url for ${unit.id}`
+      );
+    }
+  });
+
   it('matches noisy OCR college acronyms accurately and preserves CCIS over CCS', () => {
     assert.equal(matchKnownUmakCollegeAcronym('CCIS'), 'CCIS');
     assert.equal(matchKnownUmakCollegeAcronym('CC1S'), 'CCIS');

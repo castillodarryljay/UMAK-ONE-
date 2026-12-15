@@ -10,7 +10,7 @@ export interface CampusUnit {
   aliases?: string[];
   /** Optional path to an official UMak CIC-issued college seal image (never auto-generated) */
   logoUrl?: string;
-  url?: string;
+  url: string;
   email?: string;
   building: string;
 }
@@ -36,6 +36,7 @@ export const CAMPUS_INFO = {
   websiteUrl: 'https://www.umak.edu.ph/',
   directoryUrl: 'https://www.umak.edu.ph/about/visitumak/',
   campusMapUrl: 'https://www.umak.edu.ph/about/campus-map/',
+  programOfferingsUrl: 'https://www.umak.edu.ph/admissions/programofferings/',
 };
 
 export const CAMPUS_UNITS: CampusUnit[] = [
@@ -53,7 +54,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Associate in Application Development',
     ],
     logoUrl: '/college-logos/ccis.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/ccis/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -69,7 +70,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Natural & Behavioral Sciences Foundations',
     ],
     logoUrl: '/college-logos/cos.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/science/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -87,7 +88,8 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'BS Office Administration',
     ],
     logoUrl: '/college-logos/cbfs.png',
-    url: 'https://www.umak.edu.ph/?p=873',
+    url: 'https://www.umak.edu.ph/academics/college/business/',
+    email: 'cbfs@umak.edu.ph',
     building: 'Academic Building I',
   },
   {
@@ -105,7 +107,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'BSEd Major in Social Studies',
     ],
     logoUrl: '/college-logos/cite.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/cite/',
     building: 'Academic Building II',
   },
   {
@@ -122,7 +124,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'BA Political Science major in Local Government Administration',
     ],
     logoUrl: '/college-logos/cgpp.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/cgpp/',
     building: 'Academic Building II',
   },
   {
@@ -138,7 +140,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Physical Education & Athletics Foundations',
     ],
     logoUrl: '/college-logos/chk.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/chk/',
     building: 'UMak Track Oval & Gymnasium Wing',
   },
   {
@@ -154,7 +156,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'BS Tourism Management (BSTM)',
     ],
     logoUrl: '/college-logos/cthm.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/cthm/',
     building: 'Academic Building I',
   },
   {
@@ -172,7 +174,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Diploma in Electrical & Industrial Facilities Technology',
     ],
     logoUrl: '/college-logos/cet.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/cet/',
     building: 'Technology & Engineering Wing',
   },
   {
@@ -187,7 +189,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Liberal Arts & Social Sciences Core',
       'General Education & Humanities Tracks',
     ],
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/liberal-arts/',
     building: 'Academic Building II',
   },
   {
@@ -196,13 +198,13 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     name: 'College of Arts and Letters',
     type: 'College',
     summary:
-      'Cultivates critical thinkers, communicators, performers, and creative storytellers grounded in humanities.',
+      'Restructured into the Institute of Arts and Design (IAD) and CLASS. Cultivates critical thinkers, communicators, performers, and creative storytellers grounded in humanities.',
     programs: [
       'BA Communication and Service Management',
       'BA Multimedia Arts',
       'Theater & Performing Arts',
     ],
-    url: 'https://www.umak.edu.ph/?p=870',
+    url: 'https://www.umak.edu.ph/academics/college/iad/',
     email: 'cal@umak.edu.ph',
     building: 'Academic Building II',
   },
@@ -212,12 +214,13 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     name: 'College of Allied Health Studies',
     type: 'College',
     summary:
-      'Prepares compassionate healthcare professionals through clinical training and community health immersion.',
+      'Restructured into UMak’s specialized health institutes (IoN, IoP, and IIHS), preparing compassionate healthcare professionals through clinical training and community health immersion.',
     programs: [
       'BS Radiologic Technology',
       'BS Pharmacy',
       'Allied Health Sciences Foundations',
     ],
+    url: 'https://www.umak.edu.ph/admissions/programofferings/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -234,7 +237,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Professional Certificate Courses',
     ],
     logoUrl: '/college-logos/ccaps.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/ccaps/',
     building: 'Administration Building',
   },
   {
@@ -250,7 +253,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Bar Preparation & Legal Aid Clinic',
     ],
     logoUrl: '/college-logos/sol.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/school-of-law/',
     building: 'Health & Physical Science Building (HPSB · 5F)',
   },
   {
@@ -266,7 +269,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'BS Management Accounting',
     ],
     logoUrl: '/college-logos/ioa.png',
-    url: 'https://www.umak.edu.ph/?p=7419',
+    url: 'https://www.umak.edu.ph/academics/college/accountancy/',
     email: 'ioa@umak.edu.ph',
     building: 'Academic Building I',
   },
@@ -285,7 +288,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Associate in Customer Service Communication',
     ],
     logoUrl: '/college-logos/iad.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/iad/',
     building: 'Academic Building II',
   },
   {
@@ -298,7 +301,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Trains globally competitive nurses through simulation labs and hospital clinical rotations.',
     programs: ['BS Nursing'],
     logoUrl: '/college-logos/ion.png',
-    url: 'https://www.umak.edu.ph/?p=2185',
+    url: 'https://www.umak.edu.ph/academics/college/ion/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -311,6 +314,8 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Focuses on pharmaceutical sciences, clinical dispensing, and community medication safety.',
     programs: ['BS Pharmacy'],
     logoUrl: '/college-logos/iop.png',
+    url: 'https://www.umak.edu.ph/academics/college/iop/',
+    email: 'iop@umak.edu.ph',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -323,6 +328,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Specializes in medical imaging technology, radiation safety, and diagnostic healthcare support.',
     programs: ['BS Radiologic Technology'],
     logoUrl: '/college-logos/iihs.png',
+    url: 'https://www.umak.edu.ph/academics/college/iihs/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -337,6 +343,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Technical-Vocational Diploma Tracks',
       'Industry Competency Certifications',
     ],
+    url: 'https://www.umak.edu.ph/academics/college/itest/',
     building: 'Technical Skills Annex',
   },
   {
@@ -352,7 +359,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'NSTP — Literacy Training Service (LTS)',
       'NSTP — Reserve Officers’ Training Corps (ROTC)',
     ],
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/isdnb/',
     building: 'Academic Building',
   },
   {
@@ -369,7 +376,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Diploma in Emergency Medical Services (Paramedicine)',
     ],
     logoUrl: '/college-logos/idem.png',
-    url: 'https://www.umak.edu.ph/academics/colleges/',
+    url: 'https://www.umak.edu.ph/academics/college/idem/',
     building: 'Health & Physical Science Building (HPSB)',
   },
   {
@@ -386,7 +393,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
       'Technical-Vocational-Livelihood Track',
     ],
     logoUrl: '/college-logos/hsu.png',
-    url: 'https://umak.edu.ph/olca/home/',
+    url: 'https://www.umak.edu.ph/academics/college/cite/hsu/',
     building: 'HSU Campus Wing',
   },
 ];

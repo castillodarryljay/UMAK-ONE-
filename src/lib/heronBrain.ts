@@ -941,8 +941,8 @@ const TRAINED_INTENTS: TrainedIntent[] = [
       const list = CAMPUS_UNITS.map((u) => `- **${u.acronym}** — ${u.name} (${u.building})`).join('\n');
       return {
         text: isFil
-          ? `**Mga Kolehiyo at Instituto sa UMak:**\n${list}\n\nI-type lang ang pangalan o acronym ng kolehiyo (hal. **CCS**, **IoN**, **IoA**, **CBFS**, **CAL**, **HSU**) para makita ang mga kurso nito! Tingnan din ang [Program Offerings](${CAMPUS_INFO.websiteUrl}).`
-          : `**University of Makati Colleges & Institutes:**\n${list}\n\nAsk me about any specific college or acronym (e.g., **CCS**, **IoN**, **IoA**, **CBFS**, **CAL**, **HSU**) to see its programs and location, or browse [UMak Program Offerings](${CAMPUS_INFO.websiteUrl}).`,
+          ? `**Mga Kolehiyo at Instituto sa UMak:**\n${list}\n\nI-type lang ang pangalan o acronym ng kolehiyo (hal. **CCIS**, **COS**, **SOL**, **IoN**, **IoA**, **CBFS**, **HSU**) para makita ang mga kurso nito! Tingnan din ang [Program Offerings](${CAMPUS_INFO.programOfferingsUrl}).`
+          : `**University of Makati Colleges & Institutes:**\n${list}\n\nAsk me about any specific college or acronym (e.g., **CCIS**, **COS**, **SOL**, **IoN**, **IoA**, **CBFS**, **HSU**) to see its programs and location, or browse [UMak Program Offerings](${CAMPUS_INFO.programOfferingsUrl}).`,
         followUps: ['Tell me about CCS', 'Tell me about Institute of Nursing (IoN)', 'Tell me about CBFS'],
       };
     },

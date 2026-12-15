@@ -426,13 +426,17 @@ export const UMAK_LINKS: UmakLink[] = [
   },
   {
     id: 'filpass-programs',
-    title: 'Verify Documents (FilPass) & Program Offerings',
+    title: 'Program Offerings & Verify Documents (FilPass)',
     description:
-      'Verify official UMak digital credentials via FilPass and browse degree program offerings.',
-    url: 'https://www.umak.edu.ph/',
+      'Browse official UMak college degree program offerings and verify digital credentials via FilPass.',
+    url: 'https://www.umak.edu.ph/admissions/programofferings/',
     category: 'Admissions',
     icon: 'ShieldCheck',
     verified: true,
+    extraLinks: [
+      { label: 'UMak Colleges & Institutes', url: 'https://www.umak.edu.ph/academics/college/' },
+      { label: 'UMak Homepage (FilPass)', url: 'https://www.umak.edu.ph/' },
+    ],
   },
 
   // ========================
