@@ -515,6 +515,23 @@ export const UMAK_LINKS: UmakLink[] = [
     hours: 'Mon–Fri, 8:00 AM–5:00 PM',
   },
   {
+    id: 'office-campus-map',
+    title: 'UMak Campus Map',
+    description:
+      'Official University of Makati campus map showing buildings, floors, laboratories, offices, and facilities.',
+    url: 'https://www.umak.edu.ph/about/campus-map/',
+    category: 'Offices',
+    icon: 'MapPin',
+    verified: true,
+    hours: 'Mon–Fri, 8:00 AM–5:00 PM',
+    steps: [
+      'Open the official UMak Campus Map page on umak.edu.ph to view buildings, floors, and room allocations.',
+    ],
+    extraLinks: [
+      { label: 'Visit UMak Directory', url: 'https://www.umak.edu.ph/about/visitumak/' },
+    ],
+  },
+  {
     id: 'office-visit',
     title: 'Visit UMak & Campus Directory',
     description:
@@ -524,6 +541,9 @@ export const UMAK_LINKS: UmakLink[] = [
     icon: 'MapPin',
     verified: true,
     hours: 'Mon–Fri, 8:00 AM–5:00 PM',
+    extraLinks: [
+      { label: 'Official Campus Map', url: 'https://www.umak.edu.ph/about/campus-map/' },
+    ],
   },
   {
     id: 'office-president',

@@ -8,6 +8,7 @@ import {
   GraduationCap,
   MagnifyingGlass,
   MapPin,
+  MapTrifold,
   NavigationArrow,
   PhoneCall,
 } from '@phosphor-icons/react';
@@ -122,6 +123,16 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
               >
                 <NavigationArrow className="h-4.5 w-4.5" weight="fill" aria-hidden="true" />
                 <span>{t.getDirections}</span>
+              </a>
+              <a
+                href={CAMPUS_INFO.campusMapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-white/14 px-4 py-2.5 text-sm font-semibold text-white border border-white/15 hover:bg-white/20 active:scale-[0.97] transition whitespace-nowrap"
+              >
+                <MapTrifold className="h-4.5 w-4.5 text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                <span>Campus Map</span>
+                <ArrowSquareOut className="h-4 w-4" weight="bold" aria-hidden="true" />
               </a>
               <a
                 href={CAMPUS_INFO.directoryUrl}

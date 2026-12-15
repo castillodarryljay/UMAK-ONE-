@@ -35,6 +35,7 @@ export const CAMPUS_INFO = {
     'https://www.google.com/maps/search/?api=1&query=University+of+Makati+J.P.+Rizal+Extension+West+Rembo+Taguig',
   websiteUrl: 'https://www.umak.edu.ph/',
   directoryUrl: 'https://www.umak.edu.ph/about/visitumak/',
+  campusMapUrl: 'https://www.umak.edu.ph/about/campus-map/',
 };
 
 export const CAMPUS_UNITS: CampusUnit[] = [
@@ -250,7 +251,7 @@ export const CAMPUS_UNITS: CampusUnit[] = [
     ],
     logoUrl: '/college-logos/sol.png',
     url: 'https://www.umak.edu.ph/academics/colleges/',
-    building: 'School of Law Wing, Academic Building',
+    building: 'Health & Physical Science Building (HPSB · 5F)',
   },
   {
     id: 'ioa',
