@@ -10,6 +10,7 @@ import {
   WifiSlash,
 } from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
+import { getAskHeronMoodPose } from '../data/mascot';
 import type { NewsItem } from '../data/news';
 import {
   answerWithHeronBrain,
@@ -20,7 +21,7 @@ import {
   tokenizeHeronInline,
 } from '../lib/heronMessageParser';
 import { BottomSheet } from './BottomSheet';
-import { HeronBadgeSvg } from './ServiceIcon';
+import { HeronAvatar, HeronMascot } from './HeronMascot';
 
 interface ChatMessage {
   id: string;
@@ -181,8 +182,9 @@ const HeronChatBubble = React.memo<{
               )}
             </>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-300">
-              Thinking...
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-200">
+              <HeronAvatar pose="thinking" size="xs" />
+              <span>Heron is thinking...</span>
             </span>
           )
         ) : (
@@ -359,6 +361,16 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     .reverse()
     .find((m) => m.role === 'assistant' && m.followUps && m.followUps.length > 0);
 
+  const latestAnyAssistantMsg = [...messages]
+    .reverse()
+    .find((m) => m.role === 'assistant' && m.content.trim().length > 0);
+
+  const currentHeronPose = getAskHeronMoodPose({
+    isStreaming,
+    messageCount: messages.length,
+    lastText: latestAnyAssistantMsg?.content,
+  });
+
   return (
     <BottomSheet
       open={open}
@@ -397,15 +409,42 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
           <span>Offline mode active — Heron&apos;s trained UMak knowledge base still works!</span>
         </div>
       )}
+      {messages.length > 0 && (
+        <div className="mb-3 flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-white/10">
+          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/20 pl-1 pr-3 py-1">
+            <HeronAvatar pose={currentHeronPose} size="xs" />
+            <span className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FEF08A]">
+              {isStreaming ? 'Heron is thinking...' : 'Heron is ready to help'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              stopStreamingTimer();
+              pendingFinalRef.current = null;
+              setStreamingId(null);
+              setMessages([]);
+            }}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <Trash className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+            Clear chat
+          </button>
+        </div>
+      )}
       <div
         ref={scrollRef}
         className="space-y-4 min-h-[260px] max-h-[50dvh] overflow-y-auto overscroll-contain pr-1"
       >
         {messages.length === 0 ? (
           <div className="space-y-4 py-1">
-            <div className="flex items-start gap-3 rounded-2xl bg-blue-50/75 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-400/20 p-4">
-              <HeronBadgeSvg className="h-10 w-10 shrink-0 rounded-xl" />
-              <div>
+            <div className="flex items-center gap-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-500/12 border border-blue-200/70 dark:border-blue-400/20 p-4">
+              <HeronMascot
+                pose="wave-hello"
+                eager
+                className="h-24 w-20 sm:h-28 sm:w-24 shrink-0"
+              />
+              <div className="min-w-0">
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
                   Aim High, Heron!
                 </p>
@@ -438,21 +477,6 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  stopStreamingTimer();
-                  pendingFinalRef.current = null;
-                  setStreamingId(null);
-                  setMessages([]);
-                }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <Trash className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
-                Clear chat
-              </button>
-            </div>
             {messages.map((msg) => (
               <HeronChatBubble
                 key={msg.id}

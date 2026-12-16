@@ -26,6 +26,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { CollegeLogoBadge } from '../components/CollegeLogoBadge';
 import { DigitalIdCard } from '../components/DigitalIdCard';
+import { HeronMascot, HeronMascotGallery } from '../components/HeronMascot';
 import { InstallCard } from '../components/InstallCard';
 import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
@@ -903,15 +904,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         }
       >
         <form id="feedback-form" onSubmit={handleFeedbackSubmit} className="space-y-4">
-          <div className="rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            For official UMak email or portal password resets, contact the Information Technology Center at{' '}
-            <a
-              href="mailto:itc_support@umak.edu.ph"
-              className="font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline"
-            >
-              itc_support@umak.edu.ph
-            </a>
-            .
+          <div className="flex items-center gap-3 rounded-2xl bg-slate-50 dark:bg-white/5 p-3.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <HeronMascot
+              pose="typing-laptop"
+              decorative
+              className="h-14 w-16 shrink-0"
+            />
+            <p className="min-w-0">
+              For official UMak email or portal password resets, contact the Information Technology Center at{' '}
+              <a
+                href="mailto:itc_support@umak.edu.ph"
+                className="font-semibold text-[#1D4ED8] dark:text-[#FACC15] underline"
+              >
+                itc_support@umak.edu.ph
+              </a>
+              .
+            </p>
           </div>
 
           <div>
@@ -969,15 +977,26 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         subtitle={`Aim High, UMak · ${APP_CREATOR.version}`}
       >
         <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          <div className="flex items-center gap-3.5">
-            <HeronBadgeSvg className="h-14 w-14 rounded-2xl shrink-0" />
-            <div>
-              <p className="text-base font-bold text-slate-900 dark:text-white">UMak One</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Progressive Web App · Firebase Cloud Sync &amp; Offline Ready
-              </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <HeronBadgeSvg className="h-14 w-14 rounded-2xl shrink-0" />
+              <div className="min-w-0">
+                <p className="text-base font-bold text-slate-900 dark:text-white">UMak One</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Progressive Web App · Firebase Cloud Sync &amp; Offline Ready
+                </p>
+              </div>
             </div>
+            <HeronMascot
+              pose="love-heart-hands"
+              eager
+              decorative
+              className="h-16 w-14 shrink-0"
+            />
           </div>
+
+          {/* Interactive 24-Pose UMak Heron Mascot Pack */}
+          <HeronMascotGallery />
 
           {/* Creator Spotlight Card: SHIRO */}
           <div

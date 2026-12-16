@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { DeviceMobile, DownloadSimple, Export, PlusSquare } from '@phosphor-icons/react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BottomSheet } from './BottomSheet';
+import { HeronMascot } from './HeronMascot';
 import { HeronBadgeSvg } from './ServiceIcon';
 
 interface InstallCardProps {
@@ -128,14 +129,21 @@ export const InstallCard: React.FC<InstallCardProps> = ({
         }
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-3.5 rounded-2xl bg-[#0B1F4B] p-4 text-white">
-            <HeronBadgeSvg className="h-12 w-12 shrink-0 rounded-2xl" />
-            <div>
-              <p className="text-sm font-bold">UMak One PWA</p>
-              <p className="text-xs text-blue-100/85">
-                Full-screen standalone experience with offline Digital ID & shortcuts.
-              </p>
+          <div className="flex items-center justify-between gap-3.5 rounded-2xl bg-[#0B1F4B] p-4 text-white">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <HeronBadgeSvg className="h-12 w-12 shrink-0 rounded-2xl" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold">UMak One PWA</p>
+                <p className="text-xs text-blue-100/85">
+                  Full-screen standalone experience with offline Digital ID & shortcuts.
+                </p>
+              </div>
             </div>
+            <HeronMascot
+              pose="using-phone"
+              decorative
+              className="h-16 w-14 shrink-0"
+            />
           </div>
 
           <div className="space-y-3">

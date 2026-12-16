@@ -1,8 +1,9 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowsClockwise, CloudWarning, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, X } from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
 import { formatLastSavedTime } from '../lib/umakSiteHealth';
+import { HeronAvatar } from './HeronMascot';
 
 interface MaintenanceBannerProps {
   visible: boolean;
@@ -39,11 +40,7 @@ export const MaintenanceBanner: React.FC<MaintenanceBannerProps> = ({
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CloudWarning
-                className="h-4 w-4 shrink-0 text-amber-600 dark:text-[#FACC15] mt-0.5 sm:mt-0"
-                weight="fill"
-                aria-hidden="true"
-              />
+              <HeronAvatar pose="rainy-day-umbrella" size="xs" />
               <p className="text-xs leading-snug font-medium text-amber-950 dark:text-amber-100">
                 <span className="font-bold">{m.bannerLead}</span>
                 {' — '}

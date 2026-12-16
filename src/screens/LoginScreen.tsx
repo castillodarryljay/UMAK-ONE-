@@ -11,6 +11,7 @@ import {
   WifiSlash,
   X,
 } from '@phosphor-icons/react';
+import { HeronMascot } from '../components/HeronMascot';
 import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
 import { APP_CREATOR, type LegalDocTab } from '../data/legal';
@@ -93,31 +94,47 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       >
         <div className="mx-auto lg:mx-0 w-full max-w-md lg:max-w-lg">
           {/* Compact Mobile & Desktop Brand Bar */}
-          <div className="flex items-center gap-3">
-            <HeronBadgeSvg className="h-10 w-10 sm:h-11 sm:w-11 lg:h-14 lg:w-14 shrink-0 rounded-xl lg:rounded-2xl shadow-md" />
-            <div className="min-w-0">
-              <p className="text-[10.5px] lg:text-xs font-semibold tracking-widest text-[#FEF08A] uppercase leading-none">
-                Aim High, UMak
-              </p>
-              <p className="mt-0.5 text-lg lg:text-xl font-extrabold tracking-tight leading-tight">
-                UMak One
-              </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <HeronBadgeSvg className="h-10 w-10 sm:h-11 sm:w-11 lg:h-14 lg:w-14 shrink-0 rounded-xl lg:rounded-2xl shadow-md" />
+              <div className="min-w-0">
+                <p className="text-[10.5px] lg:text-xs font-semibold tracking-widest text-[#FEF08A] uppercase leading-none">
+                  Aim High, UMak
+                </p>
+                <p className="mt-0.5 text-lg lg:text-xl font-extrabold tracking-tight leading-tight">
+                  UMak One
+                </p>
+              </div>
             </div>
+            <HeronMascot
+              pose="wave-hello"
+              eager
+              className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 lg:hidden drop-shadow-[0_10px_18px_rgba(6,14,33,0.45)]"
+            />
           </div>
 
           {/* Mobile/Tablet concise subline (keeps header sleek and compact) */}
-          <p className="mt-3 text-xs sm:text-sm text-blue-100/90 leading-relaxed lg:hidden">
+          <p className="mt-2.5 text-xs sm:text-sm text-blue-100/90 leading-relaxed lg:hidden">
             Connect your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google account for TBL Hub, UMak Email, and cloud-synced portals.
           </p>
 
           {/* Desktop Rich Hero Copy & Highlights */}
           <div className="hidden lg:block">
-            <h2 className="mt-9 text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight text-balance">
-              Your University of Makati companion, synced everywhere
-            </h2>
-            <p className="mt-3 text-sm xl:text-base text-blue-100/90 leading-relaxed">
-              Sign in with your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google Workspace account to connect TBL Hub, UMak Email, cloud-synced favorites, and your offline QR Digital ID.
-            </p>
+            <div className="mt-7 flex items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight text-balance">
+                  Your University of Makati companion, synced everywhere
+                </h2>
+                <p className="mt-3 text-sm xl:text-base text-blue-100/90 leading-relaxed">
+                  Sign in with your <strong className="text-[#FEF08A]">@umak.edu.ph</strong> Google Workspace account to connect TBL Hub, UMak Email, cloud-synced favorites, and your offline QR Digital ID.
+                </p>
+              </div>
+              <HeronMascot
+                pose="wave-hello"
+                eager
+                className="h-36 w-32 xl:h-44 xl:w-36 shrink-0 drop-shadow-[0_14px_26px_rgba(6,14,33,0.45)]"
+              />
+            </div>
 
             <div className="grid grid-cols-1 gap-3 mt-8">
               {[

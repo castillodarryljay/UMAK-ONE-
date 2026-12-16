@@ -1,7 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowSquareOut, ArrowsClockwise, WifiSlash } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
+import { HeronMascot } from '../components/HeronMascot';
 import { COPY } from '../data/i18n';
+import { getNewsCategoryMascotPose } from '../data/mascot';
 import { NEWS_SOURCES, type NewsCategory, type NewsItem } from '../data/news';
 import { useUmakStore } from '../lib/store';
 import {
@@ -173,7 +175,12 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
             </div>
           </div>
         ) : filteredNews.length === 0 ? (
-          <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-10 text-center">
+          <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-8 sm:p-10 text-center">
+            <HeronMascot
+              pose="surprised-shocked"
+              decorative
+              className="mx-auto h-28 w-28 mb-2"
+            />
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
               No advisories in {selectedFilter}
             </p>
@@ -193,25 +200,32 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                 href={featuredItem.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block rounded-3xl p-5 sm:p-6 text-white shadow-lg border border-white/10 hover:brightness-105 active:scale-[0.99] transition"
+                className="flex items-center justify-between gap-4 rounded-3xl p-5 sm:p-6 text-white shadow-lg border border-white/10 hover:brightness-105 active:scale-[0.99] transition"
                 style={{
                   background:
                     'radial-gradient(circle at 86% 14%, rgba(250, 204, 21, 0.28), transparent 42%), linear-gradient(135deg, #0B1F4B 0%, #17388A 55%, #1D4ED8 100%)',
                 }}
               >
-                <p className="text-xs font-semibold text-[#FEF08A]">
-                  Featured · {featuredItem.category} · {featuredItem.date} · {featuredItem.readTime}
-                </p>
-                <h2 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight leading-snug text-balance">
-                  {featuredItem.title}
-                </h2>
-                <p className="mt-2.5 text-sm text-blue-100/90 leading-relaxed max-w-3xl">
-                  {featuredItem.summary}
-                </p>
-                <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#FACC15]">
-                  <span>{t.readOfficial}</span>
-                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[#FEF08A]">
+                    Featured · {featuredItem.category} · {featuredItem.date} · {featuredItem.readTime}
+                  </p>
+                  <h2 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight leading-snug text-balance">
+                    {featuredItem.title}
+                  </h2>
+                  <p className="mt-2.5 text-sm text-blue-100/90 leading-relaxed max-w-3xl">
+                    {featuredItem.summary}
+                  </p>
+                  <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#FACC15]">
+                    <span>{t.readOfficial}</span>
+                    <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                  </div>
                 </div>
+                <HeronMascot
+                  pose={getNewsCategoryMascotPose(selectedFilter)}
+                  eager
+                  className="hidden sm:block h-32 w-28 md:h-36 md:w-32 shrink-0 drop-shadow-[0_14px_24px_rgba(6,14,33,0.45)]"
+                />
               </a>
             )}
 

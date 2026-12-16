@@ -4,21 +4,21 @@ import {
   ArrowSquareOut,
   Bell,
   CaretRight,
-  Clock,
   CloudWarning,
   MagnifyingGlass,
   SealCheck,
   ShieldCheck,
   SignIn,
-  Star,
 } from '@phosphor-icons/react';
 import { DigitalIdCard } from '../components/DigitalIdCard';
+import { HeronMascot } from '../components/HeronMascot';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
 import { VirtualIdScannerSheet } from '../components/VirtualIdScannerSheet';
 import { COPY } from '../data/i18n';
 import { getLinkById, type UmakLink } from '../data/links';
+import { getGreetingMascotPose } from '../data/mascot';
 import type { AppNotification, NewsItem } from '../data/news';
 import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
 import { useUmakStore, type TabKey } from '../lib/store';
@@ -133,7 +133,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [idStudioOpen, setIdStudioOpen] = useState(false);
 
   const t = COPY[language].home;
-  const greeting = getTimeGreeting(new Date().getHours(), language);
+  const currentHour = new Date().getHours();
+  const greeting = getTimeGreeting(currentHour, language);
+  const greetingPose = getGreetingMascotPose(currentHour);
   const scanStatus = useScanToPayStatus();
   const unreadCount = notifications.filter((n) => n.unread).length;
 
@@ -273,13 +275,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-1 ${
                     scanStatus.isOpen
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                      : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-[#FACC15]'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15'
+                      : 'bg-amber-50 dark:bg-amber-400/15'
                   }`}
                 >
-                  <Clock className="h-5 w-5" weight="duotone" aria-hidden="true" />
+                  <HeronMascot
+                    pose={scanStatus.isOpen ? 'scan-qr-phone' : 'coffee-break'}
+                    eager
+                    decorative
+                    className="h-10 w-10"
+                  />
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -489,7 +496,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               {favoriteLinks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 p-5 text-center">
-                  <Star className="mx-auto h-6 w-6 text-slate-400" weight="duotone" aria-hidden="true" />
+                  <HeronMascot
+                    pose="love-heart-hands"
+                    decorative
+                    className="mx-auto h-20 w-20"
+                  />
                   <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
                     {t.emptyFavorites}
                   </p>
@@ -551,9 +562,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
               </div>
               {recentLinks.length === 0 ? (
-                <p className="rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/70 dark:border-white/10 px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
-                  {t.emptyRecents}
-                </p>
+                <div className="flex items-center gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/70 dark:border-white/10 px-4 py-3.5">
+                  <HeronMascot
+                    pose={greetingPose}
+                    decorative
+                    className="h-14 w-12 shrink-0"
+                  />
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {t.emptyRecents}
+                  </p>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {recentLinks.slice(0, 4).map((link) => (

@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { FormsHubPanel } from '../components/FormsHubPanel';
+import { HeronMascot } from '../components/HeronMascot';
 import { ServiceIconTile } from '../components/ServiceIcon';
 import { COPY } from '../data/i18n';
 import {
@@ -190,7 +191,12 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
             formsRefreshVersion={formsRefreshVersion}
           />
         ) : filteredLinks.length === 0 ? (
-          <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-10 text-center">
+          <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-8 sm:p-10 text-center">
+            <HeronMascot
+              pose="searching-magnifying-glass"
+              decorative
+              className="mx-auto h-28 w-28 mb-2"
+            />
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
               No matching items in {selectedCategory}
             </p>

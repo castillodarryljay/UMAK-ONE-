@@ -48,6 +48,7 @@ import {
 } from '../lib/umakFormsSync';
 import type { UmakSiteStatusKind } from '../lib/umakSiteHealth';
 import { FormDownloadSheet } from './FormDownloadSheet';
+import { HeronMascot } from './HeronMascot';
 
 const FORMS_CACHE_KEY = 'umak-one-forms-cache-v1';
 
@@ -323,19 +324,26 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
     <div className="space-y-5" data-testid="forms-hub-panel">
       {/* Official UMak Forms Banner */}
       <section className="rounded-3xl bg-gradient-to-br from-[#0B1F4B] via-[#17388A] to-[#1D4ED8] text-white p-5 shadow-md border border-white/10">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-[#FACC15]">
-              <SealCheck className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
-              <span>{UMAK_DOWNLOADABLE_FORMS.length} Official UMak Forms</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <HeronMascot
+              pose="checklist-clipboard"
+              eager
+              className="hidden sm:block h-24 w-20 shrink-0 drop-shadow-[0_10px_20px_rgba(6,14,33,0.42)]"
+            />
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-[#FACC15]">
+                <SealCheck className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
+                <span>{UMAK_DOWNLOADABLE_FORMS.length} Official UMak Forms</span>
+              </div>
+              <h2 className="mt-2.5 text-lg sm:text-xl font-extrabold tracking-tight">
+                UMak Downloadable Forms Hub
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-blue-100/90 leading-relaxed max-w-2xl">
+                Complete Clinic, Registrar, Accounting, and Center for Linkages &amp; Placement (CLP)
+                OJT / Internship forms directly synced with official umak.edu.ph pages.
+              </p>
             </div>
-            <h2 className="mt-2.5 text-lg sm:text-xl font-extrabold tracking-tight">
-              UMak Downloadable Forms Hub
-            </h2>
-            <p className="mt-1 text-xs sm:text-sm text-blue-100/90 leading-relaxed max-w-2xl">
-              Complete Clinic, Registrar, Accounting, and Center for Linkages &amp; Placement (CLP)
-              OJT / Internship forms directly synced with official umak.edu.ph pages.
-            </p>
           </div>
 
           <button

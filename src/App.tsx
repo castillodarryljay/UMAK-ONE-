@@ -1,12 +1,13 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
-import { Sparkle, WifiSlash } from '@phosphor-icons/react';
+import { WifiSlash } from '@phosphor-icons/react';
 import { AskHeronSheet } from './components/AskHeronSheet';
 import { BottomTabBar } from './components/BottomTabBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { HeronAvatar, HeronMascot } from './components/HeronMascot';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { HeronBadgeSvg } from './components/ServiceIcon';
 import { ServiceDetailSheet } from './components/ServiceDetailSheet';
@@ -547,9 +548,16 @@ function AppContent() {
           transition={{ type: 'spring', stiffness: 280, damping: 22 }}
           className="flex flex-col items-center text-center"
         >
-          <HeronBadgeSvg className="h-24 w-24 rounded-3xl shadow-2xl" />
-          <h1 className="mt-5 text-3xl font-extrabold tracking-tight">UMak One</h1>
-          <p className="mt-1 text-xs font-semibold tracking-widest text-[#FACC15] uppercase">
+          <HeronMascot
+            pose="wave-hello"
+            eager
+            className="h-36 w-36 drop-shadow-[0_18px_28px_rgba(6,14,33,0.45)]"
+          />
+          <div className="mt-4 flex items-center gap-2.5">
+            <HeronBadgeSvg className="h-9 w-9 rounded-xl shadow-lg" />
+            <h1 className="text-3xl font-extrabold tracking-tight">UMak One</h1>
+          </div>
+          <p className="mt-1.5 text-xs font-semibold tracking-widest text-[#FACC15] uppercase">
             Aim High, UMak
           </p>
         </motion.div>
@@ -746,11 +754,9 @@ function AppContent() {
         type="button"
         onClick={() => setHeronOpen(true)}
         aria-label="Open Ask Heron AI assistant"
-        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[46px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2.5 pr-3.5 sm:pl-3.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/40 hover:brightness-110 active:scale-[0.95] transition transform-gpu cursor-pointer"
+        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[48px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2 pr-3.5 sm:pl-2.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/45 hover:brightness-110 active:scale-[0.95] transition transform-gpu cursor-pointer"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FACC15] text-[#0B1F4B]">
-          <Sparkle className="h-4 w-4" weight="fill" aria-hidden="true" />
-        </span>
+        <HeronAvatar pose="wave-hello" size="xs" />
         <span className="text-xs font-bold tracking-tight whitespace-nowrap">
           {copy.heron.title}
         </span>

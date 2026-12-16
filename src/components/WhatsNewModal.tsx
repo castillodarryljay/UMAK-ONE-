@@ -7,6 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import type { AppUpdateRecord } from '../data/updates';
 import { BottomSheet } from './BottomSheet';
+import { HeronMascot } from './HeronMascot';
 
 interface WhatsNewModalProps {
   open: boolean;
@@ -47,27 +48,34 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       <div className="space-y-4">
         {/* Highlight Hero Banner for Latest Release */}
         <div
-          className="rounded-3xl p-4.5 text-white border border-white/15 shadow-md space-y-2.5"
+          className="rounded-3xl p-4.5 text-white border border-white/15 shadow-md flex items-center justify-between gap-3.5"
           style={{
             background:
               'radial-gradient(circle at 88% 15%, rgba(250, 204, 21, 0.28), transparent 46%), linear-gradient(135deg, #0B1F4B 0%, #17388A 58%, #1D4ED8 100%)',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FACC15] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0B1F4B]">
-              <Sparkle className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
-              New Update · {latest.version}
-            </span>
-            <span className="text-[11px] font-semibold text-blue-100/90">
-              {latest.dateLabel}
-            </span>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FACC15] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0B1F4B]">
+                <Sparkle className="h-3.5 w-3.5" weight="fill" aria-hidden="true" />
+                New Update · {latest.version}
+              </span>
+              <span className="text-[11px] font-semibold text-blue-100/90">
+                {latest.dateLabel}
+              </span>
+            </div>
+            <h3 className="text-lg font-extrabold tracking-tight leading-snug">
+              {latest.title}
+            </h3>
+            <p className="text-xs text-blue-100/95 leading-relaxed">
+              {latest.summary}
+            </p>
           </div>
-          <h3 className="text-lg font-extrabold tracking-tight leading-snug">
-            {latest.title}
-          </h3>
-          <p className="text-xs text-blue-100/95 leading-relaxed">
-            {latest.summary}
-          </p>
+          <HeronMascot
+            pose="cheering-wings-up"
+            eager
+            className="h-24 w-24 shrink-0 drop-shadow-[0_12px_20px_rgba(6,14,33,0.45)]"
+          />
         </div>
 
         {/* Feature & Fix Bullet List */}

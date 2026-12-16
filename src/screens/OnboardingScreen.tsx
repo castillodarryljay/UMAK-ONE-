@@ -1,30 +1,38 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Compass, MagnifyingGlass, Sparkle } from '@phosphor-icons/react';
+import { ArrowRight } from '@phosphor-icons/react';
+import { HeronMascot } from '../components/HeronMascot';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
+import type { HeronPose } from '../data/mascot';
 
 interface OnboardingScreenProps {
   onComplete: () => void;
 }
 
-const SLIDES = [
+const SLIDES: Array<{
+  id: string;
+  pose: HeronPose;
+  title: string;
+  body: string;
+  accent: string;
+}> = [
   {
     id: 'everything',
-    icon: Compass,
+    pose: 'holding-id-card',
     title: 'Everything UMak',
     body: 'Access OLEA, Scan to Pay, OLROG, TBL Hub, downloadable forms, and your wallet Digital ID in one fast student companion.',
     accent: 'from-[#0B1F4B] via-[#163787] to-[#1D4ED8]',
   },
   {
     id: 'search',
-    icon: MagnifyingGlass,
+    pose: 'searching-magnifying-glass',
     title: 'Search anything',
     body: 'Jump straight to any portal, college, Registrar office, or campus form in seconds — even when your connection drops.',
     accent: 'from-[#0B1F4B] via-[#1E3A8A] to-[#2563EB]',
   },
   {
     id: 'heron',
-    icon: Sparkle,
+    pose: 'presenting-pointing',
     title: 'Ask Heron',
     body: 'Have a question about enrollment credentials, Scan to Pay hours, or forms? Chat with Heron for grounded answers with direct links.',
     accent: 'from-[#0B1F4B] via-[#1D4ED8] to-[#1E40AF]',
@@ -34,7 +42,6 @@ const SLIDES = [
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
   const [index, setIndex] = useState(0);
   const slide = SLIDES[index];
-  const Icon = slide.icon;
   const isLast = index === SLIDES.length - 1;
 
   return (
@@ -71,10 +78,20 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             className="flex flex-col items-center"
           >
-            <div className="mb-8 flex h-28 w-28 items-center justify-center rounded-[30px] bg-white/12 backdrop-blur-md border border-white/20 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.45)]">
-              <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FACC15] text-[#0B1F4B] shadow-inner">
-                <Icon className="h-11 w-11" weight="duotone" aria-hidden="true" />
-              </div>
+            <div className="relative mb-7 flex h-48 w-48 sm:h-56 sm:w-56 items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="absolute inset-4 rounded-full bg-[#FACC15]/20 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-3 rounded-[36px] bg-white/10 border border-white/18 backdrop-blur-sm shadow-[0_20px_48px_-14px_rgba(0,0,0,0.45)]"
+              />
+              <HeronMascot
+                pose={slide.pose}
+                eager
+                className="relative z-10 h-44 w-44 sm:h-52 sm:w-52 drop-shadow-[0_14px_24px_rgba(6,14,33,0.45)]"
+              />
             </div>
 
             <p className="text-xs font-semibold tracking-widest text-[#FEF08A] uppercase">

@@ -15,6 +15,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { CollegeLogoBadge } from '../components/CollegeLogoBadge';
+import { HeronMascot } from '../components/HeronMascot';
 import {
   CAMPUS_INFO,
   CAMPUS_OFFICES,
@@ -97,21 +98,28 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
           }}
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5 min-w-0">
-              <p className="text-xs font-semibold tracking-wider text-[#FEF08A] uppercase">
-                {t.addressHeading} · {CAMPUS_INFO.motto}
-              </p>
-              <h2 id="campus-address-heading" className="text-xl font-extrabold tracking-tight">
-                {CAMPUS_INFO.name}
-              </h2>
-              <p className="flex items-start gap-2 text-sm text-blue-100">
-                <MapPin className="h-4.5 w-4.5 shrink-0 mt-0.5 text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                <span>{CAMPUS_INFO.address}</span>
-              </p>
-              <p className="flex items-center gap-2 text-xs text-blue-100/85">
-                <Clock className="h-4 w-4 shrink-0 text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                <span>Office Hours: {CAMPUS_INFO.hours}</span>
-              </p>
+            <div className="flex items-center gap-4 min-w-0">
+              <HeronMascot
+                pose="lost-reading-map"
+                eager
+                className="h-24 w-20 sm:h-28 sm:w-24 shrink-0 drop-shadow-[0_12px_20px_rgba(6,14,33,0.42)]"
+              />
+              <div className="space-y-1.5 min-w-0">
+                <p className="text-xs font-semibold tracking-wider text-[#FEF08A] uppercase">
+                  {t.addressHeading} · {CAMPUS_INFO.motto}
+                </p>
+                <h2 id="campus-address-heading" className="text-xl font-extrabold tracking-tight">
+                  {CAMPUS_INFO.name}
+                </h2>
+                <p className="flex items-start gap-2 text-sm text-blue-100">
+                  <MapPin className="h-4.5 w-4.5 shrink-0 mt-0.5 text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                  <span>{CAMPUS_INFO.address}</span>
+                </p>
+                <p className="flex items-center gap-2 text-xs text-blue-100/85">
+                  <Clock className="h-4 w-4 shrink-0 text-[#FACC15]" weight="duotone" aria-hidden="true" />
+                  <span>Office Hours: {CAMPUS_INFO.hours}</span>
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2.5 shrink-0">

@@ -17,6 +17,7 @@ import { UMAK_LINKS, type UmakLink } from '../data/links';
 import type { NewsItem } from '../data/news';
 import { searchGlobalResources, type GlobalSearchResult } from '../lib/umakLogic';
 import { CollegeLogoBadge } from './CollegeLogoBadge';
+import { HeronMascot } from './HeronMascot';
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -188,7 +189,12 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             {/* Results */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-2">
               {results.length === 0 ? (
-                <div className="px-6 py-12 text-center">
+                <div className="px-6 py-10 text-center">
+                  <HeronMascot
+                    pose="searching-magnifying-glass"
+                    decorative
+                    className="mx-auto h-28 w-28 mb-2"
+                  />
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     No matching UMak resources
                   </p>

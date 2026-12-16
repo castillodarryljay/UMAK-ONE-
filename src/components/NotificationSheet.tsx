@@ -1,7 +1,8 @@
 import React from 'react';
-import { Bell, CaretRight, Checks } from '@phosphor-icons/react';
+import { CaretRight, Checks } from '@phosphor-icons/react';
 import type { AppNotification } from '../data/news';
 import { BottomSheet } from './BottomSheet';
+import { HeronMascot } from './HeronMascot';
 
 interface NotificationSheetProps {
   open: boolean;
@@ -42,8 +43,12 @@ export const NotificationSheet: React.FC<NotificationSheetProps> = ({
         )}
 
         {notifications.length === 0 ? (
-          <div className="py-10 text-center">
-            <Bell className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" weight="duotone" aria-hidden="true" />
+          <div className="py-8 text-center">
+            <HeronMascot
+              pose="listening-headphones-notes"
+              decorative
+              className="mx-auto h-28 w-28"
+            />
             <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-300">
               No campus alerts right now
             </p>
