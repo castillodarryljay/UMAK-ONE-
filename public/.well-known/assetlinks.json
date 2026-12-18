@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.umakone.twa",
+      "sha256_cert_fingerprints": [
+        "E1:B2:D6:3B:BA:CD:34:E0:19:77:A8:66:F1:E6:44:6A:82:F3:40:62:08:9B:22:E4:7F:80:F3:6A:F1:AC:B7:AE"
+      ]
+    }
+  }
+]

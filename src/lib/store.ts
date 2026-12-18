@@ -12,7 +12,7 @@ import {
   saveAccountDigitalIdVault,
   type StoredDigitalIdVault,
 } from './idVaultStorage';
-import { deriveStudentIdentity } from './umakLogic';
+import { deriveStudentIdentity, type AccountRole } from './umakLogic';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type TabKey = 'home' | 'services' | 'campus' | 'news' | 'profile' | 'admin';
@@ -102,7 +102,7 @@ export interface UmakState {
 
   // Actions
   completeOnboarding: () => void;
-  signIn: (studentNumber: string, studentName?: string) => void;
+  signIn: (studentNumber: string, studentName?: string, role?: AccountRole) => void;
   hydrateFromCloud: (payload: {
     uid: string;
     email: string;
@@ -263,9 +263,9 @@ export const useUmakStore = create<UmakState>()(
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
-      signIn: (studentNumber, studentName) => {
+      signIn: (studentNumber, studentName, role = 'student') => {
         const normalized = studentNumber.trim().toUpperCase();
-        const derived = deriveStudentIdentity(normalized, studentName);
+        const derived = deriveStudentIdentity(normalized, studentName, role);
         const savedVault = loadAccountDigitalIdVault({ studentNumber: normalized });
         const explicitName = studentName?.trim() || '';
 

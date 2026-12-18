@@ -11,7 +11,12 @@ import {
   Newspaper,
   X,
 } from '@phosphor-icons/react';
-import { CAMPUS_OFFICES, CAMPUS_UNITS, type CampusUnit } from '../data/campus';
+import {
+  CAMPUS_OFFICES,
+  CAMPUS_UNITS,
+  type CampusOffice,
+  type CampusUnit,
+} from '../data/campus';
 import { UMAK_DOWNLOADABLE_FORMS, type UmakDownloadableForm } from '../data/forms';
 import { UMAK_LINKS, type UmakLink } from '../data/links';
 import type { NewsItem } from '../data/news';
@@ -26,7 +31,7 @@ interface GlobalSearchModalProps {
   onSelectLink: (link: UmakLink) => void;
   onSelectForm?: (form: UmakDownloadableForm) => void;
   onSelectUnit: (unit: CampusUnit) => void;
-  onOpenOffice: () => void;
+  onOpenOffice: (office: CampusOffice) => void;
 }
 
 export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
@@ -43,10 +48,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      setTimeout(() => inputRef.current?.focus(), 60);
-    }
+    if (!open) return;
+    setQuery('');
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
@@ -98,8 +103,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       return;
     }
     if (item.type === 'office') {
-      onClose();
-      onOpenOffice();
+      const office = CAMPUS_OFFICES.find((o) => o.id === item.refId);
+      if (office) {
+        onClose();
+        onOpenOffice(office);
+      }
       return;
     }
   };

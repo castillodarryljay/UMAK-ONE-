@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Star,
   WarningCircle,
+  X,
 } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { FormsHubPanel } from '../components/FormsHubPanel';
@@ -168,8 +169,18 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
                 ? 'Search forms by code or title (e.g. CLP-QF-06, LOA, INC, Medical, MOA)...'
                 : `Filter ${selectedCategory.toLowerCase()}...`
             }
-            className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 pl-11 pr-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
+            className="w-full min-h-[46px] rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 pl-11 pr-11 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
           />
+          {localFilter && (
+            <button
+              type="button"
+              onClick={() => setLocalFilter('')}
+              aria-label="Clear services filter"
+              className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/20 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* Dedicated UMak Downloadable Forms Hub (Clinic, Registrar, Accounting & CLP Internship) */}
@@ -179,7 +190,7 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
             authMode={authMode}
             onGoogleSignIn={onGoogleSignIn}
             studentIdentity={{
-              studentName: studentName || 'UMak Student',
+              studentName: studentName || 'UMak Member',
               studentNumber: studentNumber || '',
               college: college || '',
               program: program || '',

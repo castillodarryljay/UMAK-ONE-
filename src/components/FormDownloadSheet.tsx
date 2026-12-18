@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -51,6 +51,7 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!form) return;
@@ -58,7 +59,19 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
     setPinInput(customDirectUrl || '');
     setPinError(null);
     setCopied(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
   }, [form, customDirectUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!form) return;
@@ -204,6 +217,32 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                 </a>
               )}
 
+              {/* 1b. Primary Official UMak Page CTA when form lives directly on umak.edu.ph without a direct file URL */}
+              {!actions.hasDirectFile && !actions.isGoogleHosted && (
+                <a
+                  href={actions.directOpenUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="official-umak-form-link"
+                  className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-4 py-3 text-white shadow-sm active:scale-[0.985] transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/18 text-white">
+                      <DownloadSimple className="h-5 w-5" weight="bold" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold leading-tight">
+                        Open Official UMak File ({form.actionLabel})
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] text-blue-100 truncate">
+                        Jumps straight to {form.code || form.title} on umak.edu.ph
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowSquareOut className="h-4.5 w-4.5 shrink-0" weight="bold" aria-hidden="true" />
+                </a>
+              )}
+
               {/* 2. Google Account Open / Download (auto-uses logged-in UMak One Google account) */}
               <div className="space-y-2">
                 <a
@@ -218,7 +257,9 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                   className={`flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-sm active:scale-[0.985] transition ${
                     form.requiresUmakGmail || actions.isGoogleHosted
                       ? 'bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] text-white hover:brightness-110'
-                      : 'bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-400/30 text-slate-900 dark:text-white hover:bg-blue-100/80 dark:hover:bg-blue-500/22'
+                      : actions.hasDirectFile
+                      ? 'bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-400/30 text-slate-900 dark:text-white hover:bg-blue-100/80 dark:hover:bg-blue-500/22'
+                      : 'bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 text-slate-900 dark:text-white hover:border-[#1D4ED8]/50'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -226,7 +267,9 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                         form.requiresUmakGmail || actions.isGoogleHosted
                           ? 'bg-[#FACC15] text-[#0B1F4B]'
-                          : 'bg-[#1D4ED8] text-white'
+                          : actions.hasDirectFile
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-blue-50 dark:bg-blue-500/20 text-[#1D4ED8] dark:text-[#FACC15]'
                       }`}
                     >
                       <EnvelopeSimple className="h-5 w-5" weight="duotone" aria-hidden="true" />
@@ -236,10 +279,14 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                         {actions.signedInGoogleEmail
                           ? actions.isGoogleHosted
                             ? `Download with ${actions.signedInGoogleEmail}`
-                            : `Open / Download with ${actions.signedInGoogleEmail}`
+                            : actions.hasDirectFile
+                            ? `Open / Download with ${actions.signedInGoogleEmail}`
+                            : `Search Drive with ${actions.signedInGoogleEmail}`
                           : actions.isGoogleHosted
                           ? 'Select Gmail Account & Download'
-                          : 'Select Gmail Account to Open / Download'}
+                          : actions.hasDirectFile
+                          ? 'Select Gmail Account to Open / Download'
+                          : 'Search Google Drive for a Copy'}
                       </p>
                       <p
                         className={`mt-0.5 text-[11.5px] leading-snug ${
@@ -249,8 +296,12 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                         }`}
                       >
                         {actions.signedInGoogleEmail
-                          ? 'Automatically uses the Google account logged into UMak One'
-                          : 'Pick your Gmail or @umak.edu.ph account via Google Account Chooser'}
+                          ? actions.hasDirectFile
+                            ? 'Automatically uses the Google account logged into UMak One'
+                            : 'Search your signed-in UMak / Gmail Google Drive for this form'
+                          : actions.hasDirectFile
+                          ? 'Pick your Gmail or @umak.edu.ph account via Google Account Chooser'
+                          : 'Pick your Gmail or @umak.edu.ph account to search Drive for this form'}
                       </p>
                     </div>
                   </div>
@@ -304,43 +355,25 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                 )}
               </div>
 
-              {/* 3. Open Official UMak Form File / Highlighted Row */}
-              {(!actions.hasDirectFile || actions.isGoogleHosted) && (
+              {/* 3. Open Official UMak Form File / Viewer Link for Google-hosted files */}
+              {actions.isGoogleHosted && (
                 <a
                   href={actions.directOpenUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="official-umak-form-link"
-                  className={`flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 active:scale-[0.985] transition ${
-                    !form.requiresUmakGmail && !actions.isGoogleHosted
-                      ? 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white shadow-sm'
-                      : 'bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 text-slate-900 dark:text-white hover:border-[#1D4ED8]/50'
-                  }`}
+                  className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 active:scale-[0.985] transition bg-white dark:bg-white/6 border border-slate-200 dark:border-white/12 text-slate-900 dark:text-white hover:border-[#1D4ED8]/50"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                        !form.requiresUmakGmail && !actions.isGoogleHosted
-                          ? 'bg-white/18 text-white'
-                          : 'bg-blue-50 dark:bg-blue-500/20 text-[#1D4ED8] dark:text-[#FACC15]'
-                      }`}
-                    >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/20 text-[#1D4ED8] dark:text-[#FACC15]">
                       <DownloadSimple className="h-5 w-5" weight="bold" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
                       <p className="text-sm font-bold leading-tight">
-                        {actions.hasDirectFile
-                          ? `Open ${form.format} Directly`
-                          : `Open Official UMak File (${form.actionLabel})`}
+                        Open {form.format} Directly
                       </p>
-                      <p
-                        className={`mt-0.5 text-[11.5px] leading-snug ${
-                          !form.requiresUmakGmail && !actions.isGoogleHosted
-                            ? 'text-blue-100'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        Jumps straight to {form.code || form.title} on umak.edu.ph
+                      <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500 dark:text-slate-400">
+                        Opens {form.code || form.title} directly in your browser
                       </p>
                     </div>
                   </div>
@@ -364,7 +397,13 @@ export const FormDownloadSheet: React.FC<FormDownloadSheetProps> = ({
                   onClick={() => {
                     onCopyLink(form, actions.directDownloadUrl || actions.directOpenUrl);
                     setCopied(true);
-                    window.setTimeout(() => setCopied(false), 1800);
+                    if (copyTimerRef.current !== null) {
+                      window.clearTimeout(copyTimerRef.current);
+                    }
+                    copyTimerRef.current = window.setTimeout(() => {
+                      setCopied(false);
+                      copyTimerRef.current = null;
+                    }, 1800);
                   }}
                   className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/15 px-3.5 text-xs font-bold text-slate-800 dark:text-slate-100 active:scale-[0.98] transition cursor-pointer"
                 >

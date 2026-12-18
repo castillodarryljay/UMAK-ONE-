@@ -3,6 +3,7 @@ import {
   resolveCollegeFromAcronym,
   splitUmakIdDisplayName,
 } from '../lib/umakIdPreset';
+import { isTeacherRole } from '../lib/umakLogic';
 import { buildScannableQrSvgData } from '../lib/virtualIdScanner';
 
 export interface UmakIdPresetCardProps {
@@ -17,6 +18,7 @@ export interface UmakIdPresetCardProps {
   emergencyName?: string;
   emergencyAddress?: string;
   emergencyContact?: string;
+  isFaculty?: boolean;
   /** Compact thumbnail scale (e.g. inside dashboard card) vs full showcase size */
   size?: 'thumb' | 'preview' | 'full';
   className?: string;
@@ -41,8 +43,10 @@ export const UmakIdPresetCard: React.FC<UmakIdPresetCardProps> = React.memo(
     emergencyName,
     emergencyAddress,
     emergencyContact,
+    isFaculty,
     className = '',
   }) => {
+    const showFacultyCopy = Boolean(isFaculty || isTeacherRole(program));
     const resolvedCollege = useMemo(() => {
       const explicitCode = (collegeAcronym ?? '').trim();
       if (explicitCode) {
@@ -129,7 +133,7 @@ export const UmakIdPresetCard: React.FC<UmakIdPresetCardProps> = React.memo(
               </p>
               <div className="mx-auto w-2/3 border-t border-[#1B365D]/40 mt-[0.8cqw]" />
               <p className="font-semibold text-[#1B365D] text-[2.7cqw] mt-[0.5cqw]">
-                Student&apos;s Signature
+                {showFacultyCopy ? "Faculty Member's Signature" : "Student's Signature"}
               </p>
             </div>
           </div>
@@ -137,8 +141,8 @@ export const UmakIdPresetCard: React.FC<UmakIdPresetCardProps> = React.memo(
           {/* Middle Official Certification & Return Statement */}
           <div className="relative z-10 text-center text-[#1B365D] px-[1.5cqw] space-y-[2.6cqw] text-[3.15cqw] leading-[1.35]">
             <p className="font-medium">
-              This is to certify that the person whose picture and signature appear herein is a
-              student of the University of Makati.
+              This is to certify that the person whose picture and signature appear herein is a{' '}
+              {showFacultyCopy ? 'faculty member' : 'student'} of the University of Makati.
             </p>
             <p className="font-medium">
               If found, please return to the

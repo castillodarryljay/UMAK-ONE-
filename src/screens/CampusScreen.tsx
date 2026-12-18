@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowSquareOut,
@@ -31,6 +31,8 @@ interface CampusScreenProps {
   onOpenSearch: () => void;
   externalSelectedUnit?: CampusUnit | null;
   onClearExternalUnit?: () => void;
+  externalSelectedOfficeId?: string | null;
+  onClearExternalOffice?: () => void;
 }
 
 const UNIT_FILTERS: Array<'All' | CampusUnitType> = [
@@ -45,6 +47,8 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
   onOpenSearch,
   externalSelectedUnit,
   onClearExternalUnit,
+  externalSelectedOfficeId,
+  onClearExternalOffice,
 }) => {
   const { language, authMode, email } = useUmakStore(
     useShallow((s) => ({
@@ -56,6 +60,34 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
   const signedInGoogleEmail = getSignedInGoogleEmail(authMode, email);
   const [unitFilter, setUnitFilter] = useState<'All' | CampusUnitType>('All');
   const [localUnit, setLocalUnit] = useState<CampusUnit | null>(null);
+  const [highlightedOfficeId, setHighlightedOfficeId] = useState<string | null>(null);
+
+  const onClearExternalOfficeRef = React.useRef(onClearExternalOffice);
+  onClearExternalOfficeRef.current = onClearExternalOffice;
+
+  useEffect(() => {
+    if (!externalSelectedOfficeId) return;
+    const targetId = externalSelectedOfficeId;
+    setHighlightedOfficeId(targetId);
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl = document.getElementById(`office-${targetId}`);
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onClearExternalOfficeRef.current?.();
+    }, 80);
+    return () => {
+      window.clearTimeout(scrollTimer);
+    };
+  }, [externalSelectedOfficeId]);
+
+  useEffect(() => {
+    if (!highlightedOfficeId) return;
+    const highlightTimer = window.setTimeout(() => {
+      setHighlightedOfficeId(null);
+    }, 2400);
+    return () => {
+      window.clearTimeout(highlightTimer);
+    };
+  }, [highlightedOfficeId]);
 
   const activeUnit = externalSelectedUnit ?? localUnit;
   const closeUnit = () => {
@@ -238,7 +270,12 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
             {CAMPUS_OFFICES.map((office) => (
               <div
                 key={office.id}
-                className="content-auto rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4.5 shadow-xs space-y-3 min-w-0"
+                id={`office-${office.id}`}
+                className={`content-auto rounded-3xl bg-white dark:bg-[#0B1733] p-4.5 shadow-xs space-y-3 min-w-0 transition ${
+                  highlightedOfficeId === office.id
+                    ? 'border-2 border-[#1D4ED8] dark:border-[#FACC15] ring-4 ring-[#1D4ED8]/15 dark:ring-[#FACC15]/20 shadow-md'
+                    : 'border border-slate-200/80 dark:border-white/10'
+                }`}
               >
                 <div className="flex items-start gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-violet-50 dark:from-indigo-500/25 dark:to-violet-600/15 ring-1 ring-inset ring-indigo-500/15 text-indigo-700 dark:text-indigo-300">

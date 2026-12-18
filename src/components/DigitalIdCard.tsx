@@ -11,7 +11,7 @@ import {
   Sparkle,
 } from '@phosphor-icons/react';
 import type { IdDisplayMode } from '../lib/store';
-import { deriveStudentIdentity } from '../lib/umakLogic';
+import { deriveStudentIdentity, isTeacherRole, type AccountRole } from '../lib/umakLogic';
 import {
   buildScannableQrSvgData,
   maskSensitiveQrPreview,
@@ -77,8 +77,11 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
     const [fullIdSide, setFullIdSide] = useState<'front' | 'back'>('front');
     const [fullIdShowRawPhoto, setFullIdShowRawPhoto] = useState(false);
 
+    const isFaculty = useMemo(() => isTeacherRole(yearLevel), [yearLevel]);
+
     const identity = useMemo(() => {
-      const base = deriveStudentIdentity(studentNumber, studentName);
+      const role: AccountRole = isFaculty ? 'teacher' : 'student';
+      const base = deriveStudentIdentity(studentNumber, studentName, role);
       return {
         ...base,
         college: college?.trim() || base.college,
@@ -86,7 +89,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
         yearLevel: yearLevel?.trim() || base.yearLevel,
         email: email?.trim() || base.email,
       };
-    }, [studentNumber, studentName, college, program, yearLevel, email]);
+    }, [isFaculty, studentNumber, studentName, college, program, yearLevel, email]);
 
     const hasCustomQr = Boolean(customQrPayload && customQrPayload.trim().length > 0);
     const activeQrPayload = hasCustomQr
@@ -184,6 +187,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                         program={identity.program}
                         portraitPhotoUrl={portraitSrc}
                         qrPayload={activeQrPayload}
+                        isFaculty={isFaculty}
                         className="!rounded-none !border-0 !shadow-none h-full"
                       />
                     ) : (
@@ -201,7 +205,11 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                       <div className="min-w-0">
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                           <Sparkle className="h-2.5 w-2.5 shrink-0" weight="fill" aria-hidden="true" />
-                          {effectiveMode === 'preset' ? 'Digital UMak ID' : 'Scanned Photo'}
+                          {effectiveMode === 'preset'
+                            ? isFaculty
+                              ? 'Digital UMak Faculty ID'
+                              : 'Digital UMak ID'
+                            : 'Scanned Photo'}
                         </span>
                         <p className="mt-2 text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
                           {identity.displayName}
@@ -252,7 +260,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                           University of Makati
                         </p>
                         <p className="text-[11px] sm:text-xs text-blue-100/85 truncate">
-                          Aim High, UMak · Student Pass
+                          Aim High, UMak · {isFaculty ? 'Faculty Pass' : 'Student Pass'}
                         </p>
                       </div>
                     </div>
@@ -434,7 +442,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
         <BottomSheet
           open={fullIdOpen}
           onClose={() => setFullIdOpen(false)}
-          title="Digitalized UMak Student ID"
+          title={isFaculty ? 'Digitalized UMak Faculty ID' : 'Digitalized UMak Student ID'}
           subtitle={`${identity.displayName} · ${identity.studentNumber}`}
           maxWidthClass="md:max-w-md"
         >
@@ -508,6 +516,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                   emergencyName={emergencyContactName}
                   emergencyAddress={emergencyContactAddress}
                   emergencyContact={emergencyContactPhone}
+                  isFaculty={isFaculty}
                 />
               )}
             </div>
@@ -515,7 +524,11 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
             <div className="rounded-2xl bg-slate-50 dark:bg-white/6 border border-slate-200/80 dark:border-white/10 p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0 text-xs space-y-0.5">
                 <p className="font-bold text-slate-900 dark:text-white">
-                  {hasCustomQr ? 'Physical School ID QR Active' : 'Student Verification QR'}
+                  {hasCustomQr
+                    ? 'Physical School ID QR Active'
+                    : isFaculty
+                    ? 'Faculty Verification QR'
+                    : 'Student Verification QR'}
                 </p>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
                   Stored privately on this device · Works offline

@@ -15,10 +15,10 @@ import { HeronMascot } from '../components/HeronMascot';
 import { LegalSheet } from '../components/LegalSheet';
 import { HeronBadgeSvg } from '../components/ServiceIcon';
 import { APP_CREATOR, type LegalDocTab } from '../data/legal';
-import { validateStudentNumber } from '../lib/umakLogic';
+import { validateStudentNumber, type AccountRole } from '../lib/umakLogic';
 
 interface LoginScreenProps {
-  onLogin: (studentNumber: string, studentName?: string) => void;
+  onLogin: (studentNumber: string, studentName?: string, role?: AccountRole) => void;
   onGoogleSignIn: (preferUmakDomain?: boolean) => Promise<boolean>;
   isSigningIn: boolean;
   isOnline?: boolean;
@@ -55,6 +55,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   authError = null,
   onClearAuthError,
 }) => {
+  const [role, setRole] = useState<AccountRole>('student');
   const [studentNumber, setStudentNumber] = useState('');
   const [studentName, setStudentName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -72,14 +73,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const validation = validateStudentNumber(studentNumber);
+    const validation = validateStudentNumber(studentNumber, role);
     if (!validation.valid) {
-      setError(validation.error ?? 'Please enter your student number.');
+      setError(
+        validation.error ??
+          (role === 'teacher'
+            ? 'Please enter your faculty or employee ID.'
+            : 'Please enter your student number.')
+      );
       return;
     }
     setError(null);
     onClearAuthError?.();
-    onLogin(validation.normalized, studentName.trim() || undefined);
+    onLogin(validation.normalized, studentName.trim() || undefined, role);
   };
 
   return (
@@ -172,7 +178,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </div>
 
         <p className="hidden lg:block text-xs text-blue-100/75 pt-6">
-          Created by <strong className="text-[#FEF08A] font-bold">{APP_CREATOR.name}</strong> · UMak One is an unofficial student project built for University of Makati Herons.
+          Created by <strong className="text-[#FEF08A] font-bold">{APP_CREATOR.name}</strong> · UMak One is an unofficial companion built for University of Makati students and faculty.
         </p>
       </header>
 
@@ -200,7 +206,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             >
               <WifiSlash className="h-4.5 w-4.5 shrink-0 mt-0.5" weight="bold" aria-hidden="true" />
               <span>
-                You&apos;re offline. Google Sign-In needs internet, or enter your Student Number below for instant offline access.
+                You&apos;re offline. Google Sign-In needs internet, or enter your Student Number or Faculty ID below for instant offline access.
               </span>
             </div>
           )}
@@ -275,14 +281,49 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <div className="flex-1 border-t border-slate-200 dark:border-white/10" />
           </div>
 
-          {/* Offline Student Number Login */}
+          {/* Offline Student Number / Faculty ID Login */}
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+            <div
+              role="radiogroup"
+              aria-label="Account role"
+              className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/8 p-1"
+            >
+              {(
+                [
+                  { id: 'student', label: 'Student' },
+                  { id: 'teacher', label: 'Teacher / Faculty' },
+                ] as const
+              ).map((option) => {
+                const active = role === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setRole(option.id);
+                      if (error) setError(null);
+                    }}
+                    className={`min-h-[38px] rounded-xl text-xs font-bold transition cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-[#1D4ED8] text-[#0B1F4B] dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div>
               <label
                 htmlFor="student-number-input"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
               >
-                Student Number <span className="text-rose-500">*</span>
+                {role === 'teacher' ? 'Faculty / Employee ID' : 'Student Number'}{' '}
+                <span className="text-rose-500">*</span>
               </label>
               <input
                 id="student-number-input"
@@ -294,7 +335,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   if (error) setError(null);
                   if (authError) onClearAuthError?.();
                 }}
-                placeholder="e.g. K12345678"
+                placeholder={role === 'teacher' ? 'e.g. F-2026-0142' : 'e.g. K12345678'}
                 aria-invalid={!!error}
                 aria-describedby={error ? 'student-number-error' : 'student-number-hint'}
                 className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
@@ -312,7 +353,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   id="student-number-hint"
                   className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400"
                 >
-                  Quick device-only access without Google sign-in.
+                  {role === 'teacher'
+                    ? 'Quick device-only access for UMak teachers and faculty.'
+                    : 'Quick device-only access without Google sign-in.'}
                 </p>
               )}
             </div>
@@ -330,7 +373,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 autoComplete="name"
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
-                placeholder="e.g. Juan Dela Cruz"
+                placeholder={role === 'teacher' ? 'e.g. Prof. Maria Santos' : 'e.g. Juan Dela Cruz'}
                 className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-4 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20"
               />
             </div>

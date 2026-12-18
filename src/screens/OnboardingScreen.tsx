@@ -20,7 +20,7 @@ const SLIDES: Array<{
     id: 'everything',
     pose: 'holding-id-card',
     title: 'Everything UMak',
-    body: 'Access OLEA, Scan to Pay, OLROG, TBL Hub, downloadable forms, and your wallet Digital ID in one fast student companion.',
+    body: 'Access OLEA, Scan to Pay, OLROG, TBL Hub, downloadable forms, and your wallet Digital ID in one fast student & faculty companion.',
     accent: 'from-[#0B1F4B] via-[#163787] to-[#1D4ED8]',
   },
   {
@@ -153,7 +153,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
         </div>
 
         <p className="text-center text-[11px] font-medium text-blue-100/75">
-          Created by <strong className="font-bold text-[#FEF08A]">SHIRO</strong> · Unofficial UMak Student Companion
+          Created by <strong className="font-bold text-[#FEF08A]">SHIRO</strong> · Unofficial UMak Student &amp; Faculty Companion
         </p>
       </footer>
     </div>

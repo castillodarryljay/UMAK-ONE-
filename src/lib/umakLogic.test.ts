@@ -5,6 +5,7 @@ import {
   generateDeterministicQrMatrix,
   getScanToPayStatus,
   getTimeGreeting,
+  isTeacherRole,
   searchGlobalResources,
   validateStudentNumber,
 } from './umakLogic';
@@ -86,4 +87,23 @@ test('Deterministic QR matrix and student identity are stable across calls', () 
   assert.deepEqual(qr1, qr2);
   // Finder pattern corner cell must be true
   assert.equal(qr1[0][0], true);
+});
+
+test('Teacher/Faculty validation, identity derivation, and role detection work cleanly', () => {
+  const emptyTeacher = validateStudentNumber('  ', 'teacher');
+  assert.equal(emptyTeacher.valid, false);
+  assert.match(emptyTeacher.error ?? '', /faculty/i);
+
+  const validTeacher = validateStudentNumber(' f-2026-0142 ', 'teacher');
+  assert.equal(validTeacher.valid, true);
+  assert.equal(validTeacher.normalized, 'F-2026-0142');
+
+  const teacherId = deriveStudentIdentity('F-2026-0142', 'Prof. Maria Santos', 'teacher');
+  assert.equal(teacherId.displayName, 'Prof. Maria Santos');
+  assert.equal(teacherId.yearLevel, 'Faculty / Teacher');
+  assert.equal(teacherId.status, 'Faculty · AY 2026–2027');
+  assert.equal(isTeacherRole(teacherId.yearLevel), true);
+  assert.equal(isTeacherRole('Full-Time Faculty'), true);
+  assert.equal(isTeacherRole('3rd Year'), false);
+  assert.equal(isTeacherRole(null), false);
 });

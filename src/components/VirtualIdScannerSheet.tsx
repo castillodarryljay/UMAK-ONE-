@@ -44,6 +44,7 @@ import {
   UMAK_ID_COLLEGE_OPTIONS,
 } from '../lib/umakIdPreset';
 import { useUmakStore } from '../lib/store';
+import { isTeacherRole } from '../lib/umakLogic';
 import { BottomSheet } from './BottomSheet';
 import { CollegeLogoBadge } from './CollegeLogoBadge';
 import { IdCornerCropEditor } from './IdCornerCropEditor';
@@ -81,6 +82,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
     studentName,
     college,
     program,
+    yearLevel,
     email,
     photoURL,
     customIdFrontImage,
@@ -99,6 +101,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       studentName: s.studentName,
       college: s.college,
       program: s.program,
+      yearLevel: s.yearLevel,
       email: s.email,
       photoURL: s.photoURL,
       customIdFrontImage: s.customIdFrontImage,
@@ -113,6 +116,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
       clearVirtualIdVault: s.clearVirtualIdVault,
     }))
   );
+  const isFaculty = isTeacherRole(yearLevel);
 
   // Raw & cropped photo state
   const [draftDigitalImage, setDraftDigitalImage] = useState<string | null>(null);
@@ -1225,6 +1229,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                     emergencyName={draftEmergencyName}
                     emergencyAddress={draftEmergencyAddress}
                     emergencyContact={draftEmergencyPhone}
+                    isFaculty={isFaculty}
                   />
                 )}
               </div>
@@ -1323,7 +1328,7 @@ export const VirtualIdScannerSheet: React.FC<VirtualIdScannerSheetProps> = ({
                 htmlFor="preset-student-num"
                 className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
               >
-                Student No.
+                {isFaculty ? 'Faculty / ID No.' : 'Student No.'}
               </label>
               <input
                 id="preset-student-num"

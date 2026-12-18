@@ -13,7 +13,7 @@ import { HeronBadgeSvg } from './components/ServiceIcon';
 import { ServiceDetailSheet } from './components/ServiceDetailSheet';
 import { ToastHost, type ToastMessage } from './components/ToastHost';
 import { WhatsNewModal } from './components/WhatsNewModal';
-import type { CampusUnit } from './data/campus';
+import type { CampusOffice, CampusUnit } from './data/campus';
 import type { UmakDownloadableForm } from './data/forms';
 import { COPY } from './data/i18n';
 import { getLinkById, type ServiceCategory, type UmakLink } from './data/links';
@@ -103,6 +103,7 @@ function AppContent() {
   const [requestedServiceFilter, setRequestedServiceFilter] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<UmakLink | null>(null);
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
+  const [selectedCampusOfficeId, setSelectedCampusOfficeId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [heronOpen, setHeronOpen] = useState(false);
   const [heronInitialPrompt, setHeronInitialPrompt] = useState<string | null>(null);
@@ -133,6 +134,8 @@ function AppContent() {
   const [newsSyncSourceLabel, setNewsSyncSourceLabel] = useState<string | null>('umak.edu.ph');
   const newsItemsRef = useRef<NewsItem[]>(newsItems);
   newsItemsRef.current = newsItems;
+  const lastNewsSyncAtRef = useRef<string | null>(lastNewsSyncAt);
+  lastNewsSyncAtRef.current = lastNewsSyncAt;
   const lastAutoSyncMsRef = useRef<number>(0);
   const siteStatusRef = useRef<'online' | 'maintenance' | 'degraded'>('online');
   const reportNewsOutcomeRef = useRef<
@@ -199,8 +202,10 @@ function AppContent() {
       }
       setShowSplash(false);
     } else if (params.get('autostart') === '1') {
-      if (!hasCompletedOnboarding || !studentNumber) {
-        signIn(studentNumber || 'K12345678', 'Makati Heron');
+      if (!studentNumber) {
+        signIn('K12345678', 'Makati Heron');
+      } else if (!hasCompletedOnboarding) {
+        completeOnboarding();
       }
       setShowSplash(false);
     }
@@ -340,7 +345,7 @@ function AppContent() {
 
         lastAutoSyncMsRef.current = Date.now();
 
-        if (isLiveUpdate || !lastNewsSyncAt) {
+        if (isLiveUpdate || !lastNewsSyncAtRef.current) {
           const syncedAt = apiPayload?.updatedAt || new Date().toISOString();
           setLastNewsSyncAt(syncedAt);
           try {
@@ -373,7 +378,7 @@ function AppContent() {
         }
       }
     },
-    [language, lastNewsSyncAt, pushToast, syncLiveNotifications]
+    [language, pushToast, syncLiveNotifications]
   );
 
   // Automatic UMak website maintenance detection + quiet background auto-recovery sync
@@ -498,6 +503,11 @@ function AppContent() {
     setSelectedCampusUnit(unit);
   }, []);
 
+  const handleSelectOfficeFromSearch = useCallback((office: CampusOffice) => {
+    setActiveTab('campus');
+    setSelectedCampusOfficeId(office.id);
+  }, []);
+
   const handleOpenFormsHub = useCallback((initialFilter = '') => {
     setRequestedServiceCategory('Forms');
     setRequestedServiceFilter(initialFilter);
@@ -575,8 +585,8 @@ function AppContent() {
     return (
       <>
         <LoginScreen
-          onLogin={(num, name) => {
-            signIn(num, name);
+          onLogin={(num, name, role) => {
+            signIn(num, name, role);
             pushToast('Welcome to UMak One!', 'success');
           }}
           onGoogleSignIn={handleGoogleSignIn}
@@ -689,6 +699,8 @@ function AppContent() {
                   onOpenSearch={() => setSearchOpen(true)}
                   externalSelectedUnit={selectedCampusUnit}
                   onClearExternalUnit={() => setSelectedCampusUnit(null)}
+                  externalSelectedOfficeId={selectedCampusOfficeId}
+                  onClearExternalOffice={() => setSelectedCampusOfficeId(null)}
                 />
               )}
               {activeTab === 'news' && (
@@ -794,7 +806,7 @@ function AppContent() {
         onSelectLink={handleSelectLink}
         onSelectForm={handleSelectFormFromSearch}
         onSelectUnit={handleSelectUnitFromSearch}
-        onOpenOffice={() => handleSelectTab('campus')}
+        onOpenOffice={handleSelectOfficeFromSearch}
       />
 
       <AskHeronSheet

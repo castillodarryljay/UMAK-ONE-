@@ -81,26 +81,63 @@ export function getTimeGreeting(hour: number, lang: Language = 'en'): string {
   return 'Good evening';
 }
 
+export type AccountRole = 'student' | 'teacher';
+
+export const STUDENT_YEAR_LEVEL_OPTIONS = [
+  '1st Year',
+  '2nd Year',
+  '3rd Year',
+  '4th Year',
+  '5th Year',
+  'Senior High',
+  'Graduate',
+] as const;
+
+export const TEACHER_ROLE_OPTIONS = [
+  'Faculty / Teacher',
+  'Full-Time Faculty',
+  'Part-Time Faculty',
+  'Professor / Instructor',
+  'Department Chair',
+  'Academic Staff',
+] as const;
+
+export function isTeacherRole(yearLevel?: string | null): boolean {
+  if (!yearLevel) return false;
+  return /\b(faculty|teacher|professor|instructor|chair|staff|dean|lecturer)\b/i.test(
+    yearLevel.trim()
+  );
+}
+
 export interface StudentValidationResult {
   valid: boolean;
   normalized: string;
   error?: string;
 }
 
-export function validateStudentNumber(input: string): StudentValidationResult {
+export function validateStudentNumber(
+  input: string,
+  role: AccountRole = 'student'
+): StudentValidationResult {
   const trimmed = input.trim();
   if (!trimmed) {
     return {
       valid: false,
       normalized: '',
-      error: 'Please enter your UMak student number to continue.',
+      error:
+        role === 'teacher'
+          ? 'Please enter your UMak faculty or employee ID to continue.'
+          : 'Please enter your UMak student number to continue.',
     };
   }
   if (trimmed.length < 2) {
     return {
       valid: false,
       normalized: trimmed,
-      error: 'Student number must be at least 2 characters.',
+      error:
+        role === 'teacher'
+          ? 'Faculty / employee ID must be at least 2 characters.'
+          : 'Student number must be at least 2 characters.',
     };
   }
   return {
@@ -130,9 +167,11 @@ const SAMPLE_COLLEGES = [
 
 export function deriveStudentIdentity(
   studentNumber: string,
-  customName?: string
+  customName?: string,
+  role: AccountRole = 'student'
 ): DerivedStudentIdentity {
-  const normalized = studentNumber.trim().toUpperCase() || 'K12345678';
+  const normalized =
+    studentNumber.trim().toUpperCase() || (role === 'teacher' ? 'F-2026-0001' : 'K12345678');
   let hash = 0;
   for (let i = 0; i < normalized.length; i++) {
     hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
@@ -141,6 +180,18 @@ export function deriveStudentIdentity(
   const yearNum = (hash % 4) + 1;
   const yearMap = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
   const cleanHandle = normalized.toLowerCase().replace(/[^a-z0-9]/g, '') || 'heron';
+
+  if (role === 'teacher') {
+    return {
+      studentNumber: normalized,
+      displayName: customName?.trim() || 'Prof. Makati Heron',
+      college: slot.college,
+      program: 'Faculty & Instruction',
+      yearLevel: 'Faculty / Teacher',
+      email: `${cleanHandle}@umak.edu.ph`,
+      status: 'Faculty · AY 2026–2027',
+    };
+  }
 
   return {
     studentNumber: normalized,

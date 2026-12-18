@@ -41,7 +41,13 @@ import {
   type FeedbackCategory,
 } from '../lib/firebase';
 import { useUmakStore, type NotificationPrefs, type ThemeMode } from '../lib/store';
-import { validateStudentNumber } from '../lib/umakLogic';
+import {
+  isTeacherRole,
+  STUDENT_YEAR_LEVEL_OPTIONS,
+  TEACHER_ROLE_OPTIONS,
+  validateStudentNumber,
+  type AccountRole,
+} from '../lib/umakLogic';
 
 interface ProfileScreenProps {
   onSelectLink: (link: UmakLink) => void;
@@ -59,16 +65,6 @@ interface ProfileScreenProps {
   hasUnseenUpdate?: boolean;
   latestVersionLabel?: string;
 }
-
-const YEAR_LEVEL_OPTIONS = [
-  '1st Year',
-  '2nd Year',
-  '3rd Year',
-  '4th Year',
-  '5th Year',
-  'Senior High',
-  'Graduate',
-];
 
 const FEEDBACK_CATEGORIES: Array<{ key: FeedbackCategory; label: string }> = [
   { key: 'broken-link', label: 'Broken Link' },
@@ -168,6 +164,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
 
   // Edit Digital ID form state
+  const [draftRole, setDraftRole] = useState<AccountRole>(() =>
+    isTeacherRole(yearLevel) ? 'teacher' : 'student'
+  );
   const [draftName, setDraftName] = useState(studentName);
   const [draftNumber, setDraftNumber] = useState(studentNumber ?? 'K12345678');
   const [draftCollege, setDraftCollege] = useState(college);
@@ -215,6 +214,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   ];
 
   const openEditIdSheet = () => {
+    setDraftRole(isTeacherRole(yearLevel) ? 'teacher' : 'student');
     setDraftName(studentName);
     setDraftNumber(studentNumber ?? 'K12345678');
     setDraftCollege(college);
@@ -226,9 +226,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const handleSaveDigitalId = async (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validateStudentNumber(draftNumber);
+    const check = validateStudentNumber(draftNumber, draftRole);
     if (!check.valid) {
-      setIdError(check.error ?? 'Please enter a valid student number.');
+      setIdError(
+        check.error ??
+          (draftRole === 'teacher'
+            ? 'Please enter a valid faculty or employee ID.'
+            : 'Please enter a valid student number.')
+      );
       return;
     }
     setIdError(null);
@@ -236,10 +241,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     try {
       updateStudentProfileLocal({
         studentNumber: check.normalized,
-        studentName: draftName.trim() || 'Makati Heron',
+        studentName:
+          draftName.trim() || (draftRole === 'teacher' ? 'Prof. Makati Heron' : 'Makati Heron'),
         college: draftCollege.trim() || 'College of Computer Science',
-        program: draftProgram.trim() || 'BS Computer Science',
-        yearLevel: draftYear.trim() || '1st Year',
+        program:
+          draftProgram.trim() ||
+          (draftRole === 'teacher' ? 'Faculty & Instruction' : 'BS Computer Science'),
+        yearLevel:
+          draftYear.trim() || (draftRole === 'teacher' ? 'Faculty / Teacher' : '1st Year'),
       });
       await onIdentityChanged?.();
       setEditIdOpen(false);
@@ -731,7 +740,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         open={editIdOpen}
         onClose={() => setEditIdOpen(false)}
         title="Edit Digital ID"
-        subtitle="Customize your UMak One student pass details"
+        subtitle={
+          draftRole === 'teacher'
+            ? 'Customize your UMak One faculty pass details'
+            : 'Customize your UMak One student pass details'
+        }
         footer={
           <button
             type="submit"
@@ -744,6 +757,55 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         }
       >
         <form id="edit-digital-id-form" onSubmit={handleSaveDigitalId} className="space-y-4">
+          <div
+            role="radiogroup"
+            aria-label="Digital ID account type"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 dark:bg-white/8 p-1"
+          >
+            {(
+              [
+                { id: 'student', label: 'Student' },
+                { id: 'teacher', label: 'Teacher / Faculty' },
+              ] as const
+            ).map((opt) => {
+              const active = draftRole === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setDraftRole(opt.id);
+                    setIdError(null);
+                    if (opt.id === 'teacher') {
+                      if (!isTeacherRole(draftYear)) {
+                        setDraftYear('Faculty / Teacher');
+                      }
+                      if (!draftProgram.trim() || draftProgram === 'BS Computer Science') {
+                        setDraftProgram('Faculty & Instruction');
+                      }
+                    } else {
+                      if (isTeacherRole(draftYear)) {
+                        setDraftYear('1st Year');
+                      }
+                      if (!draftProgram.trim() || draftProgram === 'Faculty & Instruction') {
+                        setDraftProgram('BS Computer Science');
+                      }
+                    }
+                  }}
+                  className={`min-h-[38px] rounded-xl text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? 'bg-white dark:bg-[#1D4ED8] text-[#0B1F4B] dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label
@@ -767,7 +829,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 htmlFor="edit-student-number"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
               >
-                Student Number
+                {draftRole === 'teacher' ? 'Faculty / Employee ID' : 'Student Number'}
               </label>
               <input
                 id="edit-student-number"
@@ -848,7 +910,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 htmlFor="edit-program"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
               >
-                Degree Program / Strand
+                {draftRole === 'teacher' ? 'Department / Teaching Area' : 'Degree Program / Strand'}
               </label>
               <input
                 id="edit-program"
@@ -857,7 +919,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 required
                 value={draftProgram}
                 onChange={(e) => setDraftProgram(e.target.value)}
-                placeholder="e.g. BS Computer Science"
+                placeholder={
+                  draftRole === 'teacher'
+                    ? 'e.g. Faculty & Instruction'
+                    : 'e.g. BS Computer Science'
+                }
                 className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
               />
             </div>
@@ -866,7 +932,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 htmlFor="edit-year"
                 className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
               >
-                Year Level
+                {draftRole === 'teacher' ? 'Faculty Role' : 'Year Level'}
               </label>
               <select
                 id="edit-year"
@@ -874,7 +940,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 onChange={(e) => setDraftYear(e.target.value)}
                 className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#08132B] px-3.5 text-sm text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
               >
-                {YEAR_LEVEL_OPTIONS.map((yr) => (
+                {(draftRole === 'teacher'
+                  ? TEACHER_ROLE_OPTIONS
+                  : STUDENT_YEAR_LEVEL_OPTIONS
+                ).map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
                   </option>
@@ -1024,7 +1093,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
 
           <p>
-            UMak One brings together official University of Makati student portals, admission links, office contacts, colleges, downloadable PDF forms, UMak Google account helpers, and the offline Ask Heron guide in a fast installable interface.
+            UMak One brings together official University of Makati student and faculty portals, admission links, office contacts, colleges, downloadable PDF forms, UMak Google account helpers, and the offline Ask Heron guide in a fast installable interface.
           </p>
 
           <div className="grid grid-cols-2 gap-2.5">
