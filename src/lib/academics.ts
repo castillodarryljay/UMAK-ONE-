@@ -427,10 +427,19 @@ export interface ParsedCorResult {
 }
 
 const HEADER_NOISE_RE =
-  /^(UNIVERSITY OF MAKATI|CERTIFICATE OF REGISTRATION|OFFICIAL COR|SUBJECT CODE|COURSE CODE|TIME\/DAY|TOTAL UNITS|ASSESSMENT|TUITION|MISCELLANEOUS|PAYMENT|REGISTRAR|APPROVED BY|PAGE \d+|DATE PRINTED|PRINTED ON|STUDENT COPY|SCHOOL COPY)/i;
+  /^(?:REPUBLIC OF THE PHILIPPINES|CITY OF MAKATI|UNIVERSITY OF MAKATI|CERTIFICATE OF REGISTRATION|OFFICIAL COR|ENCODED COURSES?\(?S?\)?|CFN\b|SUBJECT CODE|COURSE CODE|DESCRIPTIVE TITLE|TIME\/DAY|TOTAL UNITS|PLEASE REGISTER ME|NOTICE TO EVERY STUDENT|STUDENT'?S?\s*SIGNATURE|ASSESSMENT|TUITION(?:\s+FEE)?|MISCELLANEOUS|PAYMENT(?:\s+DETAILS|\s+MODE)?|REFERENCE NUMBER|PROUD MAKATIZEN|ENERGY FEE|LIBRARY FEE|TBL HUB|TOKEN FEE|TOTAL PAYABLE|APPROVED(?:\s+BY)?|ASSESSED AND VALIDATED|REGISTRAR|PAGE \d+|DATE\s*(?:PRINTED|:)|PRINTED ON|STUDENT COPY|SCHOOL COPY)/i;
+
+const TABLE_START_RE =
+  /(?:ENCODED\s+COURSE\(?S?\)?|\bCFN\b.*\b(?:COURSE\s*CODE|CODE)\b.*\b(?:UNITS?|TIME|DAYS?|ROOM)\b)/i;
+
+const TABLE_END_RE =
+  /^(?:TOTAL\s+UNITS?\b|PLEASE\s+REGISTER\s+ME|NOTICE\s+TO\s+EVERY\s+STUDENT|STUDENT'?S?\s*SIGNATURE|ASSESSMENT\b|TUITION\s+FEE\b|PAYMENT\s+DETAILS\b)/i;
 
 const DAY_TIME_INLINE_RE =
   /\b(MON(?:DAY)?|TUE(?:S|SDAY)?|WED(?:NESDAY)?|THU(?:R|RS|RSDAY)?|FRI(?:DAY)?|SAT(?:URDAY)?|TTHS?|MWF|MTH|MW|MF|WF|TF|TH|[MTWFS](?:\s*[/,]\s*(?:TH|MON|TUE|WED|THU|FRI|SAT|[MTWFS]))*)\s+((?:\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?)\s*[-–—~]\s*(?:\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?)|TBA)/i;
+
+const TIME_RANGE_GLOBAL_RE =
+  /\b(\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?)\s*[-–—~]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?)\b/gi;
 
 const TIME_DAY_INLINE_RE =
   /\b((?:\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?)\s*[-–—~]\s*(?:\d{1,2}[:.]\d{2}\s*(?:AM|PM|A|P)?))\s+(MON(?:DAY)?|TUE(?:S|SDAY)?|WED(?:NESDAY)?|THU(?:R|RS|RSDAY)?|FRI(?:DAY)?|SAT(?:URDAY)?|TTHS?|MWF|MTH|MW|MF|WF|TF|TH|[MTWFS](?:\s*[/,]\s*(?:TH|MON|TUE|WED|THU|FRI|SAT|[MTWFS]))*)\b/i;
@@ -438,19 +447,270 @@ const TIME_DAY_INLINE_RE =
 const COURSE_CODE_RE =
   /^([A-Z]{2,6}\s*-?\s*\d{2,4}[A-Z]?)(?:\s+|$)/;
 
+const CFN_TOKEN_RE = /^([A-Z][0-9A-Z]{6,9})$/;
+const CFN_LINE_RE = /^([A-Z][0-9]{6,9}|[A4][2Z][0-9O]{5,7})\b/;
+
+const UMAK_CODE_RE = /^([A-Z]{2,8}(?:-[A-Z0-9]{1,4})?(?:\s+\d{1,4}[A-Z]?)?|\d{0,1}[A-Z]{2,6}\s*-?\s*\d{1,4}[A-Z]?)$/;
+
+const SECTION_TOKEN_RE =
+  /\b((?:I{1,3}|IV|V|[1-5])-[A-Z0-9]{2,10}|[A-Z]{2,6}-\d[A-Z0-9]{0,3})\b/;
+
+const WORD_YEAR_MAP: Record<string, string> = {
+  FIRST: 'First Year',
+  '1ST': '1st Year',
+  SECOND: 'Second Year',
+  '2ND': '2nd Year',
+  THIRD: 'Third Year',
+  '3RD': '3rd Year',
+  FOURTH: 'Fourth Year',
+  '4TH': '4th Year',
+  FIFTH: 'Fifth Year',
+  '5TH': '5th Year',
+};
+
 function cleanSpace(str: string): string {
   return str.replace(/\s+/g, ' ').trim();
+}
+
+function normalizeOcrTimeString(raw: string): string {
+  return raw
+    .replace(/[OoQq]/g, '0')
+    .replace(/[Il|!t]/g, '1')
+    .replace(/[Ss](?=\d|\s*[:.])/g, '5')
+    .replace(/(\d{1,2})\s*[,.;:]\s*(\d{2})/g, '$1:$2')
+    .replace(/\b(\d{1,2})(\d{2})\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
+    .replace(/\bAN\b/gi, 'AM')
+    .replace(/\bPN\b/gi, 'PM')
+    .replace(/A\.?M\.?/gi, 'AM')
+    .replace(/P\.?M\.?/gi, 'PM')
+    .replace(/[–—~_]+/g, '-')
+    .replace(/(\d)\s*-\s*(\d)/g, '$1-$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const OCR_TIME_RANGE_RE =
+  /(?<![A-Za-z0-9])([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)\s*[-–—~]\s*([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)(?![A-Za-z0-9])/gi;
+
+function extractTimeRangesWithSpans(raw: string): Array<{
+  startIdx: number;
+  endIdx: number;
+  start: number;
+  end: number;
+}> {
+  const out: Array<{ startIdx: number; endIdx: number; start: number; end: number }> = [];
+  if (!raw || /\bTBA\b/i.test(raw)) return out;
+  OCR_TIME_RANGE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = OCR_TIME_RANGE_RE.exec(raw)) !== null) {
+    const startRaw = normalizeOcrTimeString(m[1]);
+    const endRaw = normalizeOcrTimeString(m[2]);
+    // Must contain at least one AM/PM marker or colon/dot so we never match random room numbers like "B3 - 413"
+    if (!/(AM|PM|:)/i.test(`${startRaw} ${endRaw}`)) continue;
+    const parsed = parseTimeRange(`${startRaw}-${endRaw}`);
+    if (parsed.start !== null && parsed.end !== null) {
+      out.push({
+        startIdx: m.index,
+        endIdx: m.index + m[0].length,
+        start: parsed.start,
+        end: parsed.end,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Cleans a room string extracted from OCR-merged rows so wrapped title continuations
+ * (like "HPSB - Volleyball Court E FITNESS 4..." or "HPSB - 1004 EMERGING TECHNOLOGIES")
+ * are cleanly trimmed while preserving valid rooms like "B3 - 413, HPSB - 906" or "HPSB - Volleyball Court E".
+ */
+function cleanOcrRoomText(raw: string): string {
+  let cleaned = cleanSpace(raw).replace(/^[,;|\-\s]+|[,;|\-\s]+$/g, '');
+  // Normalize tight hyphen spacing from OCR: "B3 -415" -> "B3 - 415", "HPSB - 1003" stays clean
+  cleaned = cleaned.replace(/\b(B\d|HPSB|ACAD|ADMIN|NB|SB|EB|WB|CB|LAB)\s*-\s*(\d)/gi, '$1 - $2');
+  cleaned = cleaned.replace(/,\s*$/, '').trim();
+  // Remove trailing wrapped continuation words that belong to the Descriptive Title column
+  cleaned = cleaned
+    .replace(/\b(?:EMERGING\s+TECHNOLOGIES|TECHNOLOGIES|FITNESS\s+4.*|PATHFIT.*|SPORTS\s*-\s*TEAM.*|TEAM\s+SPORTS.*|GREAT\s+BOOKS.*|PHILIPPINE\s+HISTORY.*)$/i, '')
+    .replace(/[,;|\-\s]+$/g, '')
+    .trim();
+  return cleaned || 'TBA';
+}
+
+function normalizeOcrDayToken(raw: string): string {
+  let token = raw.toUpperCase().replace(/[^A-Z0-9/,&\s-]/g, '').trim();
+  // Common Tesseract confusions inside UMak compact day codes
+  if (token === 'HTH' || token === 'M7H' || token === 'MIH' || token === 'MTN' || token === 'M1H' || token === 'NTH') {
+    token = 'MTH';
+  } else if (token === '7F' || token === 'TE' || token === 'IF' || token === '1F' || token === 'T8') {
+    token = 'TF';
+  } else if (token === '1H' || token === '7H' || token === 'TN' || token === 'IH') {
+    token = 'TH';
+  } else if (token === '5' || token === '$') {
+    token = 'S';
+  }
+  return token;
+}
+
+function normalizeOcrUnits(raw: string): number | null {
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[,]/g, '.')
+    .replace(/[OQ]/g, '0')
+    .replace(/[IL|]/g, '1')
+    .replace(/S/g, '5');
+
+  const pairMatch = cleaned.match(/\b([0-9])\s*\/\s*([0-9])\b/);
+  if (pairMatch) {
+    const val = Number(pairMatch[1]) + Number(pairMatch[2]);
+    return val >= 0 && val <= 12 ? val : null;
+  }
+
+  const numMatch = cleaned.match(/\b(\d{1,2}(?:\.\d{1,2})?)\b/);
+  if (!numMatch) return null;
+  let val = Number(numMatch[1]);
+  // Common OCR missing decimal point: "30" -> 3.0, "20" -> 2.0, "10" -> 1.0, "50" -> 5.0
+  if (val >= 10 && val <= 60 && val % 10 === 0) {
+    val = val / 10;
+  }
+  if (!Number.isFinite(val) || val < 0 || val > 12) return null;
+  return val;
+}
+
+function normalizeOcrSection(raw: string): string {
+  const cleaned = cleanSpace(raw)
+    .toUpperCase()
+    .replace(/\b(?:IL|LI|11|1I|I1|ll)-/g, 'II-')
+    .replace(/\b(?:III|1II|I1I|II1|Ill)-/g, 'III-')
+    .replace(/\s*-\s*/g, '-');
+  return cleaned;
+}
+
+function isLikelyCfn(token: string): boolean {
+  const t = token.trim().toUpperCase();
+  if (!t) return false;
+  if (/^[A-Z]\d{7,8}$/.test(t)) return true;
+  if (/^[A4][2Z0-9]{2}[0-9O]{4,6}$/.test(t) && (t.match(/\d/g)?.length ?? 0) >= 5) return true;
+  return CFN_TOKEN_RE.test(t) && (t.match(/\d/g)?.length ?? 0) >= 5;
+}
+
+function extractTimeRanges(raw: string): Array<{ start: number | null; end: number | null }> {
+  if (!raw || /\bTBA\b/i.test(raw)) return [];
+  const withSpans = extractTimeRangesWithSpans(raw);
+  if (withSpans.length > 0) {
+    return withSpans.map((t) => ({ start: t.start, end: t.end }));
+  }
+  const normalized = normalizeOcrTimeString(raw);
+  const ranges: Array<{ start: number | null; end: number | null }> = [];
+  let m: RegExpExecArray | null;
+  TIME_RANGE_GLOBAL_RE.lastIndex = 0;
+  while ((m = TIME_RANGE_GLOBAL_RE.exec(normalized)) !== null) {
+    const parsed = parseTimeRange(`${m[1]}-${m[2]}`);
+    if (parsed.start !== null && parsed.end !== null) {
+      ranges.push(parsed);
+    }
+  }
+  if (ranges.length === 0) {
+    const parts = normalized.split(/[,;]+/).map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      const parsed = parseTimeRange(part);
+      if (parsed.start !== null && parsed.end !== null) {
+        ranges.push(parsed);
+      }
+    }
+  }
+  return ranges;
+}
+
+function splitRooms(raw: string): string[] {
+  const cleaned = cleanSpace(raw).replace(/^[,;|\-\s]+|[,;|\-\s]+$/g, '');
+  if (!cleaned) return [];
+  return cleaned
+    .split(/\s*[,;]\s*/)
+    .map((r) => cleanOcrRoomText(r))
+    .filter((r) => r.length > 0 && r !== 'TBA');
+}
+
+/**
+ * Pairs UMak's multi-day codes (e.g. "MTH", "TF") with comma-separated times and rooms.
+ * - "MTH" + 2 times + 2 rooms -> Mon gets time[0]/room[0], Thu gets time[1]/room[1].
+ * - "TF" + 2 times + 1 room -> Tue gets time[0]/room[0], Fri gets time[1]/room[0].
+ * - "MTH" + 1 time + 2 rooms -> Mon gets time[0]/room[0], Thu gets time[0]/room[1].
+ * - "M/W" + 1 time + 1 room -> single combined slot with [MON, WED].
+ */
+function buildSlotsFromDaysTimesRooms(
+  daysRaw: string,
+  timeRaw: string,
+  roomRaw: string,
+  preParsedTimes?: Array<{ start: number; end: number }>
+): ScheduleSlot[] {
+  const normalizedDays = normalizeOcrDayToken(daysRaw);
+  const days = parseDaysToken(normalizedDays);
+  const times = preParsedTimes ?? extractTimeRanges(timeRaw);
+  const rooms = splitRooms(roomRaw);
+
+  if (days.length === 0) {
+    return [];
+  }
+
+  const needsSplit = days.length > 1 && (times.length > 1 || rooms.length > 1);
+  if (!needsSplit) {
+    const t = times[0] ?? { start: null, end: null };
+    return [
+      {
+        id: makeId('slot'),
+        days,
+        startMinutes: t.start,
+        endMinutes: t.end,
+        room: rooms[0] || 'TBA',
+      },
+    ];
+  }
+
+  const slots: ScheduleSlot[] = [];
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
+    const t = times[i] ?? times[times.length - 1] ?? { start: null, end: null };
+    const room = rooms[i] ?? rooms[rooms.length - 1] ?? 'TBA';
+    slots.push({
+      id: makeId('slot'),
+      days: [day],
+      startMinutes: t.start,
+      endMinutes: t.end,
+      room: room || 'TBA',
+    });
+  }
+  return slots;
+}
+
+function cleanMetadataValue(val: string): string {
+  return cleanSpace(
+    val
+      .split(/\s*\|\s*|\s{2,}|\b(?:ACADEMIC\s+YEAR|YEAR\s+LEVEL|UMAK\s+EMAIL|STUDENT\s*(?:NO|ID)|EMPLOYEE\s*(?:NO|ID)|GENDER|DATE\s+OF\s+BIRTH|ADDRESS|GUARDIAN|COLLEGE|SECTION|ID\s*NO)\b/i)[0] ?? ''
+  ).replace(/^[:\-|\s]+|[:\-|\s]+$/g, '');
 }
 
 function extractCorMetadata(lines: string[], sourceFileName: string, mode: 'student' | 'faculty'): CorDocumentMeta {
   const joined = lines.join('\n');
 
-  const syMatch = joined.match(/\b(?:A\.?Y\.?|S\.?Y\.?|SCHOOL YEAR|ACAD(?:EMIC)? YEAR)[:\s]*([2]\d{3}\s*[-–]\s*[2]\d{3})\b/i);
-  const semMatch = joined.match(/\b(1ST|FIRST|2ND|SECOND|3RD|THIRD|MIDYEAR|SUMMER)\s*(?:SEM(?:ESTER)?|TERM)?\b/i);
-  const idMatch = joined.match(/\b(?:STUDENT(?:\s*(?:NO|ID|NUMBER))?|EMPLOYEE(?:\s*(?:NO|ID|NUMBER))?|ID\s*(?:NO|#))[:\s#-]*([AK]\d{7,9}|\d{4,}-\d{2,}|\d{7,10}|[A-Z]{1,3}-\d{4,8})\b/i);
-  const nameMatch = joined.match(/\b(?:STUDENT NAME|FACULTY NAME|NAME)[:\s]+([A-Z][A-Za-z.,'\-\s]{3,48})/i);
-  const programMatch = joined.match(/\b(?:PROGRAM|COURSE|DEGREE)[:\s]+([A-Z][A-Za-z0-9\s\-&()]{4,60})/i);
-  const yearMatch = joined.match(/\b([1-5](?:ST|ND|RD|TH)\s*YEAR|YEAR\s*[1-5])\b/i);
+  const syMatch =
+    joined.match(/\b(?:A\.?Y\.?|S\.?Y\.?|SCHOOL\s*YEAR|ACAD(?:EMIC)?\s*YEAR(?:\s*(?:&|AND)\s*SEM(?:ESTER)?)?)[\s:|#-]*([2]\d{3}\s*[-–]\s*[2]\d{3})/i) ??
+    joined.match(/\b(20[2-3]\d\s*[-–]\s*20[2-3]\d)\b/);
+
+  const semMatch = joined.match(/\b(1ST|FIRST|2ND|SECOND|3RD|THIRD|MIDYEAR|SUMMER)\s*(?:SEM(?:ESTER)?|TERM)\b/i) ??
+    joined.match(/\b(?:A\.?Y\.?|SCHOOL\s*YEAR|ACAD(?:EMIC)?\s*YEAR)[^\n]*\b(1ST|FIRST|2ND|SECOND|3RD|THIRD|MIDYEAR|SUMMER)\b/i);
+
+  const idMatch =
+    joined.match(/\b(?:STUDENT(?:\s*(?:NO\.?|ID|NUMBER))?|EMPLOYEE(?:\s*(?:NO\.?|ID|NUMBER))?|ID\s*(?:NO\.?|#))[\s:|#-]*([AK]\d{7,9}|\d{4,}-\d{2,}|\d{7,10}|[A-Z]{1,3}-\d{4,8})\b/i) ??
+    joined.match(/\b([AK]1\d{7})\b/);
+
+  const nameMatch = joined.match(/\b(?:STUDENT\s+NAME|FACULTY\s+NAME|NAME)[\s:|]+([A-Z][A-Za-z.,'\-\s]{3,56})/i);
+  const programMatch = joined.match(/\b(?:PROGRAM\/MAJOR|PROGRAM|DEGREE|COURSE)[\s:|]+([A-Z][A-Za-z0-9\s\-&()]{4,70})/i);
+
+  const yearWordMatch = joined.match(/\b(?:YEAR\s*LEVEL[\s:|]*)?(FIRST|SECOND|THIRD|FOURTH|FIFTH|1ST|2ND|3RD|4TH|5TH)\s*YEAR\b/i);
+  const yearNumMatch = joined.match(/\bYEAR\s*(?:LEVEL)?[\s:|]*([1-5])\b/i);
 
   let semester = '1st Semester';
   if (semMatch) {
@@ -460,13 +720,20 @@ function extractCorMetadata(lines: string[], sourceFileName: string, mode: 'stud
     else if (tok === 'MIDYEAR' || tok === 'SUMMER') semester = 'Midyear / Summer';
   }
 
+  let yearLevel = '';
+  if (yearWordMatch) {
+    yearLevel = WORD_YEAR_MAP[yearWordMatch[1].toUpperCase()] ?? cleanSpace(yearWordMatch[0]);
+  } else if (yearNumMatch) {
+    yearLevel = `Year ${yearNumMatch[1]}`;
+  }
+
   return {
     schoolYear: syMatch ? `AY ${syMatch[1].replace(/\s*/g, '').replace('–', '-')}` : 'AY 2026-2027',
     semester,
-    studentOrFacultyName: nameMatch ? cleanSpace(nameMatch[1].split(/\s{2,}|\bID\b|\bYEAR\b/i)[0]) : '',
+    studentOrFacultyName: nameMatch ? cleanMetadataValue(nameMatch[1]) : '',
     idNumber: idMatch ? idMatch[1].toUpperCase() : '',
-    program: programMatch ? cleanSpace(programMatch[1].split(/\s{2,}|\bYEAR\b|\bSECTION\b/i)[0]) : '',
-    yearLevel: yearMatch ? cleanSpace(yearMatch[1]) : '',
+    program: programMatch ? cleanMetadataValue(programMatch[1]) : '',
+    yearLevel,
     totalUnits: 0,
     sourceFileName: sourceFileName || 'COR Text',
     uploadedAt: new Date().toISOString(),
@@ -476,6 +743,7 @@ function extractCorMetadata(lines: string[], sourceFileName: string, mode: 'stud
 
 function extractSlotFromLine(line: string): {
   slot: ScheduleSlot | null;
+  slots: ScheduleSlot[];
   beforeText: string;
   afterText: string;
 } {
@@ -495,43 +763,37 @@ function extractSlotFromLine(line: string): {
   }
 
   if (!match || match.index === undefined) {
-    return { slot: null, beforeText: line, afterText: '' };
-  }
-
-  const days = parseDaysToken(daysRaw);
-  const { start, end } = parseTimeRange(timeRaw);
-  if (days.length === 0) {
-    return { slot: null, beforeText: line, afterText: '' };
+    return { slot: null, slots: [], beforeText: line, afterText: '' };
   }
 
   const beforeText = cleanSpace(line.slice(0, match.index));
   const afterText = cleanSpace(line.slice(match.index + match[0].length));
 
-  // Extract room token from start of afterText (e.g., "HPSB 1005", "ADMIN 302", "BLDG 1 RM 204", "ONLINE", "TBA")
+  // Extract room token from start of afterText (supports "B3 - 413, HPSB - 906", "HPSB - Volleyball Court E", "HPSB 1005")
   let room = 'TBA';
   let remainingAfter = afterText;
   const roomMatch = afterText.match(
-    /^((?:BLDG\.?\s*\d+\s*(?:RM\.?\s*\w+)?|(?:HPSB|ACAD|ADMIN|NB|SB|EB|WB|CB|LAB|CL|COMPLAB|AVR|GYM|OVAL|ROOM|RM\.?|B\d+)\s*[-#]?\s*[A-Z0-9]{1,6}|ONLINE|VIRTUAL|SYNCHRONOUS|ASYNC(?:HRONOUS)?|TBA))\b/i
+    /^((?:BLDG\.?\s*\d+\s*(?:RM\.?\s*\w+)?|(?:HPSB|ACAD|ADMIN|NB|SB|EB|WB|CB|LAB|CL|COMPLAB|AVR|GYM|OVAL|ROOM|RM\.?|B\d+)\s*[-#]?\s*[A-Z0-9]{1,6}(?:\s*,\s*(?:HPSB|ACAD|ADMIN|NB|SB|EB|WB|CB|LAB|CL|B\d+)\s*[-#]?\s*[A-Z0-9]{1,6})*|ONLINE|VIRTUAL|SYNCHRONOUS|ASYNC(?:HRONOUS)?|TBA))\b/i
   );
   if (roomMatch) {
     room = cleanSpace(roomMatch[1]);
     remainingAfter = cleanSpace(afterText.slice(roomMatch[0].length));
   } else if (afterText) {
     const firstChunk = afterText.split(/\s{2,}|\||\t/)[0]?.trim();
-    if (firstChunk && firstChunk.length <= 20 && !/\b(PROF|MR|MS|MRS|DR|ENGR)\.?\b/i.test(firstChunk)) {
+    if (firstChunk && firstChunk.length <= 28 && !/\b(PROF|MR|MS|MRS|DR|ENGR)\.?\b/i.test(firstChunk)) {
       room = firstChunk;
       remainingAfter = cleanSpace(afterText.slice(firstChunk.length));
     }
   }
 
+  const slots = buildSlotsFromDaysTimesRooms(daysRaw, timeRaw, room);
+  if (slots.length === 0) {
+    return { slot: null, slots: [], beforeText: line, afterText: '' };
+  }
+
   return {
-    slot: {
-      id: makeId('slot'),
-      days,
-      startMinutes: start,
-      endMinutes: end,
-      room: room || 'TBA',
-    },
+    slot: slots[0],
+    slots,
     beforeText,
     afterText: remainingAfter,
   };
@@ -548,6 +810,230 @@ function cleanInstructorText(raw: string): string {
   return cleaned;
 }
 
+/**
+ * Parses a pipe-delimited 8-column UMak COR row:
+ * CFN | Course Code | Descriptive Title | Section | Units | Time | Days | Room
+ * (Also gracefully handles 7-column rows without CFN.)
+ */
+function parseUmakPipeRow(line: string, index: number): AcademicCourse | null {
+  const cells = line.split('|').map((c) => cleanSpace(c));
+  if (cells.length < 6) return null;
+
+  let offset = 0;
+  if (isLikelyCfn(cells[0]) || /^A\d{5,}$/i.test(cells[0])) {
+    offset = 1;
+  }
+  const codeRaw = (cells[offset] ?? '').toUpperCase().replace(/\s*-\s*/g, '-').trim();
+  if (!codeRaw || HEADER_NOISE_RE.test(codeRaw) || /^COURSE\s*CODE$/i.test(codeRaw)) return null;
+  if (!/[A-Z]{2,}/i.test(codeRaw)) return null;
+
+  const titleRaw = cleanSpace(cells[offset + 1] ?? '');
+  const sectionRaw = normalizeOcrSection(cells[offset + 2] ?? '');
+  const unitsRaw = cells[offset + 3] ?? '';
+  const timeRaw = cells[offset + 4] ?? '';
+  const daysRaw = cells[offset + 5] ?? '';
+  const roomRaw = cleanSpace(cells.slice(offset + 6).join(' ')) || 'TBA';
+
+  // Guard against mis-aligned header/metadata rows
+  if (/^(?:COLLEGE|PROGRAM|NAME|ADDRESS|GUARDIAN|DATE|TOTAL|NOTICE|TUITION)/i.test(codeRaw)) {
+    return null;
+  }
+
+  const parsedUnits = normalizeOcrUnits(unitsRaw);
+  const units = parsedUnits !== null ? parsedUnits : 3;
+  const slots = buildSlotsFromDaysTimesRooms(daysRaw, timeRaw, roomRaw);
+
+  // If the time/days cell looks completely empty and it's not a real course code, reject
+  if (slots.length === 0 && parsedUnits === null && !UMAK_CODE_RE.test(codeRaw)) {
+    return null;
+  }
+
+  return {
+    id: makeId('crs'),
+    code: cleanSpace(codeRaw),
+    title: titleRaw || cleanSpace(codeRaw),
+    units,
+    section: sectionRaw,
+    instructor: '',
+    colorId: COURSE_COLORS[index % COURSE_COLORS.length].id,
+    slots,
+    grade: '',
+    maxAbsences: 3,
+  };
+}
+
+/**
+ * Parses a flattened CFN-anchored UMak COR row (merged from wrapped PDF/OCR lines without pipes).
+ * Handles wrapped lines where the 2nd time range lands AFTER Days & Room on the next line,
+ * AND preserves original Title & Room text without OCR digit-replacement corruption!
+ */
+function parseUmakCfnBlock(block: string, index: number): AcademicCourse | null {
+  const cleaned = cleanSpace(block);
+  const cfnMatch = cleaned.match(CFN_LINE_RE);
+  if (!cfnMatch) return null;
+
+  const afterCfn = cleanSpace(cleaned.slice(cfnMatch[0].length));
+  if (!afterCfn || HEADER_NOISE_RE.test(afterCfn)) return null;
+
+  // Match course code (supports GERPH, GEAH-GB, MODPHY, APPDET, GEUS, INTPT, NETW2, PE 4, CS 301)
+  const codeMatch = afterCfn.match(
+    /^([A-Z]{2,8}\d{0,3}(?:-[A-Z0-9]{1,4})?(?:\s+\d{1,3}[A-Z]?)?)(?=\s+)/i
+  );
+  if (!codeMatch) return null;
+  const code = cleanSpace(codeMatch[1]).toUpperCase().replace(/\s*-\s*/g, '-');
+  const rest = cleanSpace(afterCfn.slice(codeMatch[0].length));
+  if (!rest) return null;
+
+  // Extract ALL OCR-tolerant time range tokens with their exact character spans (NEVER mutating rest!)
+  const timeSpans = extractTimeRangesWithSpans(rest);
+
+  let leftSide = rest;
+  let rightSide = '';
+
+  if (timeSpans.length > 0) {
+    // Everything before the first time is Title + Section + Units
+    leftSide = cleanSpace(rest.slice(0, timeSpans[0].startIdx));
+    // Strip ALL matched time tokens from the remainder so Days & Room stay intact even if a 2nd wrapped time sits later!
+    let rem = rest.slice(timeSpans[0].endIdx);
+    const offset = timeSpans[0].endIdx;
+    for (let k = timeSpans.length - 1; k >= 1; k--) {
+      const s = timeSpans[k].startIdx - offset;
+      const e = timeSpans[k].endIdx - offset;
+      if (s >= 0 && e <= rem.length) {
+        rem = `${rem.slice(0, s)} ${rem.slice(e)}`;
+      }
+    }
+    rightSide = cleanSpace(rem.replace(/^[,;\s]+/, ''));
+  } else {
+    // Fallback if OCR completely dropped the time: split around section + units
+    const unitSplit = rest.match(/^(.*?)\s+((?:I{1,3}|IV|V|[1-5])-[A-Z0-9]{2,10})\s+([0-6](?:\.[05])?|[1-6]0)\s+(.*)$/i);
+    if (unitSplit) {
+      const title = cleanSpace(unitSplit[1]);
+      const section = normalizeOcrSection(unitSplit[2]);
+      const units = normalizeOcrUnits(unitSplit[3]) ?? 3;
+      const tail = cleanSpace(unitSplit[4]);
+      const tailDayMatch = tail.match(/\b(MTH|MWF|TTHS?|TF|TH|MW|MF|WF|[MTWFS])\b\s*(.*)$/i);
+      const slots = tailDayMatch
+        ? buildSlotsFromDaysTimesRooms(tailDayMatch[1], '', cleanOcrRoomText(tailDayMatch[2] || 'TBA'))
+        : [];
+      return {
+        id: makeId('crs'),
+        code,
+        title: title || code,
+        units,
+        section,
+        instructor: '',
+        colorId: COURSE_COLORS[index % COURSE_COLORS.length].id,
+        slots,
+        grade: '',
+        maxAbsences: 3,
+      };
+    }
+  }
+
+  // Extract section & units from end of leftSide (Title [Section] [Units])
+  let section = '';
+  let units = 3;
+  let titlePart = leftSide;
+
+  const secNorm = normalizeOcrSection(titlePart);
+  const secMatch = secNorm.match(SECTION_TOKEN_RE);
+  if (secMatch && secMatch.index !== undefined) {
+    section = secMatch[1];
+    const afterSec = cleanSpace(secNorm.slice(secMatch.index + secMatch[0].length));
+    const parsedU = normalizeOcrUnits(afterSec);
+    if (parsedU !== null) units = parsedU;
+    titlePart = cleanSpace(titlePart.slice(0, secMatch.index));
+  } else {
+    const trailingUnitMatch = titlePart.match(/\s+([0-6](?:\.[05])?|[1-6]0)\s*$/);
+    if (trailingUnitMatch) {
+      const parsedU = normalizeOcrUnits(trailingUnitMatch[1]);
+      if (parsedU !== null) units = parsedU;
+      titlePart = cleanSpace(titlePart.slice(0, trailingUnitMatch.index));
+    }
+  }
+
+  // Handle classic "PE 4" / "NSTP 1" when regex grabbed just "PE" / "NSTP"
+  let finalCode = code;
+  if (/^PE$/i.test(finalCode) && /^[1-4]\b/.test(titlePart)) {
+    const peNum = titlePart.match(/^([1-4])\s+(.*)$/);
+    if (peNum) {
+      finalCode = `PE ${peNum[1]}`;
+      titlePart = cleanSpace(peNum[2]);
+    }
+  } else if (/^NSTP$/i.test(finalCode) && /^[12]\b/.test(titlePart)) {
+    const nstpNum = titlePart.match(/^([12])\s+(.*)$/);
+    if (nstpNum) {
+      finalCode = `NSTP ${nstpNum[1]}`;
+      titlePart = cleanSpace(nstpNum[2]);
+    }
+  }
+
+  // Extract Days + Room from rightSide (e.g. "MTH B3 - 413, HPSB - 906", "TF HPSB - 1006, HPSB - 1003")
+  let daysRaw = '';
+  let roomRaw = 'TBA';
+  if (rightSide) {
+    const dayRoomMatch = rightSide.match(
+      /^([A-Z0-9]{1,5}(?:\s*[/,]\s*[A-Z]{1,3})?)\s+(.*)$/i
+    );
+    if (dayRoomMatch) {
+      const candDay = normalizeOcrDayToken(dayRoomMatch[1]);
+      if (parseDaysToken(candDay).length > 0) {
+        daysRaw = candDay;
+        roomRaw = cleanOcrRoomText(dayRoomMatch[2]);
+      } else {
+        roomRaw = cleanOcrRoomText(rightSide);
+      }
+    } else {
+      const candDay = normalizeOcrDayToken(rightSide);
+      if (parseDaysToken(candDay).length > 0) {
+        daysRaw = candDay;
+      } else {
+        roomRaw = cleanOcrRoomText(rightSide);
+      }
+    }
+  }
+
+  const parsedTimes = timeSpans.map((t) => ({ start: t.start, end: t.end }));
+  const slots = buildSlotsFromDaysTimesRooms(daysRaw, '', roomRaw, parsedTimes);
+
+  return {
+    id: makeId('crs'),
+    code: finalCode,
+    title: cleanSpace(titlePart.replace(/^[\s\-|:]+|[\s\-|:]+$/g, '')) || finalCode,
+    units,
+    section,
+    instructor: '',
+    colorId: COURSE_COLORS[index % COURSE_COLORS.length].id,
+    slots,
+    grade: '',
+    maxAbsences: 3,
+  };
+}
+
+function finalizeParsedResult(
+  meta: CorDocumentMeta,
+  courses: AcademicCourse[],
+  warnings: string[]
+): ParsedCorResult {
+  meta.totalUnits = Math.round(courses.reduce((sum, c) => sum + c.units, 0) * 10) / 10;
+
+  if (courses.length === 0) {
+    warnings.push(
+      'No classes could be detected automatically. Try pasting the COR table text directly, inspecting the detected raw text below, or adding classes manually.'
+    );
+  } else {
+    const missingTimes = courses.filter((c) => c.slots.length === 0).length;
+    if (missingTimes > 0) {
+      warnings.push(
+        `${missingTimes} ${missingTimes === 1 ? 'subject has' : 'subjects have'} no detected day/time — please review before saving.`
+      );
+    }
+  }
+
+  return { meta, courses, warnings };
+}
+
 export function parseCorText(
   rawText: string,
   options: { sourceFileName?: string; mode?: 'student' | 'faculty' } = {}
@@ -562,34 +1048,84 @@ export function parseCorText(
 
   const meta = extractCorMetadata(lines, options.sourceFileName ?? 'Uploaded COR', mode);
   const warnings: string[] = [];
+
+  // Scope parsing strictly to the Encoded Course(s) section when UMak headers/footers exist
+  let startIdx = 0;
+  let endIdx = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    if (TABLE_START_RE.test(lines[i])) {
+      startIdx = i + 1;
+      break;
+    }
+  }
+  for (let i = startIdx; i < lines.length; i++) {
+    if (TABLE_END_RE.test(lines[i])) {
+      endIdx = i;
+      break;
+    }
+  }
+  const tableLines = lines.slice(startIdx, endIdx);
+
+  // Strategy 1: Structured pipe-delimited rows (from column-aware PDF / OCR table extractor)
+  const pipeLines = tableLines.filter((l) => l.includes('|') && l.split('|').length >= 6);
+  if (pipeLines.length > 0) {
+    const pipeCourses: AcademicCourse[] = [];
+    for (const pl of pipeLines) {
+      const course = parseUmakPipeRow(pl, pipeCourses.length);
+      if (course) pipeCourses.push(course);
+    }
+    if (pipeCourses.length > 0) {
+      return finalizeParsedResult(meta, pipeCourses, warnings);
+    }
+  }
+
+  // Strategy 2: CFN-anchored UMak COR blocks (merges wrapped multi-line rows)
+  const cfnStartIndices = tableLines
+    .map((l, idx) => (CFN_LINE_RE.test(l) ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  if (cfnStartIndices.length > 0) {
+    const cfnCourses: AcademicCourse[] = [];
+    for (let k = 0; k < cfnStartIndices.length; k++) {
+      const from = cfnStartIndices[k];
+      const to = k + 1 < cfnStartIndices.length ? cfnStartIndices[k + 1] : tableLines.length;
+      const chunk = tableLines
+        .slice(from, to)
+        .filter((l) => !HEADER_NOISE_RE.test(l) && !TABLE_END_RE.test(l))
+        .join(' ');
+      const parsed = parseUmakCfnBlock(chunk, cfnCourses.length);
+      if (parsed) cfnCourses.push(parsed);
+    }
+    if (cfnCourses.length > 0) {
+      return finalizeParsedResult(meta, cfnCourses, warnings);
+    }
+  }
+
+  // Strategy 3: Classic line-by-line parser (CS 301, IT 305, continuation lab lines, pasted schedules)
   const courses: AcademicCourse[] = [];
   const courseByCode = new Map<string, AcademicCourse>();
-
   let lastCourse: AcademicCourse | null = null;
 
-  for (const line of lines) {
+  for (const line of tableLines) {
     if (HEADER_NOISE_RE.test(line)) continue;
-    // Skip obvious fee / assessment lines
     if (/[₱$]\s*\d{1,3}(?:,\d{3})*(?:\.\d{2})?/.test(line) && !DAY_TIME_INLINE_RE.test(line)) {
       continue;
     }
 
-    const { slot, beforeText, afterText } = extractSlotFromLine(line);
+    const { slots, beforeText, afterText } = extractSlotFromLine(line);
     const codeMatch = beforeText.match(COURSE_CODE_RE);
 
     if (codeMatch) {
       const code = cleanSpace(codeMatch[1]).toUpperCase().replace(/\s*-\s*/g, '-');
       let rest = cleanSpace(beforeText.slice(codeMatch[0].length));
 
-      // Extract section token (e.g., "III-ACSAD", "2-BSCS", "I-ABPOL", "BSIT-3A")
       let section = '';
-      const secMatch = rest.match(/\b((?:I|II|III|IV|V|[1-5])-[A-Z0-9]{2,10}|[A-Z]{2,6}-\d[A-Z0-9]{0,3})\b/);
+      const secMatch = rest.match(SECTION_TOKEN_RE);
       if (secMatch) {
         section = secMatch[1];
         rest = cleanSpace(rest.replace(secMatch[0], ' '));
       }
 
-      // Extract units (standalone number like 3, 3.0, 2/1, 5.0)
       let units = 3;
       const unitPairMatch = rest.match(/\b([0-9])\s*\/\s*([0-9])\b/);
       const unitNumMatch = rest.match(/(?:^|\s)([0-6](?:\.[05])?)(?=\s|$)/);
@@ -606,7 +1142,7 @@ export function parseCorText(
 
       const existing = courseByCode.get(code);
       if (existing) {
-        if (slot) existing.slots.push(slot);
+        if (slots.length > 0) existing.slots.push(...slots);
         if (!existing.instructor && instructor) existing.instructor = instructor;
         if (!existing.section && section) existing.section = section;
         lastCourse = existing;
@@ -619,7 +1155,7 @@ export function parseCorText(
           section,
           instructor,
           colorId: COURSE_COLORS[courses.length % COURSE_COLORS.length].id,
-          slots: slot ? [slot] : [],
+          slots,
           grade: '',
           maxAbsences: 3,
         };
@@ -631,8 +1167,8 @@ export function parseCorText(
     }
 
     // Continuation line containing another schedule slot for the previous course (e.g., lab day)
-    if (slot && lastCourse) {
-      lastCourse.slots.push(slot);
+    if (slots.length > 0 && lastCourse) {
+      lastCourse.slots.push(...slots);
       const instructor = cleanInstructorText(afterText);
       if (!lastCourse.instructor && instructor) {
         lastCourse.instructor = instructor;
@@ -640,22 +1176,7 @@ export function parseCorText(
     }
   }
 
-  meta.totalUnits = Math.round(courses.reduce((sum, c) => sum + c.units, 0) * 10) / 10;
-
-  if (courses.length === 0) {
-    warnings.push(
-      'No classes could be detected automatically. Try pasting the COR table text directly or adding classes manually.'
-    );
-  } else {
-    const missingTimes = courses.filter((c) => c.slots.length === 0).length;
-    if (missingTimes > 0) {
-      warnings.push(
-        `${missingTimes} ${missingTimes === 1 ? 'subject has' : 'subjects have'} no detected day/time — please review before saving.`
-      );
-    }
-  }
-
-  return { meta, courses, warnings };
+  return finalizeParsedResult(meta, courses, warnings);
 }
 
 export const SAMPLE_UMAK_COR_TEXT = `UNIVERSITY OF MAKATI

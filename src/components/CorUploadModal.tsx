@@ -56,6 +56,8 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [draftMeta, setDraftMeta] = useState<CorDocumentMeta | null>(null);
   const [draftCourses, setDraftCourses] = useState<AcademicCourse[]>([]);
+  const [rawExtractedText, setRawExtractedText] = useState('');
+  const [showRawText, setShowRawText] = useState(false);
   const [replaceAll, setReplaceAll] = useState(true);
   const [scheduleMode, setScheduleMode] = useState<'student' | 'faculty'>(defaultMode);
 
@@ -68,6 +70,8 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
     setWarnings([]);
     setDraftMeta(null);
     setDraftCourses([]);
+    setRawExtractedText('');
+    setShowRawText(false);
     setPastedText('');
     setScheduleMode(defaultMode);
   };
@@ -79,6 +83,8 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
 
   const processRawText = (text: string, sourceFileName: string) => {
     const parsed = parseCorText(text, { sourceFileName, mode: scheduleMode });
+    setRawExtractedText(text);
+    setShowRawText(parsed.courses.length === 0);
     setDraftMeta(parsed.meta);
     setDraftCourses(parsed.courses);
     setWarnings(parsed.warnings);
@@ -132,42 +138,90 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
     setDraftCourses((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   };
 
-  const updateFirstSlot = (
+  const updateCourseSlot = (
     courseId: string,
+    slotIndex: number,
     patch: { days?: DayKey[]; startMinutes?: number | null; endMinutes?: number | null; room?: string }
   ) => {
     setDraftCourses((prev) =>
       prev.map((c) => {
         if (c.id !== courseId) return c;
-        const first = c.slots[0] ?? {
-          id: makeId('slot'),
-          days: ['MON' as DayKey],
-          startMinutes: 480,
-          endMinutes: 570,
-          room: 'TBA',
-        };
-        const updated = { ...first, ...patch };
-        return { ...c, slots: [updated, ...c.slots.slice(1)] };
+        const baseSlots =
+          c.slots.length > 0
+            ? c.slots
+            : [
+                {
+                  id: makeId('slot'),
+                  days: ['MON' as DayKey],
+                  startMinutes: 480,
+                  endMinutes: 570,
+                  room: 'TBA',
+                },
+              ];
+        const nextSlots = baseSlots.map((slot, idx) =>
+          idx === slotIndex ? { ...slot, ...patch } : slot
+        );
+        return { ...c, slots: nextSlots };
       })
     );
   };
 
-  const toggleDayOnCourse = (courseId: string, day: DayKey) => {
+  const toggleDayOnSlot = (courseId: string, slotIndex: number, day: DayKey) => {
     setDraftCourses((prev) =>
       prev.map((c) => {
         if (c.id !== courseId) return c;
-        const first = c.slots[0] ?? {
-          id: makeId('slot'),
-          days: [],
-          startMinutes: 480,
-          endMinutes: 570,
-          room: 'TBA',
+        const baseSlots =
+          c.slots.length > 0
+            ? c.slots
+            : [
+                {
+                  id: makeId('slot'),
+                  days: [] as DayKey[],
+                  startMinutes: 480,
+                  endMinutes: 570,
+                  room: 'TBA',
+                },
+              ];
+        const nextSlots = baseSlots.map((slot, idx) => {
+          if (idx !== slotIndex) return slot;
+          const has = slot.days.includes(day);
+          const nextDays = has
+            ? slot.days.filter((d) => d !== day)
+            : DAY_ORDER.filter((d) => d === day || slot.days.includes(d));
+          return { ...slot, days: nextDays };
+        });
+        return { ...c, slots: nextSlots };
+      })
+    );
+  };
+
+  const addSlotToCourse = (courseId: string) => {
+    setDraftCourses((prev) =>
+      prev.map((c) => {
+        if (c.id !== courseId) return c;
+        const last = c.slots[c.slots.length - 1];
+        return {
+          ...c,
+          slots: [
+            ...c.slots,
+            {
+              id: makeId('slot'),
+              days: [],
+              startMinutes: last?.startMinutes ?? 480,
+              endMinutes: last?.endMinutes ?? 570,
+              room: last?.room ?? 'TBA',
+            },
+          ],
         };
-        const has = first.days.includes(day);
-        const nextDays = has
-          ? first.days.filter((d) => d !== day)
-          : DAY_ORDER.filter((d) => d === day || first.days.includes(d));
-        return { ...c, slots: [{ ...first, days: nextDays }, ...c.slots.slice(1)] };
+      })
+    );
+  };
+
+  const removeSlotFromCourse = (courseId: string, slotIndex: number) => {
+    setDraftCourses((prev) =>
+      prev.map((c) => {
+        if (c.id !== courseId || c.slots.length <= 1) return c;
+        return { ...c, slots: c.slots.filter((_, idx) => idx !== slotIndex) };
       })
     );
   };
@@ -435,113 +489,171 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
           )}
 
           {/* Extracted Courses Editable List */}
-          <div className="space-y-2.5 max-h-[48vh] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[38vh] sm:max-h-[46vh] overflow-y-auto pr-1">
             {draftCourses.map((course) => {
-              const slot = course.slots[0] ?? {
-                id: 'tmp',
-                days: [] as DayKey[],
-                startMinutes: null,
-                endMinutes: null,
-                room: 'TBA',
-              };
+              const displaySlots =
+                course.slots.length > 0
+                  ? course.slots
+                  : [
+                      {
+                        id: `${course.id}-tmp`,
+                        days: [] as DayKey[],
+                        startMinutes: null,
+                        endMinutes: null,
+                        room: 'TBA',
+                      },
+                    ];
               return (
                 <div
                   key={course.id}
                   className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50/70 dark:bg-white/5 p-3 space-y-2.5"
                 >
-                  <div className="flex items-start gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                     <input
                       type="text"
                       value={course.code}
                       aria-label="Course code"
                       onChange={(e) => updateDraftCourse(course.id, { code: e.target.value.toUpperCase() })}
-                      className="w-24 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-bold text-slate-900 dark:text-white"
+                      className="w-24 sm:w-24 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-bold text-slate-900 dark:text-white"
                     />
                     <input
                       type="text"
                       value={course.title}
                       aria-label="Course title"
                       onChange={(e) => updateDraftCourse(course.id, { title: e.target.value })}
-                      className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-medium text-slate-900 dark:text-white"
+                      className="order-3 sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-medium text-slate-900 dark:text-white"
                     />
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      max="12"
-                      value={course.units}
-                      aria-label="Units"
-                      onChange={(e) =>
-                        updateDraftCourse(course.id, { units: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      className="w-16 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-bold text-center text-slate-900 dark:text-white tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Remove ${course.code}`}
-                      onClick={() => setDraftCourses((prev) => prev.filter((c) => c.id !== course.id))}
-                      className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
-                    >
-                      <Trash className="h-4 w-4" weight="bold" aria-hidden="true" />
-                    </button>
+                    <div className="flex items-center gap-1.5 ml-auto sm:ml-0">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="12"
+                        value={course.units}
+                        aria-label="Units"
+                        onChange={(e) =>
+                          updateDraftCourse(course.id, { units: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                        className="w-16 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs font-bold text-center text-slate-900 dark:text-white tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${course.code}`}
+                        onClick={() => setDraftCourses((prev) => prev.filter((c) => c.id !== course.id))}
+                        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+                      >
+                        <Trash className="h-4 w-4" weight="bold" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Days toggle row */}
-                  <div className="flex flex-wrap items-center gap-1">
-                    {DAY_ORDER.map((day) => {
-                      const active = slot.days.includes(day);
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          onClick={() => toggleDayOnCourse(course.id, day)}
-                          className={`min-h-[28px] px-2 rounded-lg text-[10.5px] font-bold transition cursor-pointer ${
-                            active
-                              ? 'bg-[#1D4ED8] text-white dark:bg-[#FACC15] dark:text-[#0B1F4B]'
-                              : 'bg-white dark:bg-white/8 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-white/10'
-                          }`}
-                        >
-                          {DAY_LABELS[day].short}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Time, Room, Instructor */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {/* Section & Instructor */}
+                  <div className="grid grid-cols-2 gap-2">
                     <input
-                      type="time"
-                      aria-label="Start time"
-                      value={formatMinutesToInput(slot.startMinutes)}
-                      onChange={(e) =>
-                        updateFirstSlot(course.id, { startMinutes: parseInputTimeToMinutes(e.target.value) })
-                      }
-                      className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
-                    />
-                    <input
-                      type="time"
-                      aria-label="End time"
-                      value={formatMinutesToInput(slot.endMinutes)}
-                      onChange={(e) =>
-                        updateFirstSlot(course.id, { endMinutes: parseInputTimeToMinutes(e.target.value) })
-                      }
-                      className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
+                      type="text"
+                      placeholder="Section (e.g. II-DINS)"
+                      aria-label="Section"
+                      value={course.section}
+                      onChange={(e) => updateDraftCourse(course.id, { section: e.target.value })}
+                      className="min-h-[32px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
                     />
                     <input
                       type="text"
-                      placeholder="Room"
-                      value={slot.room}
-                      onChange={(e) => updateFirstSlot(course.id, { room: e.target.value })}
-                      className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Instructor / Sec."
+                      placeholder="Instructor (optional)"
+                      aria-label="Instructor"
                       value={course.instructor}
                       onChange={(e) => updateDraftCourse(course.id, { instructor: e.target.value })}
-                      className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
+                      className="min-h-[32px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
+
+                  {/* All Schedule Slots */}
+                  <div className="space-y-2">
+                    {displaySlots.map((slot, slotIdx) => (
+                      <div
+                        key={slot.id}
+                        className={`space-y-1.5 ${
+                          slotIdx > 0 ? 'pt-2 border-t border-slate-200/80 dark:border-white/10' : ''
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {DAY_ORDER.map((day) => {
+                              const active = slot.days.includes(day);
+                              return (
+                                <button
+                                  key={day}
+                                  type="button"
+                                  onClick={() => toggleDayOnSlot(course.id, slotIdx, day)}
+                                  className={`min-h-[28px] px-2 rounded-lg text-[10.5px] font-bold transition cursor-pointer ${
+                                    active
+                                      ? 'bg-[#1D4ED8] text-white dark:bg-[#FACC15] dark:text-[#0B1F4B]'
+                                      : 'bg-white dark:bg-white/8 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                                  }`}
+                                >
+                                  {DAY_LABELS[day].short}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {displaySlots.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`Remove slot ${slotIdx + 1} for ${course.code}`}
+                              onClick={() => removeSlotFromCourse(course.id, slotIdx)}
+                              className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <input
+                            type="time"
+                            aria-label="Start time"
+                            value={formatMinutesToInput(slot.startMinutes)}
+                            onChange={(e) =>
+                              updateCourseSlot(course.id, slotIdx, {
+                                startMinutes: parseInputTimeToMinutes(e.target.value),
+                              })
+                            }
+                            className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
+                          />
+                          <input
+                            type="time"
+                            aria-label="End time"
+                            value={formatMinutesToInput(slot.endMinutes)}
+                            onChange={(e) =>
+                              updateCourseSlot(course.id, slotIdx, {
+                                endMinutes: parseInputTimeToMinutes(e.target.value),
+                              })
+                            }
+                            className="min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Room"
+                            aria-label="Room"
+                            value={slot.room}
+                            onChange={(e) =>
+                              updateCourseSlot(course.id, slotIdx, { room: e.target.value })
+                            }
+                            className="col-span-2 sm:col-span-1 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#08132B] px-2 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => addSlotToCourse(course.id)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                    <span>Add another day/time</span>
+                  </button>
                 </div>
               );
             })}
@@ -554,6 +666,40 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
               <Plus className="h-4 w-4" weight="bold" aria-hidden="true" />
               <span>Add Missing Subject</span>
             </button>
+
+            {rawExtractedText && (
+              <div className="rounded-2xl border border-slate-200 dark:border-white/12 bg-white/70 dark:bg-white/4 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowRawText((v) => !v)}
+                  className="flex w-full items-center justify-between px-3 py-2.5 text-left text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-white/6 cursor-pointer"
+                >
+                  <span>{showRawText ? 'Hide detected raw text' : 'View detected raw text'}</span>
+                  <span className="text-[10.5px] text-[#1D4ED8] dark:text-[#FACC15]">
+                    {showRawText ? 'Collapse' : 'Inspect'}
+                  </span>
+                </button>
+                {showRawText && (
+                  <div className="border-t border-slate-200 dark:border-white/10 p-3 space-y-2">
+                    <pre className="max-h-36 overflow-auto rounded-xl bg-slate-100 dark:bg-[#08132B] p-2.5 text-[10.5px] font-mono text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-words">
+                      {rawExtractedText}
+                    </pre>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPastedText(rawExtractedText);
+                        setInputMode('paste');
+                        setStep('upload');
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-slate-200/80 dark:bg-white/10 px-3 text-[11px] font-semibold text-slate-800 dark:text-white cursor-pointer"
+                    >
+                      <ClipboardText className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                      <span>Edit in Paste Tab</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {hasExistingCor && (

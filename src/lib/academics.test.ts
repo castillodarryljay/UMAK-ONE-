@@ -69,6 +69,200 @@ W 01:00PM-04:00PM HPSB 1010 Prof. Cruz
   assert.equal(result.courses[0].slots[1].room, 'HPSB 1010');
 });
 
+const REAL_UMAK_PIPE_COR = `
+REPUBLIC OF THE PHILIPPINES
+UNIVERSITY OF MAKATI
+CERTIFICATE OF REGISTRATION
+College  COLLEGE OF COMPUTING AND INFORMATION SCIENCES  Academic Year & Semester  2026-2027 - Second Semester
+Program/Major  BACHELOR OF SCIENCE IN INFORMATION TECHNOLOGY  Year Level  Second Year
+Name  CASTILLO, DARRYL JAY TUMOLAC  UMak Email  dcastillo.9628@umak.edu.ph
+Address  7159 M.OCAMPO ST., PIO DEL PILAR, MAKATI CITY  Student No.  A12549628
+Encoded Course(s)
+A2260441 | GERPH | READINGS IN THE PHILIPPINE HISTORY | II-DINS | 3.0 | 10:30 AM-01:30 PM | S | HPSB - 1009
+A2260442 | GEAH-GB | ARTS AND HUMANITIES (GREAT BOOKS) | II-DINS | 3.0 | 01:30 PM-04:30 PM | S | B3 - 415
+A2260443 | MODPHY | MODERN PHYSICS | II-DINS | 3.0 | 07:30 AM-09:30 AM, 07:30 AM-10:30 AM | MTH | B3 - 413, HPSB - 906
+A2260444 | APPDET | APPLICATIONS DEVELOPMENT AND EMERGING TECHNOLOGIES | II-DINS | 3.0 | 10:30 AM-12:30 PM, 10:30 AM-01:30 PM | TF | HPSB - 1004
+A2260445 | GEUS | UNDERSTANDING THE SELF | II-DINS | 3.0 | 10:30 AM-12:00 PM | MTH | B3 - 414, HPSB - 1003
+A2260446 | INTPT | INTEGRATIVE PROGRAMMING AND TECHNOLOGIES | II-DINS | 3.0 | 07:30 AM-10:30 AM, 07:30 AM-09:30 AM | TF | HPSB - 1016
+A2260447 | NETW2 | NETWORKING 2 | II-DINS | 3.0 | 01:30 PM-04:30 PM, 01:30 PM-03:30 PM | TF | HPSB - 1006, HPSB - 1003
+A2260448 | PE 4 | PHYSICAL ACTIVITIES TOWARD HEALTH AND FITNESS 4 (PATHFIT 4) : SPORTS - TEAM SPORTS | II-DINS | 2.0 | 01:00 PM-03:00 PM | TH | HPSB - Volleyball Court E
+Total Units: 23.0
+ASSESSMENT
+Tuition Fee 46,000.00
+NOTICE TO EVERY STUDENT
+`;
+
+test('parseCorText parses real UMak 8-column pipe-delimited COR with multi-time and multi-room splits', () => {
+  const result = parseCorText(REAL_UMAK_PIPE_COR, {
+    sourceFileName: 'umak-cor.pdf',
+    mode: 'student',
+  });
+
+  assert.equal(result.courses.length, 8);
+  assert.equal(result.meta.schoolYear, 'AY 2026-2027');
+  assert.equal(result.meta.semester, '2nd Semester');
+  assert.equal(result.meta.yearLevel, 'Second Year');
+  assert.equal(result.meta.idNumber, 'A12549628');
+  assert.equal(result.meta.totalUnits, 23);
+
+  const modphy = result.courses.find((c) => c.code === 'MODPHY');
+  assert.ok(modphy);
+  assert.equal(modphy.slots.length, 2);
+  assert.deepEqual(modphy.slots[0].days, ['MON']);
+  assert.equal(modphy.slots[0].startMinutes, 450);
+  assert.equal(modphy.slots[0].endMinutes, 570);
+  assert.equal(modphy.slots[0].room, 'B3 - 413');
+  assert.deepEqual(modphy.slots[1].days, ['THU']);
+  assert.equal(modphy.slots[1].startMinutes, 450);
+  assert.equal(modphy.slots[1].endMinutes, 630);
+  assert.equal(modphy.slots[1].room, 'HPSB - 906');
+
+  const appdet = result.courses.find((c) => c.code === 'APPDET');
+  assert.ok(appdet);
+  assert.equal(appdet.slots.length, 2);
+  assert.deepEqual(appdet.slots[0].days, ['TUE']);
+  assert.equal(appdet.slots[0].room, 'HPSB - 1004');
+  assert.deepEqual(appdet.slots[1].days, ['FRI']);
+  assert.equal(appdet.slots[1].endMinutes, 810);
+  assert.equal(appdet.slots[1].room, 'HPSB - 1004');
+
+  const geus = result.courses.find((c) => c.code === 'GEUS');
+  assert.ok(geus);
+  assert.equal(geus.slots.length, 2);
+  assert.equal(geus.slots[0].room, 'B3 - 414');
+  assert.equal(geus.slots[1].room, 'HPSB - 1003');
+  assert.equal(geus.slots[0].startMinutes, 630);
+  assert.equal(geus.slots[1].endMinutes, 720);
+
+  const pe4 = result.courses.find((c) => c.code === 'PE 4');
+  assert.ok(pe4);
+  assert.equal(pe4.units, 2);
+  assert.deepEqual(pe4.slots[0].days, ['THU']);
+  assert.equal(pe4.slots[0].room, 'HPSB - Volleyball Court E');
+});
+
+test('parseCorText parses wrapped multi-line whitespace UMak COR blocks without pipes', () => {
+  const wrapped = `
+Academic Year & Semester: 2026-2027 - Second Semester
+Year Level: Second Year
+Student No.: A12549628
+Encoded Course(s)
+CFN Course Code Descriptive Title Section Units Time Days Room
+A2260441 GERPH READINGS IN THE PHILIPPINE HISTORY II-DINS 3.0 10:30 AM-01:30 PM S HPSB - 1009
+A2260442 GEAH-GB ARTS AND HUMANITIES (GREAT BOOKS) II-DINS 3.0 01:30 PM-04:30 PM S B3 - 415
+A2260443 MODPHY MODERN PHYSICS II-DINS 3.0 07:30 AM-09:30 AM,
+07:30 AM-10:30 AM MTH B3 - 413, HPSB - 906
+A2260444 APPDET APPLICATIONS DEVELOPMENT AND
+EMERGING TECHNOLOGIES II-DINS 3.0 10:30 AM-12:30 PM, 10:30 AM-01:30 PM TF HPSB - 1004
+A2260445 GEUS UNDERSTANDING THE SELF II-DINS 3.0 10:30 AM-12:00 PM MTH B3 - 414,
+HPSB - 1003
+A2260446 INTPT INTEGRATIVE PROGRAMMING AND
+TECHNOLOGIES II-DINS 3.0 07:30 AM-10:30 AM, 07:30 AM-09:30 AM TF HPSB - 1016
+A2260447 NETW2 NETWORKING 2 II-DINS 3.0 01:30 PM-04:30 PM,
+01:30 PM-03:30 PM TF HPSB - 1006, HPSB - 1003
+A2260448 PE 4 PHYSICAL ACTIVITIES TOWARD HEALTH AND
+FITNESS 4 (PATHFIT 4) : SPORTS - TEAM SPORTS II-DINS 2.0 01:00 PM-03:00 PM TH HPSB - Volleyball Court E
+Total Units: 23.0
+  `;
+  const result = parseCorText(wrapped);
+  assert.equal(result.courses.length, 8);
+  assert.equal(result.meta.totalUnits, 23);
+  const netw2 = result.courses.find((c) => c.code === 'NETW2');
+  assert.ok(netw2);
+  assert.equal(netw2.slots.length, 2);
+  assert.equal(netw2.slots[0].room, 'HPSB - 1006');
+  assert.equal(netw2.slots[1].room, 'HPSB - 1003');
+  const pe4 = result.courses.find((c) => c.code === 'PE 4');
+  assert.ok(pe4);
+  assert.equal(pe4.units, 2);
+});
+
+test('parseCorText recovers OCR-noisy UMak pipe rows with missing decimals and swapped characters', () => {
+  const noisy = `
+Encoded Course(s)
+A2260443 | MODPHY | MODERN PHYSICS | Il-DINS | 30 | O7:30 AM-09:30 AM, 07:3O AM-10:30 AN | M7H | B3 - 413, HPSB - 906
+A2260444 | APPDET | APPLICATIONS DEVELOPMENT | II-DINS | 30 | 10:30 AM-12:30 PM, 10:30 AM-01:30 PM | TE | HPSB - 1004
+Total Units: 6.0
+  `;
+  const result = parseCorText(noisy);
+  assert.equal(result.courses.length, 2);
+  assert.equal(result.courses[0].units, 3);
+  assert.equal(result.courses[0].section, 'II-DINS');
+  assert.equal(result.courses[0].slots.length, 2);
+  assert.deepEqual(result.courses[0].slots[0].days, ['MON']);
+  assert.deepEqual(result.courses[0].slots[1].days, ['THU']);
+  assert.deepEqual(result.courses[1].slots[0].days, ['TUE']);
+  assert.deepEqual(result.courses[1].slots[1].days, ['FRI']);
+});
+
+test('parseCorText extracts all 8 courses, exact times, days, and clean rooms from real Tesseract OCR screenshot text', () => {
+  const realOcr = `
+College COLLEGE OF COMPUTING AND INFORMATION Academic Year & Semester 2026-2027 - Second Semester
+SCIENCES
+Program/Major BACHELOR OF SCIENCE IN INFORMATION Year Level Second Year
+TECHNOLOGY UMak Email dcastillo.9628 @umak.edu.ph
+Name CASTILLO, DARRYL JAY TUMOLAC Student No. A12549628
+Encoded Course(s)
+CFN Course Code Descriptive Title Section Units Time Days Room
+A2260441 GERPH READINGS IN THE PHILIPPINE HISTORY II-DINS 3.0 10:30 AM-01:30 PM S HPSB - 1009
+A2260442 GEAH-GB ARTS AND HUMANITIES (GREAT BOOKS) II-DINS 30 Ot30PM-04:30PM S B3 -415
+A2260443 MODPHY MODERN PHYSICS II-DINS 3.0 07:30 AM-09:30 AM, MTH B3 - 413, HPSB - 906
+07:30 AM-10:30 AM
+A2260444 APPDET APPLICATIONS DEVELOPMENT AND II-DINS 3.0 10:30 AM-12.30PM, TF HPSB - 1004
+EMERGING TECHNOLOGIES 10:30 AM-01:30 PM
+A2260445 GEUS UNDERSTANDING THE SELF II-DINS 3.0 10:30 AM-12.00 PM MTH B3 - 414, HPSB - 1003
+A2260446 INTPT INTEGRATIVE PROGRAMMING AND II-DINS 3.0 07:30 AM-10:30 AM, TF HPSB - 1016
+TECHNOLOGIES 07:30 AM-09:30 AM
+A2260447 NETW2 NETWORKING 2 II-DINS 30 Ot30PM-04:30PM, TF HPSB - 1006, HPSB -
+01:30 PM-03:30 PM 1003
+A2260448 PE 4 PHYSICAL ACTIVITIES TOWARD HEALTH AND II-DINS 20 0100 PM-03:00PM TH HPSB - Volleyball
+FITNESS 4 (PATHFIT 4) : SPORTS - TEAM Court E
+SPORTS
+Total Units: 23.0
+  `;
+  const result = parseCorText(realOcr);
+  assert.equal(result.courses.length, 8);
+  assert.equal(result.meta.totalUnits, 23);
+  assert.equal(result.meta.schoolYear, 'AY 2026-2027');
+  assert.equal(result.meta.semester, '2nd Semester');
+  assert.equal(result.meta.yearLevel, 'Second Year');
+  assert.equal(result.meta.idNumber, 'A12549628');
+
+  const geah = result.courses.find((c) => c.code === 'GEAH-GB');
+  assert.ok(geah);
+  assert.equal(geah.units, 3);
+  assert.equal(geah.slots[0].startMinutes, 810); // 1:30 PM
+  assert.equal(geah.slots[0].endMinutes, 990); // 4:30 PM
+  assert.equal(geah.slots[0].room, 'B3 - 415');
+
+  const modphy = result.courses.find((c) => c.code === 'MODPHY');
+  assert.ok(modphy);
+  assert.equal(modphy.slots.length, 2);
+  assert.deepEqual(modphy.slots[0].days, ['MON']);
+  assert.equal(modphy.slots[0].startMinutes, 450);
+  assert.equal(modphy.slots[0].endMinutes, 570);
+  assert.equal(modphy.slots[0].room, 'B3 - 413');
+  assert.deepEqual(modphy.slots[1].days, ['THU']);
+  assert.equal(modphy.slots[1].startMinutes, 450);
+  assert.equal(modphy.slots[1].endMinutes, 630);
+  assert.equal(modphy.slots[1].room, 'HPSB - 906');
+
+  const appdet = result.courses.find((c) => c.code === 'APPDET');
+  assert.ok(appdet);
+  assert.equal(appdet.slots.length, 2);
+  assert.equal(appdet.slots[0].room, 'HPSB - 1004');
+  assert.equal(appdet.slots[1].room, 'HPSB - 1004');
+  assert.equal(appdet.slots[1].endMinutes, 810);
+
+  const pe4 = result.courses.find((c) => c.code === 'PE 4');
+  assert.ok(pe4);
+  assert.equal(pe4.units, 2);
+  assert.equal(pe4.slots[0].startMinutes, 780);
+  assert.equal(pe4.slots[0].endMinutes, 900);
+  assert.ok(pe4.slots[0].room.includes('Volleyball'));
+  assert.ok(!pe4.slots[0].room.includes('01')); // never corrupted with digits!
+});
+
 test('detectScheduleConflicts and findFreeGaps identify overlaps and breaks accurately', () => {
   const parsed = parseCorText(`
 CS 101 Intro 3 I-A M 08:00AM-10:00AM RM 101
