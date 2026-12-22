@@ -181,7 +181,12 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
         const res = await fetch(force ? '/api/forms?force=1' : '/api/forms', {
           cache: 'no-store',
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (force && !silent) {
+            onToast('Using verified official UMak forms directory', 'info');
+          }
+          return;
+        }
         const payload = (await res.json()) as LiveFormsSyncResponse;
         if (payload?.resolvedUrls && typeof payload.resolvedUrls === 'object') {
           setResolvedUrls((prev) => {
@@ -455,7 +460,7 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
       <div
         role="tablist"
         aria-label="Downloadable form categories"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+        className="flex items-center gap-2 overflow-x-auto md:flex-wrap md:overflow-visible no-scrollbar pb-1"
       >
         {FORM_GROUPS.map((group) => {
           const active = selectedGroup === group.key;
@@ -666,7 +671,7 @@ export const FormsHubPanel: React.FC<FormsHubPanelProps> = ({
                         ? `Opens directly with ${signedInGoogleEmail}`
                         : `Open ${form.title}`
                     }
-                    className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
+                    className="flex-1 min-w-0 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] px-2.5 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition"
                   >
                     <DownloadSimple className="h-4 w-4 shrink-0" weight="bold" aria-hidden="true" />
                     <span className="truncate">
