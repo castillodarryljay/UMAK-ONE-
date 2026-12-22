@@ -8,6 +8,7 @@ import {
 } from '../data/forms';
 import type { NewsItem } from '../data/news';
 import { appendGoogleAuthUser } from './googleAccountUrls';
+import type { UmakWeatherPayload } from './umakWeather';
 
 export interface HeronStudentContext {
   studentName?: string;
@@ -21,6 +22,7 @@ export interface HeronStudentContext {
 export interface HeronBrainContext {
   newsItems?: NewsItem[];
   student?: HeronStudentContext;
+  weather?: UmakWeatherPayload | null;
 }
 
 export interface HeronQuickReply {

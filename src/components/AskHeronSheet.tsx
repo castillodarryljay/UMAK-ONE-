@@ -20,6 +20,7 @@ import {
   splitHeronRevealUnits,
   tokenizeHeronInline,
 } from '../lib/heronMessageParser';
+import type { UmakWeatherPayload } from '../lib/umakWeather';
 import { BottomSheet } from './BottomSheet';
 import { HeronAvatar, HeronMascot } from './HeronMascot';
 
@@ -36,6 +37,7 @@ interface AskHeronSheetProps {
   isOnline: boolean;
   language: Language;
   newsItems?: NewsItem[];
+  weather?: UmakWeatherPayload | null;
   studentContext?: HeronStudentContext;
   initialPrompt?: string | null;
   onInitialPromptConsumed?: () => void;
@@ -202,6 +204,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
   isOnline,
   language,
   newsItems,
+  weather,
   studentContext,
   initialPrompt,
   onInitialPromptConsumed,
@@ -274,6 +277,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     // Answer locally via the trained UMak Heron brain — zero external API calls, works 100% offline
     const reply = answerWithHeronBrain(prompt, priorHistory, language, new Date(), {
       newsItems,
+      weather,
       student: studentContext,
     });
 

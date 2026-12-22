@@ -1,7 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowSquareOut, ArrowsClockwise, WifiSlash } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { HeronMascot } from '../components/HeronMascot';
+import { WeatherAdvisoryCard } from '../components/WeatherAdvisoryCard';
 import { COPY } from '../data/i18n';
 import { getNewsCategoryMascotPose } from '../data/mascot';
 import { NEWS_SOURCES, type NewsCategory, type NewsItem } from '../data/news';
@@ -11,6 +12,7 @@ import {
   UMAK_OFFICIAL_FACEBOOK_URL,
   type UmakSiteStatusKind,
 } from '../lib/umakSiteHealth';
+import { WEATHER_OFFICIAL_SOURCES, type UmakWeatherPayload } from '../lib/umakWeather';
 
 interface NewsScreenProps {
   newsItems: NewsItem[];
@@ -19,11 +21,18 @@ interface NewsScreenProps {
   lastSyncedAt?: string | null;
   syncSourceLabel?: string | null;
   siteStatus?: UmakSiteStatusKind;
+  weather?: UmakWeatherPayload | null;
+  isLoadingWeather?: boolean;
+  isRefreshingWeather?: boolean;
+  requestedFilter?: NewsCategory | null;
+  onRequestedFilterConsumed?: () => void;
+  onRefreshWeather?: () => Promise<unknown>;
   onRefresh: () => Promise<void>;
 }
 
 const NEWS_FILTERS: NewsCategory[] = [
   'All',
+  'Weather',
   'Announcements',
   'Admissions',
   'Academic',
@@ -44,6 +53,12 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   lastSyncedAt = null,
   syncSourceLabel = null,
   siteStatus = 'online',
+  weather = null,
+  isLoadingWeather = false,
+  isRefreshingWeather = false,
+  requestedFilter = null,
+  onRequestedFilterConsumed,
+  onRefreshWeather,
   onRefresh,
 }) => {
   const language = useUmakStore((s) => s.language);
@@ -53,13 +68,42 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
 
   const t = COPY[language].news;
 
+  useEffect(() => {
+    if (!requestedFilter) return;
+    setSelectedFilter(requestedFilter);
+    onRequestedFilterConsumed?.();
+  }, [requestedFilter, onRequestedFilterConsumed]);
+
+  const weatherNewsItems = useMemo<NewsItem[]>(() => {
+    if (!weather?.advisories?.length) return [];
+    return weather.advisories.map((item) => ({
+      id: item.id,
+      title: item.title,
+      summary: item.summary,
+      category: 'Weather',
+      date: item.date,
+      readTime: item.severity === 'danger' ? 'Alert' : 'Advisory',
+      sourceLabel: item.sourceLabel,
+      url: item.url,
+    }));
+  }, [weather]);
+
+  const combinedNews = useMemo(() => {
+    if (weatherNewsItems.length === 0) return newsItems;
+    // Keep campus announcements first for "All", then surface live weather advisories
+    return [...newsItems, ...weatherNewsItems];
+  }, [newsItems, weatherNewsItems]);
+
   const filteredNews = useMemo(() => {
-    if (selectedFilter === 'All') return newsItems;
+    if (selectedFilter === 'All') return combinedNews;
+    if (selectedFilter === 'Weather') return weatherNewsItems;
     return newsItems.filter((item) => item.category === selectedFilter);
-  }, [newsItems, selectedFilter]);
+  }, [combinedNews, newsItems, selectedFilter, weatherNewsItems]);
 
   const featuredItem = filteredNews[0];
   const listItems = filteredNews.slice(1);
+  const showWeatherPanel = selectedFilter === 'All' || selectedFilter === 'Weather';
+  const isBusyRefreshing = isRefreshing || isRefreshingWeather;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (window.scrollY <= 4) {
@@ -99,13 +143,13 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            disabled={isRefreshing}
-            aria-label="Refresh news and advisories"
+            disabled={isBusyRefreshing}
+            aria-label="Refresh news and weather advisories"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-100 shadow-xs active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
           >
             <ArrowsClockwise
               className={`h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15] ${
-                isRefreshing ? 'animate-spin' : ''
+                isBusyRefreshing ? 'animate-spin' : ''
               }`}
               weight="bold"
               aria-hidden="true"
@@ -161,6 +205,25 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
           })}
         </div>
 
+        {/* Live UMak Campus Weather & Heat Index Card */}
+        {showWeatherPanel && (
+          <WeatherAdvisoryCard
+            weather={weather}
+            isLoading={isLoadingWeather}
+            isRefreshing={isRefreshingWeather}
+            isOnline={isOnline}
+            language={language}
+            variant="full"
+            onRefresh={() => {
+              if (onRefreshWeather) {
+                void onRefreshWeather();
+              } else {
+                void onRefresh();
+              }
+            }}
+          />
+        )}
+
         {/* Skeleton Loader while Refreshing */}
         {isRefreshing ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading latest advisories">
@@ -177,20 +240,40 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
         ) : filteredNews.length === 0 ? (
           <div className="rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 p-8 sm:p-10 text-center">
             <HeronMascot
-              pose="surprised-shocked"
+              pose={selectedFilter === 'Weather' ? 'rainy-day-umbrella' : 'surprised-shocked'}
               decorative
               className="mx-auto h-28 w-28 mb-2"
             />
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
-              No advisories in {selectedFilter}
+              {selectedFilter === 'Weather'
+                ? 'No major Metro Manila weather bulletins right now'
+                : `No advisories in ${selectedFilter}`}
             </p>
-            <button
-              type="button"
-              onClick={() => setSelectedFilter('All')}
-              className="mt-3 min-h-[40px] rounded-xl bg-blue-50 dark:bg-blue-500/20 px-4 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 cursor-pointer"
-            >
-              Show all news
-            </button>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {selectedFilter === 'Weather'
+                ? 'Live campus conditions are shown above. You can also check PAGASA directly.'
+                : 'Try switching back to all updates.'}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {selectedFilter === 'Weather' && (
+                <a
+                  href={WEATHER_OFFICIAL_SOURCES.pagasa}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 text-xs font-semibold text-white hover:bg-[#1E40AF] transition"
+                >
+                  <span>Open PAGASA</span>
+                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedFilter('All')}
+                className="min-h-[40px] rounded-xl bg-blue-50 dark:bg-blue-500/20 px-4 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300 cursor-pointer"
+              >
+                Show all news
+              </button>
+            </div>
           </div>
         ) : (
           <>

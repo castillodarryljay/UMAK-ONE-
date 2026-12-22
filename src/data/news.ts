@@ -1,4 +1,10 @@
-export type NewsCategory = 'All' | 'Announcements' | 'Admissions' | 'Academic' | 'Campus Life';
+export type NewsCategory =
+  | 'All'
+  | 'Weather'
+  | 'Announcements'
+  | 'Admissions'
+  | 'Academic'
+  | 'Campus Life';
 
 export interface NewsItem {
   id: string;

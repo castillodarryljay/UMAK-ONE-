@@ -16,6 +16,7 @@ import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
 import { VirtualIdScannerSheet } from '../components/VirtualIdScannerSheet';
+import { WeatherAdvisoryCard } from '../components/WeatherAdvisoryCard';
 import { COPY } from '../data/i18n';
 import { getLinkById, type UmakLink } from '../data/links';
 import { getGreetingMascotPose } from '../data/mascot';
@@ -24,6 +25,7 @@ import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
 import { useUmakStore, type TabKey } from '../lib/store';
 import { getTimeGreeting } from '../lib/umakLogic';
 import { isUmakHostedUrl, type UmakSiteStatusKind } from '../lib/umakSiteHealth';
+import type { UmakWeatherPayload } from '../lib/umakWeather';
 
 interface HomeScreenProps {
   newsItems: NewsItem[];
@@ -39,6 +41,10 @@ interface HomeScreenProps {
   onOpenFormsHub?: () => void;
   isAdmin?: boolean;
   siteStatus?: UmakSiteStatusKind;
+  weather?: UmakWeatherPayload | null;
+  isLoadingWeather?: boolean;
+  isOnline?: boolean;
+  onOpenWeather?: () => void;
 }
 
 const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boolean }> = [
@@ -66,6 +72,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenFormsHub,
   isAdmin = false,
   siteStatus = 'online',
+  weather = null,
+  isLoadingWeather = false,
+  isOnline = true,
+  onOpenWeather,
 }) => {
   const {
     studentNumber,
@@ -310,6 +320,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               <CaretRight className="h-4 w-4 shrink-0 text-slate-400" weight="bold" aria-hidden="true" />
             </button>
+
+            {/* Live UMak Campus Weather & Heat Index Card */}
+            <WeatherAdvisoryCard
+              weather={weather}
+              isLoading={isLoadingWeather}
+              isOnline={isOnline}
+              language={language}
+              variant="compact"
+              onOpenWeatherTab={onOpenWeather ?? (() => onNavigateTab('news'))}
+            />
 
             {/* UMak Google Account Connect Card (shown when browsing offline/guest or non-UMak account) */}
             {!isUmakAccount && onGoogleSignIn && (

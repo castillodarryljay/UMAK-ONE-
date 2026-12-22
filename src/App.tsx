@@ -17,12 +17,13 @@ import type { CampusOffice, CampusUnit } from './data/campus';
 import type { UmakDownloadableForm } from './data/forms';
 import { COPY } from './data/i18n';
 import { getLinkById, type ServiceCategory, type UmakLink } from './data/links';
-import { INITIAL_NEWS_ITEMS, type NewsItem } from './data/news';
+import { INITIAL_NEWS_ITEMS, type NewsCategory, type NewsItem } from './data/news';
 import { BUILT_IN_APP_UPDATES, type AppUpdateRecord } from './data/updates';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
 import { useUmakSiteHealth } from './hooks/useUmakSiteHealth';
+import { useUmakWeather } from './hooks/useUmakWeather';
 import {
   mergeLiveAnnouncementsWithNews,
   mergeLiveAppUpdatesWithDefaults,
@@ -97,10 +98,18 @@ function AppContent() {
     return params.get('autostart') !== '1' && params.get('screen') !== 'login';
   });
 
+  const {
+    weather,
+    isLoadingWeather,
+    isRefreshingWeather,
+    refreshWeather,
+  } = useUmakWeather(isOnline);
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [requestedServiceCategory, setRequestedServiceCategory] =
     useState<ServiceCategory | null>(null);
   const [requestedServiceFilter, setRequestedServiceFilter] = useState<string | null>(null);
+  const [requestedNewsFilter, setRequestedNewsFilter] = useState<NewsCategory | null>(null);
   const [selectedLink, setSelectedLink] = useState<UmakLink | null>(null);
   const [selectedCampusUnit, setSelectedCampusUnit] = useState<CampusUnit | null>(null);
   const [selectedCampusOfficeId, setSelectedCampusOfficeId] = useState<string | null>(null);
@@ -472,9 +481,18 @@ function AppContent() {
 
   // Manual Pull-to-Refresh & Refresh button handler
   const refreshNews = useCallback(async () => {
-    await syncLiveFeed({ force: true, showToast: true });
+    await Promise.all([
+      syncLiveFeed({ force: true, showToast: true }),
+      refreshWeather({ force: true, silent: false }),
+    ]);
     void loadLiveAppUpdates();
-  }, [syncLiveFeed, loadLiveAppUpdates]);
+  }, [syncLiveFeed, refreshWeather, loadLiveAppUpdates]);
+
+  const handleOpenWeatherTab = useCallback(() => {
+    setRequestedNewsFilter('Weather');
+    setActiveTab('news');
+    window.scrollTo(0, 0);
+  }, []);
 
   const handleToggleFavorite = useCallback(
     (linkId: string) => {
@@ -675,6 +693,10 @@ function AppContent() {
                   onOpenFormsHub={() => handleOpenFormsHub('')}
                   isAdmin={isAdmin}
                   siteStatus={siteStatus}
+                  weather={weather}
+                  isLoadingWeather={isLoadingWeather}
+                  isOnline={isOnline}
+                  onOpenWeather={handleOpenWeatherTab}
                 />
               )}
               {activeTab === 'services' && (
@@ -711,6 +733,19 @@ function AppContent() {
                   lastSyncedAt={lastNewsSyncAt}
                   syncSourceLabel={newsSyncSourceLabel}
                   siteStatus={siteStatus}
+                  weather={weather}
+                  isLoadingWeather={isLoadingWeather}
+                  isRefreshingWeather={isRefreshingWeather}
+                  requestedFilter={requestedNewsFilter}
+                  onRequestedFilterConsumed={() => setRequestedNewsFilter(null)}
+                  onRefreshWeather={async () => {
+                    const res = await refreshWeather({ force: true, silent: false });
+                    if (res) {
+                      pushToast('Live UMak weather updated', 'success');
+                    } else {
+                      pushToast('Showing saved weather reading', 'info');
+                    }
+                  }}
                   onRefresh={refreshNews}
                 />
               )}
@@ -815,6 +850,7 @@ function AppContent() {
         isOnline={isOnline}
         language={language}
         newsItems={newsItems}
+        weather={weather}
         initialPrompt={heronInitialPrompt}
         onInitialPromptConsumed={() => setHeronInitialPrompt(null)}
         studentContext={{

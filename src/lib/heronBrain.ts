@@ -1275,12 +1275,23 @@ const TRAINED_INTENTS: TrainedIntent[] = [
     ],
     keywords: ['suspension', 'suspended', 'typhoon', 'bagyo', 'weather', 'pasok'],
     requiredAny: ['suspension', 'suspended', 'typhoon', 'bagyo', 'weather'],
-    respond: ({ isFil }) => ({
-      text: isFil
-        ? `**Class Suspension / Weather Advisories:**\n- Palaging i-verify ang opisyal na anunsyo ng **University of Makati** at ng **City Government** bago mag-assume na walang pasok.\n- **Opisyal na Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **Tip:** I-check din ang **News** tab sa UMak One at i-tap ang **Refresh** kapag may internet para sa pinakabagong advisories.`
-        : `**Class Suspension & Weather Advisories:**\n- Always verify official announcements from the **University of Makati** and **LGU advisories** regarding face-to-face suspensions or shift to asynchronous TBL Hub classes.\n- **Official Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements})\n- **LMS Backup:** Check your courses on [TBL Hub](https://tbl.umak.edu.ph/) for asynchronous instructions.`,
-      followUps: ['Latest UMak announcements', 'How do I access TBL Hub?', 'Academic Calendar'],
-    }),
+    respond: ({ isFil, brainContext }) => {
+      const wx = brainContext?.weather;
+      const peakRain = wx
+        ? wx.hourly.slice(0, 6).reduce((max, h) => Math.max(max, h.precipitationProbPct), 0)
+        : 0;
+      const liveSummary = wx
+        ? isFil
+          ? `\n- **Live UMak Weather (West Rembo):** ${wx.current.temperatureC.toFixed(1)}°C (${wx.current.conditionLabelFil}), Heat Index **${wx.current.heatIndexC.toFixed(1)}°C (${wx.advisory.heatLabelFil})**, ${peakRain}% tsansa ng ulan sa susunod na 6 oras.\n- **Advisory:** ${wx.advisory.titleFil} — ${wx.advisory.tipFil}`
+          : `\n- **Live UMak Weather (West Rembo):** ${wx.current.temperatureC.toFixed(1)}°C (${wx.current.conditionLabel}), Heat Index **${wx.current.heatIndexC.toFixed(1)}°C (${wx.advisory.heatLabel})**, ${peakRain}% rain chance in the next 6 hours.\n- **Advisory:** ${wx.advisory.title} — ${wx.advisory.tip}`
+        : '';
+      return {
+        text: isFil
+          ? `**Class Suspension & Live Weather Advisories:**${liveSummary}\n- Palaging i-verify ang opisyal na anunsyo ng **University of Makati**, **Makati/Taguig LGU**, at **PAGASA** bago mag-assume na walang pasok.\n- **Opisyal na Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements}) · [PAGASA](https://www.pagasa.dost.gov.ph/)\n- **Tip:** Tingnan ang **News → Weather** tab sa UMak One para sa live forecast at mga abiso.`
+          : `**Class Suspension & Live Weather Advisories:**${liveSummary}\n- Always verify official announcements from the **University of Makati**, **Makati/Taguig LGU**, and **PAGASA** regarding face-to-face suspensions or shift to asynchronous TBL Hub classes.\n- **Official Bulletin:** [UMak Announcements](${NEWS_SOURCES.announcements}) · [PAGASA](https://www.pagasa.dost.gov.ph/)\n- **LMS Backup:** Check your courses on [TBL Hub](https://tbl.umak.edu.ph/) and open the **News → Weather** tab for live updates.`,
+        followUps: ['Latest UMak announcements', 'How do I access TBL Hub?', 'Academic Calendar'],
+      };
+    },
   },
   {
     id: 'virtual-id-studio',

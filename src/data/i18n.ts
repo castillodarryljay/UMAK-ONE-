@@ -50,7 +50,7 @@ export const COPY = {
     },
     news: {
       title: 'News',
-      subtitle: 'Official UMak announcements and admissions advisories.',
+      subtitle: 'Official UMak announcements, admissions, and live weather advisories.',
       pullHint: 'Pull down or tap Refresh for latest advisories',
       refresh: 'Refresh',
       readOfficial: 'Open Official Source',
@@ -152,7 +152,7 @@ export const COPY = {
     },
     news: {
       title: 'Balita',
-      subtitle: 'Opisyal na mga anunsyo at abiso sa admisyon ng UMak.',
+      subtitle: 'Opisyal na anunsyo ng UMak, admisyon, at live na abiso sa panahon.',
       pullHint: 'Hilahin pababa o pindutin ang I-refresh para sa pinakabago',
       refresh: 'I-refresh',
       readOfficial: 'Buksan ang Opisyal na Pinagmulan',

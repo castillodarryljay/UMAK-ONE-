@@ -9,6 +9,7 @@ import { answerWithHeronBrain, type HeronChatTurn } from './src/lib/heronBrain';
 import { fetchLiveUmakFormsCatalog } from './src/lib/umakFormsSync';
 import { fetchLiveUmakWebsiteNews } from './src/lib/umakLiveSync';
 import { checkUmakWebsiteHealth } from './src/lib/umakSiteHealth';
+import { fetchLiveUmakWeather } from './src/lib/umakWeather';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,6 +61,18 @@ async function createApp() {
         liveCount: 0,
         items: INITIAL_NEWS_ITEMS,
       });
+    }
+  });
+
+  // Live UMak campus weather & PAGASA/LGU weather advisories (Open-Meteo + PH RSS, 5-min cache)
+  app.get('/api/weather', async (req, res) => {
+    try {
+      const force = req.query.force === '1';
+      const payload = await fetchLiveUmakWeather({ force });
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json(payload);
+    } catch {
+      res.status(503).json({ error: 'Weather service temporarily unavailable' });
     }
   });
 

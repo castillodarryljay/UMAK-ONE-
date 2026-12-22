@@ -257,6 +257,8 @@ export function getServiceCategoryMascotPose(category: ServiceCategory): HeronPo
  */
 export function getNewsCategoryMascotPose(category: NewsCategory): HeronPose {
   switch (category) {
+    case 'Weather':
+      return 'rainy-day-umbrella';
     case 'Admissions':
       return 'graduation-diploma';
     case 'Academic':
