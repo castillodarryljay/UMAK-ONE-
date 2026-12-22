@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Buildings,
+  CalendarBlank,
   House,
   MagnifyingGlass,
   Newspaper,
@@ -40,6 +41,7 @@ const TAB_ITEMS: Array<{
   icon: React.ComponentType<IconProps>;
 }> = [
   { key: 'home', icon: House },
+  { key: 'academics', icon: CalendarBlank },
   { key: 'services', icon: SquaresFour },
   { key: 'campus', icon: Buildings },
   { key: 'news', icon: Newspaper },

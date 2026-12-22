@@ -17,6 +17,7 @@ import {
   bindHeronGoogleLinks,
   EXTRA_UMAK_INTENTS,
   resolveHeronFormUrl,
+  tryHandleAcademicScheduleQuery,
   tryHandleDownloadableFormQuery,
   tryHandleGwaCalculation,
   tryHandleLetterOrEmailDraft,
@@ -1812,6 +1813,9 @@ export function answerWithHeronBrain(
 
   const profileReply = tryHandleMyProfileQuery(cleaned, isFil, brainContext?.student);
   if (profileReply) return finalizeReply(profileReply, signedInGoogleEmail);
+
+  const academicReply = tryHandleAcademicScheduleQuery(cleaned, isFil, brainContext?.academicData, now);
+  if (academicReply) return finalizeReply(academicReply, signedInGoogleEmail);
 
   const directFormReply = tryHandleDownloadableFormQuery(cleaned, isFil, signedInGoogleEmail);
   if (directFormReply) return finalizeReply(directFormReply, signedInGoogleEmail);

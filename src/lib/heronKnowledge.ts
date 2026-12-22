@@ -7,6 +7,14 @@ import {
   type UmakDownloadableForm,
 } from '../data/forms';
 import type { NewsItem } from '../data/news';
+import type { AcademicData } from './academics';
+import {
+  DAY_LABELS,
+  computeSemesterGwa,
+  formatMinutesTo12h,
+  getCurrentAndNextClass,
+  getManilaNowParts,
+} from './academics';
 import { appendGoogleAuthUser } from './googleAccountUrls';
 import type { UmakWeatherPayload } from './umakWeather';
 
@@ -23,6 +31,7 @@ export interface HeronBrainContext {
   newsItems?: NewsItem[];
   student?: HeronStudentContext;
   weather?: UmakWeatherPayload | null;
+  academicData?: AcademicData | null;
 }
 
 export interface HeronQuickReply {
@@ -969,3 +978,119 @@ export const EXTRA_UMAK_INTENTS: ExtraKnowledgeIntent[] = [
     }),
   },
 ];
+
+/**
+ * Answers questions about the user's saved COR schedule, next class, today's classes,
+ * or saved semester GWA right inside Ask Heron (100% offline).
+ */
+export function tryHandleAcademicScheduleQuery(
+  query: string,
+  isFil: boolean,
+  academicData?: AcademicData | null,
+  now: Date = new Date()
+): HeronQuickReply | null {
+  const lower = query.toLowerCase();
+  const asksSchedule =
+    /\b(my next class|next class|my schedule|class today|classes today|my classes|what class|do i have class|schedule today|cor schedule|timetable|klase ko|susunod na klase|may pasok ba ako)\b/.test(
+      lower
+    );
+  const asksSavedGwa =
+    /\b(my gwa so far|my current gwa|my saved gwa|what is my gwa|what's my gwa|gwa ko)\b/.test(lower) &&
+    !/\d+\.\d+/.test(lower);
+
+  if (!asksSchedule && !asksSavedGwa) return null;
+
+  const courses = academicData?.courses ?? [];
+  if (courses.length === 0) {
+    return {
+      text: isFil
+        ? 'Wala pang naka-save na COR schedule sa **Academics** tab. Buksan ang **Academics** at i-upload ang iyong COR (PDF o photo) para masagot ko agad ang susunod mong klase at GWA!'
+        : 'You have not uploaded a COR yet. Open the **Academics** tab and upload your COR (PDF or photo) so I can track your next class, daily schedule, and GWA.',
+      intent: 'academics:empty',
+      followUps: ['What can Heron do?', 'Show all downloadable UMak forms'],
+      confidence: 0.92,
+    };
+  }
+
+  if (asksSavedGwa) {
+    const summary = computeSemesterGwa(courses);
+    if (summary.gwa === null) {
+      return {
+        text: `You have **${courses.length} saved classes (${summary.totalUnits} units)**, but no grades entered yet. Open **Academics → Grades & GWA** to enter your grades and compute your exact GWA.`,
+        intent: 'academics:gwa-empty',
+        followUps: ['What is my next class?', 'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)'],
+        confidence: 0.92,
+      };
+    }
+    return {
+      text: `**Your Current Semester GWA:** \`${summary.gwa.toFixed(4)}\`\n- Standing: **${summary.standing}**\n- Graded units: **${summary.gradedUnits} / ${summary.totalUnits}** (${summary.ungradedUnits} remaining)`,
+      intent: 'academics:gwa',
+      followUps: ['What is my next class?', 'Show my classes today'],
+      confidence: 0.96,
+    };
+  }
+
+  const { dayKey } = getManilaNowParts(now);
+  const { current, next } = getCurrentAndNextClass(courses, now);
+
+  if (/\b(today|ngayon|pasok)\b/.test(lower) && dayKey !== 'SUN') {
+    const todaySlots = courses
+      .flatMap((c) =>
+        c.slots
+          .filter((s) => s.days.includes(dayKey))
+          .map((s) => ({ c, s }))
+      )
+      .sort((a, b) => (a.s.startMinutes ?? 9999) - (b.s.startMinutes ?? 9999));
+
+    if (todaySlots.length === 0) {
+      return {
+        text: `You have **no classes scheduled today (${DAY_LABELS[dayKey].full})**.${
+          next ? `\nYour next class is **${next.course.code}** on **${DAY_LABELS[next.dayKey].full}** at **${formatMinutesTo12h(next.slot.startMinutes)}** (${next.slot.room || 'TBA'}).` : ''
+        }`,
+        intent: 'academics:today-free',
+        followUps: ['What is my next class?', 'What is my GWA so far?'],
+        confidence: 0.95,
+      };
+    }
+
+    const lines = todaySlots.map(
+      ({ c, s }) =>
+        `- **${c.code}** (${formatMinutesTo12h(s.startMinutes)}–${formatMinutesTo12h(s.endMinutes)}) · ${s.room || 'TBA'} — ${c.title}`
+    );
+    return {
+      text: `**Your Classes Today (${DAY_LABELS[dayKey].full}):**\n${lines.join('\n')}`,
+      intent: 'academics:today',
+      followUps: ['What is my GWA so far?', 'What is the weather update at UMak?'],
+      confidence: 0.96,
+    };
+  }
+
+  const lines: string[] = [];
+  if (current) {
+    lines.push(
+      `**Ongoing right now:** **${current.course.code}** — ${current.course.title} (${formatMinutesTo12h(current.slot.startMinutes)}–${formatMinutesTo12h(current.slot.endMinutes)}, ${current.slot.room || 'TBA'}) · **${current.minutesDelta} min left**.`
+    );
+  }
+  if (next) {
+    const when =
+      next.status === 'upcoming-today'
+        ? `Today at **${formatMinutesTo12h(next.slot.startMinutes)}** (in **${next.minutesDelta < 60 ? `${next.minutesDelta}m` : `${Math.floor(next.minutesDelta / 60)}h ${next.minutesDelta % 60}m`}**)`
+        : `**${DAY_LABELS[next.dayKey].full}** at **${formatMinutesTo12h(next.slot.startMinutes)}**`;
+    lines.push(
+      `**Next class:** **${next.course.code}** — ${next.course.title}\n- When: ${when}\n- Room: **${next.slot.room || 'TBA'}**${next.course.instructor ? `\n- Instructor: ${next.course.instructor}` : ''}`
+    );
+  }
+  if (lines.length === 0) {
+    lines.push(
+      `You have **${courses.length} saved classes** in **Academics**, with no timed slot currently set.`
+    );
+  }
+
+  return {
+    text: lines.join('\n\n'),
+    intent: 'academics:next-class',
+    followUps: ['Show my classes today', 'What is my GWA so far?', 'What is the weather update at UMak?'],
+    confidence: 0.96,
+  };
+}
+

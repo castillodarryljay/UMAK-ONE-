@@ -20,6 +20,7 @@ import {
   splitHeronRevealUnits,
   tokenizeHeronInline,
 } from '../lib/heronMessageParser';
+import type { AcademicData } from '../lib/academics';
 import type { UmakWeatherPayload } from '../lib/umakWeather';
 import { BottomSheet } from './BottomSheet';
 import { HeronAvatar, HeronMascot } from './HeronMascot';
@@ -38,6 +39,7 @@ interface AskHeronSheetProps {
   language: Language;
   newsItems?: NewsItem[];
   weather?: UmakWeatherPayload | null;
+  academicData?: AcademicData | null;
   studentContext?: HeronStudentContext;
   initialPrompt?: string | null;
   onInitialPromptConsumed?: () => void;
@@ -205,6 +207,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
   language,
   newsItems,
   weather,
+  academicData,
   studentContext,
   initialPrompt,
   onInitialPromptConsumed,
@@ -278,6 +281,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     const reply = answerWithHeronBrain(prompt, priorHistory, language, new Date(), {
       newsItems,
       weather,
+      academicData,
       student: studentContext,
     });
 

@@ -15,7 +15,7 @@ import {
 import { deriveStudentIdentity, type AccountRole } from './umakLogic';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type TabKey = 'home' | 'services' | 'campus' | 'news' | 'profile' | 'admin';
+export type TabKey = 'home' | 'academics' | 'services' | 'campus' | 'news' | 'profile' | 'admin';
 export type AuthMode = 'firebase' | 'guest' | null;
 
 export interface NotificationPrefs {

@@ -19,6 +19,7 @@ import { COPY } from './data/i18n';
 import { getLinkById, type ServiceCategory, type UmakLink } from './data/links';
 import { INITIAL_NEWS_ITEMS, type NewsCategory, type NewsItem } from './data/news';
 import { BUILT_IN_APP_UPDATES, type AppUpdateRecord } from './data/updates';
+import { useAcademics } from './hooks/useAcademics';
 import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
@@ -31,6 +32,8 @@ import {
 import { fetchLiveAnnouncements, fetchLiveAppUpdates } from './lib/firebase';
 import { getSignedInGoogleEmail } from './lib/googleAccountUrls';
 import { useUmakStore, type TabKey } from './lib/store';
+import { isTeacherRole } from './lib/umakLogic';
+import AcademicsScreen from './screens/AcademicsScreen';
 import CampusScreen from './screens/CampusScreen';
 import HomeScreen from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -191,6 +194,29 @@ function AppContent() {
     clearCloudDigitalId,
   } = useFirebaseSync(pushToast);
 
+  // Account-scoped private on-device Academic COR schedule & companion tools
+  const {
+    academicData,
+    applyUploadedCor,
+    clearCor,
+    upsertCourse,
+    deleteCourse,
+    updateCourseGrade,
+    updateCourseMaxAbsences,
+    updateGwaSettings,
+    addDeadline,
+    toggleDeadline,
+    deleteDeadline,
+    logAttendance,
+    deleteAttendanceRecord,
+    addVaultItem,
+    deleteVaultItem,
+  } = useAcademics({
+    firebaseUid: firebaseUser?.uid ?? null,
+    email,
+    studentNumber,
+  });
+
   // Immediately exit admin view if admin session ends or is not verified
   useEffect(() => {
     if (!isAdmin && activeTab === 'admin') {
@@ -220,7 +246,7 @@ function AppContent() {
     }
 
     const tabParam = params.get('tab') as TabKey | null;
-    if (tabParam && ['home', 'services', 'campus', 'news', 'profile'].includes(tabParam)) {
+    if (tabParam && ['home', 'academics', 'services', 'campus', 'news', 'profile'].includes(tabParam)) {
       setActiveTab(tabParam);
     }
 
@@ -697,6 +723,30 @@ function AppContent() {
                   isLoadingWeather={isLoadingWeather}
                   isOnline={isOnline}
                   onOpenWeather={handleOpenWeatherTab}
+                  academicCourses={academicData.courses}
+                />
+              )}
+              {activeTab === 'academics' && (
+                <AcademicsScreen
+                  academicData={academicData}
+                  language={language}
+                  defaultRoleMode={isTeacherRole(yearLevel) ? 'faculty' : 'student'}
+                  weather={weather}
+                  onApplyUploadedCor={applyUploadedCor}
+                  onClearCor={clearCor}
+                  onUpsertCourse={upsertCourse}
+                  onDeleteCourse={deleteCourse}
+                  onUpdateCourseGrade={updateCourseGrade}
+                  onUpdateCourseMaxAbsences={updateCourseMaxAbsences}
+                  onUpdateGwaSettings={updateGwaSettings}
+                  onAddDeadline={addDeadline}
+                  onToggleDeadline={toggleDeadline}
+                  onDeleteDeadline={deleteDeadline}
+                  onLogAttendance={logAttendance}
+                  onDeleteAttendanceRecord={deleteAttendanceRecord}
+                  onAddVaultItem={addVaultItem}
+                  onDeleteVaultItem={deleteVaultItem}
+                  onToast={pushToast}
                 />
               )}
               {activeTab === 'services' && (
@@ -851,6 +901,7 @@ function AppContent() {
         language={language}
         newsItems={newsItems}
         weather={weather}
+        academicData={academicData}
         initialPrompt={heronInitialPrompt}
         onInitialPromptConsumed={() => setHeronInitialPrompt(null)}
         studentContext={{

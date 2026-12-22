@@ -15,6 +15,7 @@ import { HeronMascot } from '../components/HeronMascot';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
+import { NextClassCard } from '../components/NextClassCard';
 import { VirtualIdScannerSheet } from '../components/VirtualIdScannerSheet';
 import { WeatherAdvisoryCard } from '../components/WeatherAdvisoryCard';
 import { COPY } from '../data/i18n';
@@ -22,6 +23,7 @@ import { getLinkById, type UmakLink } from '../data/links';
 import { getGreetingMascotPose } from '../data/mascot';
 import type { AppNotification, NewsItem } from '../data/news';
 import { useScanToPayStatus } from '../hooks/useScanToPayStatus';
+import type { AcademicCourse } from '../lib/academics';
 import { useUmakStore, type TabKey } from '../lib/store';
 import { getTimeGreeting } from '../lib/umakLogic';
 import { isUmakHostedUrl, type UmakSiteStatusKind } from '../lib/umakSiteHealth';
@@ -45,6 +47,7 @@ interface HomeScreenProps {
   isLoadingWeather?: boolean;
   isOnline?: boolean;
   onOpenWeather?: () => void;
+  academicCourses?: AcademicCourse[];
 }
 
 const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boolean }> = [
@@ -76,6 +79,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   isLoadingWeather = false,
   isOnline = true,
   onOpenWeather,
+  academicCourses = [],
 }) => {
   const {
     studentNumber,
@@ -329,6 +333,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               language={language}
               variant="compact"
               onOpenWeatherTab={onOpenWeather ?? (() => onNavigateTab('news'))}
+            />
+
+            {/* Live Next Class / COR Auto-Schedule Card */}
+            <NextClassCard
+              courses={academicCourses}
+              weather={weather}
+              onOpenAcademics={() => onNavigateTab('academics')}
             />
 
             {/* UMak Google Account Connect Card (shown when browsing offline/guest or non-UMak account) */}

@@ -4,6 +4,7 @@ export const COPY = {
   en: {
     tabs: {
       home: 'Home',
+      academics: 'Academics',
       services: 'Services',
       campus: 'Campus',
       news: 'News',
@@ -106,6 +107,7 @@ export const COPY = {
   fil: {
     tabs: {
       home: 'Tahanan',
+      academics: 'Academics',
       services: 'Serbisyo',
       campus: 'Kampus',
       news: 'Balita',
