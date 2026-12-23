@@ -427,7 +427,7 @@ export interface ParsedCorResult {
 }
 
 const HEADER_NOISE_RE =
-  /^(?:REPUBLIC OF THE PHILIPPINES|CITY OF MAKATI|UNIVERSITY OF MAKATI|CERTIFICATE OF REGISTRATION|OFFICIAL COR|ENCODED COURSES?\(?S?\)?|CFN\b|SUBJECT CODE|COURSE CODE|DESCRIPTIVE TITLE|TIME\/DAY|TOTAL UNITS|PLEASE REGISTER ME|NOTICE TO EVERY STUDENT|STUDENT'?S?\s*SIGNATURE|ASSESSMENT|TUITION(?:\s+FEE)?|MISCELLANEOUS|PAYMENT(?:\s+DETAILS|\s+MODE)?|REFERENCE NUMBER|PROUD MAKATIZEN|ENERGY FEE|LIBRARY FEE|TBL HUB|TOKEN FEE|TOTAL PAYABLE|APPROVED(?:\s+BY)?|ASSESSED AND VALIDATED|REGISTRAR|PAGE \d+|DATE\s*(?:PRINTED|:)|PRINTED ON|STUDENT COPY|SCHOOL COPY)/i;
+  /^(?:REPUBLIC OF THE PHILIPPINES|CITY OF MAKATI|UNIVERSITY OF MAKATI|CERTIFICATE OF REGISTRATION|OFFICIAL COR|ENCODED COURSES?\(?S?\)?|CFN\b|SUBJECT CODE|COURSE CODE|DESCRIPTIVE TITLE|TIME\/DAY|TOTAL UNITS|PLEASE REGISTER ME|NOTICE TO EVERY STUDENT|STUDENT'?S?\s*SIGNATURE|ASSESSMENT|TUITION(?:\s+FEE)?|MISCELLANEOUS|PAYMENT(?:\s+DETAILS|\s+MODE)?|REFERENCE NUMBER|PROUD MAKATIZEN|ENERGY FEE|LIBRARY FEE|TBL HUB|TOKEN FEE|TOTAL PAYABLE|APPROVED(?:\s+BY)?|ASSESSED AND VALIDATED|REGISTRAR|PAGE \d+|DATE\s*(?:PRINTED|:)|PRINTED ON|STUDENT COPY|SCHOOL COPY|(?:MALE|FEMALE)\b|GENDER\b|DATE OF BIRTH\b|BIRTHDATE\b|STUDENT NO\.?\b|ADDRESS\b|GUARDIAN\b|UMAK EMAIL\b|YEAR LEVEL\b|ACADEMIC YEAR\b)/i;
 
 const TABLE_START_RE =
   /(?:ENCODED\s+COURSE\(?S?\)?|\bCFN\b.*\b(?:COURSE\s*CODE|CODE)\b.*\b(?:UNITS?|TIME|DAYS?|ROOM)\b)/i;
@@ -477,6 +477,7 @@ function normalizeOcrTimeString(raw: string): string {
     .replace(/[OoQq]/g, '0')
     .replace(/[Il|!t]/g, '1')
     .replace(/[Ss](?=\d|\s*[:.])/g, '5')
+    .replace(/(\d{1,2})\s*[,.;:]\s*[1lI|](\d{2})\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
     .replace(/(\d{1,2})\s*[,.;:]\s*(\d{2})/g, '$1:$2')
     .replace(/\b([012]\d)2([0-5]\d)\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
     .replace(/\b(\d{1,2})(\d{2})\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
@@ -491,7 +492,7 @@ function normalizeOcrTimeString(raw: string): string {
 }
 
 const OCR_TIME_RANGE_RE =
-  /(?<![A-Za-z0-9])([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)\s*[-–—~]\s*([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)(?![A-Za-z0-9])/gi;
+  /(?<![A-Za-z0-9])([0-2OIl|t]?[0-9OIl|t](?:[:.,;][1lI|]?\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)\s*[-–—~]\s*([0-2OIl|t]?[0-9OIl|t](?:[:.,;][1lI|]?\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)(?![A-Za-z0-9])/gi;
 
 function extractTimeRangesWithSpans(raw: string): Array<{
   startIdx: number;
@@ -583,6 +584,7 @@ function normalizeOcrUnits(raw: string): number | null {
 function normalizeOcrSection(raw: string): string {
   const cleaned = cleanSpace(raw)
     .toUpperCase()
+    .replace(/[\[(|!]\s*I-/g, 'II-')
     .replace(/\b(?:IL|LI|11|1I|I1|ll)-/g, 'II-')
     .replace(/\b(?:III|1II|I1I|II1|Ill)-/g, 'III-')
     .replace(/\s*-\s*/g, '-');
@@ -707,8 +709,18 @@ function extractCorMetadata(lines: string[], sourceFileName: string, mode: 'stud
     joined.match(/\b(?:STUDENT(?:\s*(?:NO\.?|ID|NUMBER))?|EMPLOYEE(?:\s*(?:NO\.?|ID|NUMBER))?|ID\s*(?:NO\.?|#))[\s:|#-]*([AK]\d{7,9}|\d{4,}-\d{2,}|\d{7,10}|[A-Z]{1,3}-\d{4,8})\b/i) ??
     joined.match(/\b([AK]1\d{7})\b/);
 
-  const nameMatch = joined.match(/\b(?:STUDENT\s+NAME|FACULTY\s+NAME|NAME)[\s:|]+([A-Z][A-Za-z.,'\-\s]{3,56})/i);
-  const programMatch = joined.match(/\b(?:PROGRAM\/MAJOR|PROGRAM|DEGREE|COURSE)[\s:|]+([A-Z][A-Za-z0-9\s\-&()]{4,70})/i);
+  const nameMatch = joined.match(/\b(?:STUDENT\s+NAME|FACULTY\s+NAME|NAME)[ \t:|]+([A-Z][A-Za-z.,'\- \t]{3,56})/i);
+  const rawName = nameMatch ? cleanMetadataValue(nameMatch[1]) : '';
+  const studentOrFacultyName =
+    rawName && !/^(?:name|address|guardian|student|faculty|college|program|gender|date|year|umak|encoded)$/i.test(rawName)
+      ? rawName
+      : '';
+  const programMatch = joined.match(/\b(?:PROGRAM\/MAJOR|PROGRAM|DEGREE|COURSE)[ \t:|]+([A-Z][A-Za-z0-9 \t\-&()]{4,70})/i);
+  const rawProgram = programMatch ? cleanMetadataValue(programMatch[1]) : '';
+  const program =
+    rawProgram && !/^(?:code|title|name|address|guardian|year|major|college)$/i.test(rawProgram)
+      ? rawProgram
+      : '';
 
   const yearWordMatch = joined.match(/\b(?:YEAR\s*LEVEL[\s:|]*)?(FIRST|SECOND|THIRD|FOURTH|FIFTH|1ST|2ND|3RD|4TH|5TH)\s*YEAR\b/i);
   const yearNumMatch = joined.match(/\bYEAR\s*(?:LEVEL)?[\s:|]*([1-5])\b/i);
@@ -731,9 +743,9 @@ function extractCorMetadata(lines: string[], sourceFileName: string, mode: 'stud
   return {
     schoolYear: syMatch ? `AY ${syMatch[1].replace(/\s*/g, '').replace('–', '-')}` : 'AY 2026-2027',
     semester,
-    studentOrFacultyName: nameMatch ? cleanMetadataValue(nameMatch[1]) : '',
+    studentOrFacultyName,
     idNumber: idMatch ? idMatch[1].toUpperCase() : '',
-    program: programMatch ? cleanMetadataValue(programMatch[1]) : '',
+    program,
     yearLevel,
     totalUnits: 0,
     sourceFileName: sourceFileName || 'COR Text',
@@ -833,7 +845,7 @@ function parseUmakPipeRow(line: string, index: number): AcademicCourse | null {
   const unitsRaw = cells[offset + 3] ?? '';
   const timeRaw = cells[offset + 4] ?? '';
   const daysRaw = cells[offset + 5] ?? '';
-  const roomRaw = cleanSpace(cells.slice(offset + 6).join(' ')) || 'TBA';
+  const roomRaw = cleanOcrRoomText(cells.slice(offset + 6).join(' ')) || 'TBA';
 
   // Guard against mis-aligned header/metadata rows
   if (/^(?:COLLEGE|PROGRAM|NAME|ADDRESS|GUARDIAN|DATE|TOTAL|NOTICE|TUITION)/i.test(codeRaw)) {

@@ -1004,8 +1004,8 @@ export function tryHandleAcademicScheduleQuery(
   if (courses.length === 0) {
     return {
       text: isFil
-        ? 'Wala pang naka-save na COR schedule sa **Academics** tab. Buksan ang **Academics** at i-upload ang iyong COR (PDF o photo) para masagot ko agad ang susunod mong klase at GWA!'
-        : 'You have not uploaded a COR yet. Open the **Academics** tab and upload your COR (PDF or photo) so I can track your next class, daily schedule, and GWA.',
+        ? 'Wala pang naka-save na COR schedule sa **Academics** tab. Buksan ang **Academics** at i-upload ang malinaw na screenshot o photo ng iyong COR para masagot ko agad ang susunod mong klase at GWA!'
+        : 'You have not uploaded a COR yet. Open the **Academics** tab and upload a clear screenshot or photo of your COR so I can track your next class, daily schedule, and GWA.',
       intent: 'academics:empty',
       followUps: ['What can Heron do?', 'Show all downloadable UMak forms'],
       confidence: 0.92,

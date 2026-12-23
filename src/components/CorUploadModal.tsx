@@ -21,7 +21,11 @@ import {
   type CorDocumentMeta,
   type DayKey,
 } from '../lib/academics';
-import { extractTextFromCorFile } from '../lib/corFileReader';
+import {
+  extractTextFromCorFile,
+  isPdfFile,
+  isSupportedCorImageFile,
+} from '../lib/corFileReader';
 import { BottomSheet } from './BottomSheet';
 import { HeronMascot } from './HeronMascot';
 
@@ -94,9 +98,23 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setErrorMsg('');
+
+    if (await isPdfFile(file)) {
+      setErrorMsg(
+        'Only image uploads are supported for higher accuracy. Take a clear screenshot or photo of your COR and upload the PNG, JPG, or WEBP image.'
+      );
+      return;
+    }
+    if (!isSupportedCorImageFile(file)) {
+      setErrorMsg(
+        'Please choose a valid image file (PNG, JPG, JPEG, or WEBP) of your UMak COR.'
+      );
+      return;
+    }
+
     setIsProcessing(true);
     setProgressPct(8);
-    setProgressLabel('Reading your COR securely on this device...');
+    setProgressLabel('Reading your COR image securely on this device...');
     try {
       const result = await extractTextFromCorFile(file, (pct, label) => {
         setProgressPct(pct);
@@ -104,27 +122,26 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
       });
       if (!result.text.trim()) {
         setErrorMsg(
-          'Could not detect readable text in that file. Try a clearer photo, a digital PDF, or paste the COR text directly.'
+          'Could not detect readable text in that image. Try a sharper, well-lit screenshot of your COR or paste the schedule text.'
         );
         setIsProcessing(false);
         return;
       }
       processRawText(result.text, file.name);
     } catch (err) {
-      console.error('COR extraction failed:', err);
-      const errName = err instanceof Error ? err.name : '';
+      console.error('COR image extraction failed:', err);
       const errMsg = err instanceof Error ? err.message : String(err ?? '');
-      if (errName === 'PasswordException' || /password/i.test(errMsg)) {
+      if (errMsg === 'COR_PDF_NOT_SUPPORTED') {
         setErrorMsg(
-          'This PDF is password-protected. Unlock or screenshot it first, or paste the COR text.'
+          'Only image uploads are supported for higher accuracy. Take a clear screenshot of your COR and upload the image.'
         );
-      } else if (errName === 'InvalidPDFException' || /invalid\s+pdf/i.test(errMsg)) {
+      } else if (errMsg === 'COR_UNSUPPORTED_FILE') {
         setErrorMsg(
-          'That PDF appears damaged or incomplete. Try re-downloading it or uploading a screenshot.'
+          'Please choose a valid image file (PNG, JPG, JPEG, or WEBP) of your UMak COR.'
         );
       } else {
         setErrorMsg(
-          'Unable to read that file. Please upload a PDF, PNG, JPG, or TXT copy of your COR, or paste the schedule text.'
+          'Unable to read that image. Please try another clear PNG, JPG, or WEBP screenshot of your COR, or paste the schedule text.'
         );
       }
     } finally {
@@ -282,7 +299,7 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
       title={step === 'upload' ? 'Upload COR → Auto Schedule' : 'Review & Confirm Schedule'}
       subtitle={
         step === 'upload'
-          ? '100% private on-device parsing for PDF, photo, or pasted COR'
+          ? '100% private on-device scanning for COR screenshots & photos'
           : `${draftCourses.length} ${draftCourses.length === 1 ? 'subject' : 'subjects'} detected — edit anything before saving`
       }
       maxWidthClass="max-w-2xl"
@@ -319,7 +336,7 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
               }`}
             >
               <FileArrowUp className="h-4 w-4" weight="bold" aria-hidden="true" />
-              <span>Upload PDF / Photo</span>
+              <span>Upload Image</span>
             </button>
             <button
               type="button"
@@ -360,17 +377,17 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
               />
               <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
                 {scheduleMode === 'faculty'
-                  ? 'Drop your teaching load PDF or photo here'
-                  : 'Drop your UMak COR PDF or screenshot here'}
+                  ? 'Drop your teaching load screenshot or photo here'
+                  : 'Drop your UMak COR screenshot or photo here'}
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Supports PDF, PNG, JPG, WEBP, and TXT · Processed privately on your device
+                Images only (PNG, JPG, WEBP) · Processed privately on your device
               </p>
 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,application/pdf,image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/*"
                 className="hidden"
                 data-testid="cor-file-input"
                 onChange={(e) => {
@@ -388,7 +405,7 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#1D4ED8] px-5 text-xs font-bold text-white shadow-sm hover:bg-[#1E40AF] active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
                 >
                   <FileArrowUp className="h-4 w-4" weight="bold" aria-hidden="true" />
-                  <span>Choose COR File</span>
+                  <span>Choose COR Image</span>
                 </button>
                 <button
                   type="button"

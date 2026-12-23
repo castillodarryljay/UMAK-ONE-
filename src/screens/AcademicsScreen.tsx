@@ -369,7 +369,7 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
                     Upload your COR to build your full schedule
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Drop your PDF or screenshot of your UMak Certificate of Registration. We extract your subjects, rooms, times, instructors, and units privately on your device — ready for timetables, GWA math, deadlines, attendance, and calendar export.
+                    Upload a clear screenshot or photo of your UMak Certificate of Registration. We extract your subjects, rooms, times, instructors, and units privately on your device — ready for timetables, GWA math, deadlines, attendance, and calendar export.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -379,7 +379,7 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
                     className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-[#1D4ED8] px-5 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-[#1E40AF] active:scale-[0.98] transition cursor-pointer"
                   >
                     <FileArrowUp className="h-4.5 w-4.5" weight="bold" aria-hidden="true" />
-                    <span>Upload COR (PDF / Photo)</span>
+                    <span>Upload COR Image</span>
                   </button>
                   <button
                     type="button"
