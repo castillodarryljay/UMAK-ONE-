@@ -16,6 +16,22 @@ export interface AppUpdateRecord {
  */
 export const BUILT_IN_APP_UPDATES: AppUpdateRecord[] = [
   {
+    id: 'builtin-v2-6',
+    version: 'v2.6',
+    title: 'Higher-Accuracy COR Image Scanner & Live Weather Advisories',
+    summary:
+      'Upload a clear screenshot or photo of your UMak COR to automatically build your class schedule with higher accuracy, plus live Manila weather advisories and a full Academics toolkit.',
+    highlights: [
+      'Image-Only COR Upload for Higher Accuracy: Upload PNG, JPG, or WEBP COR screenshots and photos — PDFs are disabled so table detection stays sharp and reliable',
+      'Adaptive UMak Table-Grid Scanning: Accurately extracts subject codes, sections, units, days, rooms, and per-cell verified class times directly into Day & Weekly schedules',
+      'Full Academics Toolkit & One-Tap Clear COR: Includes GWA Calculator, Deadlines & Exams, Attendance Tracker, Course Vault, .ics export, and easy reset for new semesters',
+      'Live Campus Weather Advisories: Real-time Makati weather, PAGASA heat index alerts, and storm updates inside Home & News',
+    ],
+    dateLabel: 'Dec 2026',
+    active: true,
+    createdAtMs: Date.UTC(2026, 11, 23, 9, 0, 0),
+  },
+  {
     id: 'builtin-v2-5',
     version: 'v2.5',
     title: 'All Official UMak Downloadable Forms & Persistent Digital ID',

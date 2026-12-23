@@ -814,7 +814,7 @@ function AppContent() {
                   onOpenAdmin={() => handleSelectTab('admin')}
                   onOpenWhatsNew={() => setWhatsNewOpen(true)}
                   hasUnseenUpdate={hasUnseenUpdate}
-                  latestVersionLabel={latestUpdate?.version ?? 'v2.5'}
+                  latestVersionLabel={latestUpdate?.version ?? 'v2.6'}
                 />
               )}
               {activeTab === 'admin' && isAdmin && firebaseUser?.uid && (

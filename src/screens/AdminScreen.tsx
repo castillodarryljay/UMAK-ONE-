@@ -139,7 +139,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
   // App Updates (What's New) composer / editor sheet
   const [updateEditorOpen, setUpdateEditorOpen] = useState(false);
   const [editingUpdateId, setEditingUpdateId] = useState<string | null>(null);
-  const [draftUpdateVersion, setDraftUpdateVersion] = useState('v2.5');
+  const [draftUpdateVersion, setDraftUpdateVersion] = useState('v2.6');
   const [draftUpdateTitle, setDraftUpdateTitle] = useState('');
   const [draftUpdateSummary, setDraftUpdateSummary] = useState('');
   const [draftUpdateHighlightsText, setDraftUpdateHighlightsText] = useState('');
@@ -396,7 +396,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
 
   const openNewAppUpdate = () => {
     setEditingUpdateId(null);
-    setDraftUpdateVersion('v2.5');
+    setDraftUpdateVersion('v2.6');
     setDraftUpdateTitle('');
     setDraftUpdateSummary('');
     setDraftUpdateHighlightsText('');
@@ -1607,7 +1607,7 @@ export const AdminScreen: React.FC<AdminScreenProps> = ({
                 maxLength={24}
                 value={draftUpdateVersion}
                 onChange={(e) => setDraftUpdateVersion(e.target.value)}
-                placeholder="v2.5"
+                placeholder="v2.6"
                 className="w-full min-h-[46px] rounded-2xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/5 px-3.5 text-sm font-mono text-slate-900 dark:text-white focus:border-[#1D4ED8] dark:focus:border-[#FACC15] focus:outline-none"
               />
             </div>

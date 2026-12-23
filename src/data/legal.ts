@@ -11,7 +11,7 @@ export const APP_CREATOR = {
   name: 'SHIRO',
   role: 'Creator & Lead Developer',
   tagline: 'Built for University of Makati Herons',
-  version: 'v2.5 · AY 2026–2027',
+  version: 'v2.6 · AY 2026–2027',
   effectiveDate: 'December 2026',
 } as const;
 
