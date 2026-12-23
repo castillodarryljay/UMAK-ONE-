@@ -1,4 +1,4 @@
-import { parseCorText } from './academics';
+import { countValidCorTimeSlots, hasCleanCorDays, parseCorText } from './academics';
 
 export type CorExtractionMethod = 'image-ocr' | 'plain-text';
 
@@ -81,7 +81,7 @@ function loadFileToCanvas(file: File): Promise<HTMLCanvasElement> {
         const canvas = document.createElement('canvas');
         canvas.width = img.naturalWidth || img.width;
         canvas.height = img.naturalHeight || img.height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) {
           reject(new Error('Canvas context unavailable'));
           return;
@@ -116,7 +116,7 @@ function cropCanvas(
   const out = document.createElement('canvas');
   out.width = sw;
   out.height = sh;
-  const ctx = out.getContext('2d');
+  const ctx = out.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, sw, sh);
@@ -149,7 +149,7 @@ function estimatePaperLuminance(data: Uint8ClampedArray, width: number, height: 
  * Strips dark mobile viewer toolbars / status bars / borders around a white document page.
  */
 function cropBrightDocumentPage(source: HTMLCanvasElement): HTMLCanvasElement {
-  const ctx = source.getContext('2d');
+  const ctx = source.getContext('2d', { willReadFrequently: true });
   if (!ctx) return source;
   const { width, height } = source;
   if (width < 100 || height < 100) return source;
@@ -226,7 +226,7 @@ function clusterLineIndices(indices: number[], maxGap = 4): number[] {
  * grid lines (lum ~222–238) AND darker scanned borders are both detected reliably.
  */
 function findBorderedCourseTableRect(pageCanvas: HTMLCanvasElement): TableRect | null {
-  const ctx = pageCanvas.getContext('2d');
+  const ctx = pageCanvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   const { width, height } = pageCanvas;
   const data = ctx.getImageData(0, 0, width, height).data;
@@ -261,12 +261,12 @@ function findBorderedCourseTableRect(pageCanvas: HTMLCanvasElement): TableRect |
     rowMaxX[y] = maxX;
   }
 
-  // Search from top 10% to bottom 85% so cropped table-only screenshots ALSO work!
+  // Search from top 5% to bottom 88% so cropped table-only screenshots ALSO work!
   const yStart = Math.floor(height * 0.05);
   const yEnd = Math.floor(height * 0.88);
   const hCandidates: number[] = [];
   for (let y = yStart; y < yEnd; y++) {
-    if (rowCounts[y] >= width * 0.58) {
+    if (rowCounts[y] >= width * 0.52) {
       hCandidates.push(y);
     }
   }
@@ -373,35 +373,43 @@ function preprocessForOcr(
     lineThreshold?: number;
     knownVLines?: number[];
     knownHLines?: number[];
+    quietPadPx?: number;
   } = {}
-): { canvas: HTMLCanvasElement; scale: number } {
+): { canvas: HTMLCanvasElement; scale: number; padPx: number } {
   const maxWidth = 3600;
   const clampedTarget = Math.min(maxWidth, Math.max(source.width, targetWidth));
   const scale = clampedTarget / source.width;
-  const w = Math.round(source.width * scale);
-  const h = Math.round(source.height * scale);
+  const sw = Math.round(source.width * scale);
+  const sh = Math.round(source.height * scale);
+  const padPx = Math.max(0, Math.round(options.quietPadPx ?? 0));
+  const w = sw + padPx * 2;
+  const h = sh + padPx * 2;
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { canvas: source, scale: 1 };
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { canvas: source, scale: 1, padPx: 0 };
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(source, 0, 0, w, h);
+  ctx.drawImage(source, padPx, padPx, sw, sh);
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const d = imgData.data;
 
-  const paintWhiteRow = (y: number, radius: number) => {
+  const paintWhiteRow = (y: number, radius: number, preserveDarkInk: boolean) => {
     for (let dy = -radius; dy <= radius; dy++) {
       const ry = Math.round(y) + dy;
-      if (ry < 0 || ry >= h) continue;
-      for (let x = 0; x < w; x++) {
+      if (ry < padPx || ry >= h - padPx) continue;
+      for (let x = padPx; x < w - padPx; x++) {
         const idx = (ry * w + x) * 4;
+        if (preserveDarkInk && Math.abs(dy) > 0) {
+          const lum = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+          if (lum < 85) continue;
+        }
         d[idx] = 255;
         d[idx + 1] = 255;
         d[idx + 2] = 255;
@@ -409,12 +417,16 @@ function preprocessForOcr(
     }
   };
 
-  const paintWhiteCol = (x: number, radius: number) => {
+  const paintWhiteCol = (x: number, radius: number, preserveDarkInk: boolean) => {
     for (let dx = -radius; dx <= radius; dx++) {
       const rx = Math.round(x) + dx;
-      if (rx < 0 || rx >= w) continue;
-      for (let y = 0; y < h; y++) {
+      if (rx < padPx || rx >= w - padPx) continue;
+      for (let y = padPx; y < h - padPx; y++) {
         const idx = (y * w + rx) * 4;
+        if (preserveDarkInk && Math.abs(dx) > 0) {
+          const lum = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+          if (lum < 85) continue;
+        }
         d[idx] = 255;
         d[idx + 1] = 255;
         d[idx + 2] = 255;
@@ -423,15 +435,14 @@ function preprocessForOcr(
   };
 
   if (options.removeLines) {
-    // If exact table grid coordinates are known, erase them directly with crisp padding
-    // so characters near borders never fuse into vertical/horizontal lines.
+    // Erase exact table grid lines without slicing into dark character ascenders/descenders
     if (options.knownHLines && options.knownVLines) {
-      const padR = Math.max(2, Math.round(scale * 1.1));
+      const padR = Math.max(1, Math.round(scale * 0.85));
       for (const hy of options.knownHLines) {
-        paintWhiteRow(hy * scale, padR);
+        paintWhiteRow(hy * scale + padPx, padR, true);
       }
       for (const vx of options.knownVLines) {
-        paintWhiteCol(vx * scale, padR);
+        paintWhiteCol(vx * scale + padPx, padR, true);
       }
     } else {
       const lineThr = options.lineThreshold ?? 238;
@@ -441,32 +452,32 @@ function preprocessForOcr(
       };
 
       const eraseRows: number[] = [];
-      for (let y = 0; y < h; y++) {
+      for (let y = padPx; y < h - padPx; y++) {
         let dark = 0;
-        for (let x = 0; x < w; x += 2) {
+        for (let x = padPx; x < w - padPx; x += 2) {
           if (isDarkForLine(x, y)) dark++;
         }
-        if (dark >= (w / 2) * 0.65) eraseRows.push(y);
+        if (dark >= (sw / 2) * 0.65) eraseRows.push(y);
       }
 
       const eraseCols: number[] = [];
-      for (let x = 0; x < w; x++) {
+      for (let x = padPx; x < w - padPx; x++) {
         let dark = 0;
-        for (let y = 0; y < h; y += 2) {
+        for (let y = padPx; y < h - padPx; y += 2) {
           if (isDarkForLine(x, y)) dark++;
         }
-        if (dark >= (h / 2) * 0.62) eraseCols.push(x);
+        if (dark >= (sh / 2) * 0.62) eraseCols.push(x);
       }
 
-      for (const y of eraseRows) paintWhiteRow(y, 1);
-      for (const x of eraseCols) paintWhiteCol(x, 1);
+      for (const y of eraseRows) paintWhiteRow(y, 1, true);
+      for (const x of eraseCols) paintWhiteCol(x, 1, true);
     }
   }
 
-  // Smooth grayscale contrast stretch with gentle gamma so thin strokes (':', '1', '.') stay razor sharp
+  // Smooth grayscale contrast stretch preserving crisp thin strokes (':', '1', '.') even on compressed JPEGs
   const paperLum = estimatePaperLuminance(d, w, h);
   const whiteCutoff = options.whiteThreshold ?? Math.min(242, Math.max(198, Math.round(paperLum - 12)));
-  const blackCutoff = 85;
+  const blackCutoff = 65;
   const span = Math.max(1, whiteCutoff - blackCutoff);
 
   for (let i = 0; i < d.length; i += 4) {
@@ -474,7 +485,7 @@ function preprocessForOcr(
     let norm = (lum - blackCutoff) / span;
     if (norm < 0) norm = 0;
     else if (norm > 1) norm = 1;
-    const out = Math.round(Math.pow(norm, 1.12) * 255);
+    const out = Math.round(Math.pow(norm, 1.18) * 255);
     d[i] = out;
     d[i + 1] = out;
     d[i + 2] = out;
@@ -482,10 +493,10 @@ function preprocessForOcr(
   }
 
   ctx.putImageData(imgData, 0, 0);
-  return { canvas, scale };
+  return { canvas, scale, padPx };
 }
 
-function parseTsvWords(tsv: string | null | undefined): TsvWord[] {
+function parseTsvWords(tsv: string | null | undefined, padOffsetPx = 0): TsvWord[] {
   if (!tsv) return [];
   const words: TsvWord[] = [];
   const lines = tsv.split(/\r?\n/);
@@ -496,8 +507,8 @@ function parseTsvWords(tsv: string | null | undefined): TsvWord[] {
     const text = (cols[11] ?? '').trim();
     if (!text) continue;
     words.push({
-      left: Number(cols[6]) || 0,
-      top: Number(cols[7]) || 0,
+      left: Math.max(0, (Number(cols[6]) || 0) - padOffsetPx),
+      top: Math.max(0, (Number(cols[7]) || 0) - padOffsetPx),
       width: Number(cols[8]) || 0,
       height: Number(cols[9]) || 0,
       conf: Number(cols[10]) || 0,
@@ -611,6 +622,8 @@ function reconstructTableFromTsv(
             .join(' ')
         )
         .join(' ')
+        .replace(/\|(?=[I1l]-)/g, 'I')
+        .replace(/\|/g, 'I')
         .replace(/\s+/g, ' ')
         .trim();
     });
@@ -618,14 +631,13 @@ function reconstructTableFromTsv(
     const joined = cells.join(' ').trim();
     if (!joined) continue;
     if (PDF_TABLE_END_RE.test(joined)) {
-      outputRows.push(joined);
-      dataBandIndices.push(-1);
       break;
     }
     if (
       outputRows.length === 0 &&
-      (/\b(?:CFN|OFN|CFM)\b/i.test(cells[0] ?? '') ||
-        (/\bCODE\b/i.test(cells[1] ?? '') && /\bUNITS?\b/i.test(joined)))
+      (/\b(?:CFN|OFN|CFM)\b/i.test(joined) ||
+        /\bDESCRIPTIVE\s+TITLE\b/i.test(joined) ||
+        (/\bCODE\b/i.test(joined) && /\bUNITS?\b/i.test(joined) && /\bTIME\b/i.test(joined)))
     ) {
       headerCells = cells;
       continue;
@@ -707,9 +719,9 @@ async function runOcrOnCanvas(
         headerPrep.canvas.height = 0;
       }
 
-      // Phase 2: High-res grid-cleaned table crop with exact cell reconstruction (25 -> 80%)
+      // Phase 2: High-res grid-cleaned table crop with exact cell reconstruction (25 -> 78%)
       currentPhaseStart = 25;
-      currentPhaseSpan = 55;
+      currentPhaseSpan = 53;
       currentLabel = 'Reading course table';
       const tableCrop = cropCanvas(pageCanvas, tableRect.x, tableRect.y, tableRect.w, tableRect.h);
       const tablePrep = preprocessForOcr(tableCrop, 3400, {
@@ -717,31 +729,39 @@ async function runOcrOnCanvas(
         lineThreshold: tableRect.lineThreshold,
         knownVLines: tableRect.vLines,
         knownHLines: tableRect.hLines,
+        quietPadPx: 20,
       });
       await worker.setParameters({
         tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
         preserve_interword_spaces: '1',
       });
       const tableRes = await worker.recognize(tablePrep.canvas, {}, { text: true, tsv: true });
-      const words = parseTsvWords(tableRes.data.tsv);
+      const words = parseTsvWords(tableRes.data.tsv, tablePrep.padPx);
       const reconstructed = reconstructTableFromTsv(words, tableRect, tablePrep.scale);
       tablePrep.canvas.width = 0;
       tablePrep.canvas.height = 0;
 
       const structuredRows: string[] = [...reconstructed.rows];
       if (reconstructed.dataBandIndices.length > 0) {
-        // Phase 3: Crisp 4x isolated re-read of the Time column cells so colons/digits ('12:00 PM', '01:30 PM') never blur
-        const timeColIdx = reconstructed.headerCells.findIndex((h) => /\bTIME\b/i.test(h));
-        const unitsColIdx = reconstructed.headerCells.findIndex((h) => /\bUNITS?\b/i.test(h));
+        // Phase 3: Guarded 4x isolated re-read with quiet padding on Time / Units / Days cells
         const sortedV = [...tableRect.vLines].sort((a, b) => a - b);
         const sortedH = [...tableRect.hLines].sort((a, b) => a - b);
+        const numCols = sortedV.length - 1;
+        let timeColIdx = reconstructed.headerCells.findIndex((h) => /\bTIME\b/i.test(h));
+        let unitsColIdx = reconstructed.headerCells.findIndex((h) => /\bUNITS?\b/i.test(h));
+        let daysColIdx = reconstructed.headerCells.findIndex((h) => /\bDAYS?\b/i.test(h));
+        if (numCols === 8) {
+          if (unitsColIdx < 0) unitsColIdx = 4;
+          if (timeColIdx < 0) timeColIdx = 5;
+          if (daysColIdx < 0) daysColIdx = 6;
+        }
         const validRowIndices = reconstructed.dataBandIndices
           .map((bandIdx, rowIdx) => ({ bandIdx, rowIdx }))
           .filter((x) => x.bandIdx >= 0 && x.bandIdx < sortedH.length - 1);
 
-        if (timeColIdx >= 0 && timeColIdx < sortedV.length - 1 && validRowIndices.length > 0) {
-          currentPhaseStart = 80;
-          currentPhaseSpan = 17;
+        if (timeColIdx >= 0 && timeColIdx < numCols && validRowIndices.length > 0) {
+          currentPhaseStart = 78;
+          currentPhaseSpan = 19;
           currentLabel = 'Verifying class times';
           const tx0 = sortedV[timeColIdx] + 2;
           const tw = Math.max(8, sortedV[timeColIdx + 1] - sortedV[timeColIdx] - 4);
@@ -751,9 +771,15 @@ async function runOcrOnCanvas(
             const { bandIdx, rowIdx } = validRowIndices[i];
             const ty0 = sortedH[bandIdx] + 2;
             const th = Math.max(8, sortedH[bandIdx + 1] - sortedH[bandIdx] - 4);
+            const parts = structuredRows[rowIdx].split(' | ');
+            if (timeColIdx >= parts.length) continue;
+
+            const oldTime = parts[timeColIdx] ?? '';
+            const oldSlots = countValidCorTimeSlots(oldTime);
             const cellCanvas = cropCanvas(tableCrop, tx0, ty0, tw, th);
             const prepCell = preprocessForOcr(cellCanvas, Math.round(tw * 4), {
               removeLines: false,
+              quietPadPx: 18,
             });
             const cellRes = await worker.recognize(prepCell.canvas, {}, { text: true });
             cellCanvas.width = 0;
@@ -762,39 +788,76 @@ async function runOcrOnCanvas(
             prepCell.canvas.height = 0;
 
             const cleanTime = (cellRes.data.text || '').replace(/\s+/g, ' ').trim();
-            if (cleanTime && /\d/.test(cleanTime)) {
-              const parts = structuredRows[rowIdx].split(' | ');
-              if (timeColIdx < parts.length) {
-                parts[timeColIdx] = cleanTime;
-                structuredRows[rowIdx] = parts.join(' | ');
-              }
+            const newSlots = countValidCorTimeSlots(cleanTime);
+            const oldNoisy = /[OoQqIl|t]/.test(oldTime) || !oldTime.includes(':');
+            const newCleaner = !/[OoQqIl|t]/.test(cleanTime) && cleanTime.includes(':');
+            if (
+              cleanTime &&
+              (newSlots > oldSlots || (newSlots > 0 && newSlots === oldSlots && oldNoisy && newCleaner))
+            ) {
+              parts[timeColIdx] = cleanTime;
+              structuredRows[rowIdx] = parts.join(' | ');
             }
-            const pct = Math.min(97, Math.round(80 + ((i + 1) / validRowIndices.length) * 17));
+            const pct = Math.min(97, Math.round(78 + ((i + 1) / validRowIndices.length) * 19));
             onProgress?.(pct, `Verifying class times ${pct}%`);
           }
         }
 
-        // Also re-read Units cell if any row had a missing decimal or blank units
-        if (unitsColIdx >= 0 && unitsColIdx < sortedV.length - 1 && validRowIndices.length > 0) {
+        // Re-read Units only if missing decimal or non-numeric
+        if (unitsColIdx >= 0 && unitsColIdx < numCols && validRowIndices.length > 0) {
           const ux0 = sortedV[unitsColIdx] + 2;
           const uw = Math.max(8, sortedV[unitsColIdx + 1] - sortedV[unitsColIdx] - 4);
           await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
           for (const { bandIdx, rowIdx } of validRowIndices) {
             const parts = structuredRows[rowIdx].split(' | ');
+            if (unitsColIdx >= parts.length) continue;
             const curUnits = (parts[unitsColIdx] ?? '').trim();
             if (/^[0-9]\.[05]$/.test(curUnits)) continue;
             const uy0 = sortedH[bandIdx] + 2;
             const uh = Math.max(8, sortedH[bandIdx + 1] - sortedH[bandIdx] - 4);
             const uCanvas = cropCanvas(tableCrop, ux0, uy0, uw, uh);
-            const uPrep = preprocessForOcr(uCanvas, Math.round(uw * 4), { removeLines: false });
+            const uPrep = preprocessForOcr(uCanvas, Math.round(uw * 4), {
+              removeLines: false,
+              quietPadPx: 16,
+            });
             const uRes = await worker.recognize(uPrep.canvas, {}, { text: true });
             uCanvas.width = 0;
             uCanvas.height = 0;
             uPrep.canvas.width = 0;
             uPrep.canvas.height = 0;
             const cleanU = (uRes.data.text || '').replace(/\s+/g, '').trim();
-            if (/^\d(?:\.\d)?$/.test(cleanU) && unitsColIdx < parts.length) {
+            if (/^\d(?:\.[05])?$/.test(cleanU)) {
               parts[unitsColIdx] = cleanU;
+              structuredRows[rowIdx] = parts.join(' | ');
+            }
+          }
+        }
+
+        // Re-read Days only if the first-pass cell wasn't valid DayKey(s)
+        if (daysColIdx >= 0 && daysColIdx < numCols && validRowIndices.length > 0) {
+          const dx0 = sortedV[daysColIdx] + 2;
+          const dw = Math.max(8, sortedV[daysColIdx + 1] - sortedV[daysColIdx] - 4);
+          await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
+          for (const { bandIdx, rowIdx } of validRowIndices) {
+            const parts = structuredRows[rowIdx].split(' | ');
+            if (daysColIdx >= parts.length) continue;
+            const curDays = (parts[daysColIdx] ?? '').trim();
+            if (hasCleanCorDays(curDays)) continue;
+            const dy0 = sortedH[bandIdx] + 2;
+            const dh = Math.max(8, sortedH[bandIdx + 1] - sortedH[bandIdx] - 4);
+            const dCanvas = cropCanvas(tableCrop, dx0, dy0, dw, dh);
+            const dPrep = preprocessForOcr(dCanvas, Math.round(dw * 4), {
+              removeLines: false,
+              quietPadPx: 16,
+            });
+            const dRes = await worker.recognize(dPrep.canvas, {}, { text: true });
+            dCanvas.width = 0;
+            dCanvas.height = 0;
+            dPrep.canvas.width = 0;
+            dPrep.canvas.height = 0;
+            const cleanD = (dRes.data.text || '').replace(/\s+/g, '').trim();
+            if (cleanD && hasCleanCorDays(cleanD)) {
+              parts[daysColIdx] = cleanD;
               structuredRows[rowIdx] = parts.join(' | ');
             }
           }
@@ -820,15 +883,21 @@ async function runOcrOnCanvas(
 
       if (Math.max(structuredScore, rawScore) >= 200) {
         onProgress?.(100, 'COR scan complete!');
-        return structuredScore >= rawScore ? structuredCandidate : rawTableCandidate;
+        // Prefer structured pipe-separated rows whenever competitive because column cells isolate titles and rooms
+        return structuredCandidate && structuredScore >= rawScore * 0.92
+          ? structuredCandidate
+          : rawTableCandidate;
       }
 
       // If table recognition was still weak (e.g. heavily skewed crop), fall through to full-page OCR
-      const bestTable = structuredScore >= rawScore ? structuredCandidate : rawTableCandidate;
+      const bestTable =
+        structuredCandidate && structuredScore >= rawScore * 0.92
+          ? structuredCandidate
+          : rawTableCandidate;
       currentPhaseStart = 85;
       currentPhaseSpan = 14;
       currentLabel = 'Double-checking full image';
-      const fullPrep = preprocessForOcr(pageCanvas, 2600, { removeLines: false });
+      const fullPrep = preprocessForOcr(pageCanvas, 2800, { removeLines: false, quietPadPx: 16 });
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
       const fullRes = await worker.recognize(fullPrep.canvas, {}, { text: true });
       fullPrep.canvas.width = 0;

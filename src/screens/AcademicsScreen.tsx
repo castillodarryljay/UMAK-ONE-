@@ -284,7 +284,7 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
   return (
     <div className="pb-32 lg:pb-12">
       {/* Header */}
-      <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/75 dark:border-white/10 transform-gpu">
+      <header className="sticky top-0 z-30 pt-safe bg-slate-50 dark:bg-[#060E21] border-b border-slate-200/80 dark:border-white/10 shadow-xs">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">

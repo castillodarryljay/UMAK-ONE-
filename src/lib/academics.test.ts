@@ -250,10 +250,77 @@ Total Units: 23.0
 
   const appdet = result.courses.find((c) => c.code === 'APPDET');
   assert.ok(appdet);
+  assert.equal(appdet.title, 'APPLICATIONS DEVELOPMENT AND EMERGING TECHNOLOGIES');
   assert.equal(appdet.slots.length, 2);
   assert.equal(appdet.slots[0].room, 'HPSB - 1004');
   assert.equal(appdet.slots[1].room, 'HPSB - 1004');
   assert.equal(appdet.slots[1].endMinutes, 810);
+
+  const intpt = result.courses.find((c) => c.code === 'INTPT');
+  assert.ok(intpt);
+  assert.equal(intpt.title, 'INTEGRATIVE PROGRAMMING AND TECHNOLOGIES');
+  assert.equal(intpt.slots.length, 2);
+  assert.equal(intpt.slots[0].startMinutes, 450);
+  assert.equal(intpt.slots[0].endMinutes, 630);
+  assert.equal(intpt.slots[1].startMinutes, 450);
+  assert.equal(intpt.slots[1].endMinutes, 570);
+
+  const netw2 = result.courses.find((c) => c.code === 'NETW2');
+  assert.ok(netw2);
+  assert.equal(netw2.slots.length, 2);
+  assert.equal(netw2.slots[0].room, 'HPSB - 1006');
+  assert.equal(netw2.slots[1].room, 'HPSB - 1003');
+
+  const pe4 = result.courses.find((c) => c.code === 'PE 4');
+  assert.ok(pe4);
+  assert.equal(
+    pe4.title,
+    'PHYSICAL ACTIVITIES TOWARD HEALTH AND FITNESS 4 (PATHFIT 4) : SPORTS - TEAM SPORTS'
+  );
+  assert.equal(pe4.section, 'II-DINS');
+  assert.equal(pe4.units, 2);
+  assert.equal(pe4.slots[0].startMinutes, 780);
+  assert.equal(pe4.slots[0].endMinutes, 900);
+  assert.equal(pe4.slots[0].room, 'HPSB - Volleyball Court E');
+  assert.ok(!pe4.slots[0].room.includes('01')); // never corrupted with digits!
+});
+
+test('parseCorText recovers noisy compressed mobile COR OCR glitches (O0730AM, PEA, 83-415, HPSE, Volieyball)', () => {
+  const compressedOcr = `
+Academic Year & Semester: 2026-2027 - Second Semester
+Encoded Course(s)
+CFN Course Code Descriptive Title Section Units Time Days Room
+A2260442 GEAH-GB ARTS AND HUMANITIES (GREAT BOOKS) II-DINS 30 01:30 PM-04:30 PM S 83-415
+A2260443 MODPHY MODERN PHYSICS II-DINS 30 O0730AM-09:30 AM, MTH B3 - 413, HPSB - 906
+07:30 AM-10:30 AM
+A2260444 APPDET APPLICATIONS DEVELOPMENT AND II-DINS 30 10:30 AM-12:30 PM, TF HPSE - 1004
+EMERGING TECHNOLOGIES 10:30 AM-01:30 PM
+A2260448 PEA PHYSICAL ACTIVITIES TOWARD HEALTH AND |I-DINS 20 0100 PM-03.00PM TH HPSB - Volieyball
+FITNESS 4 (PATHFIT 4) : SPORTS - TEAM Court E
+SPORTS
+Total Units: 11.0
+  `;
+  const result = parseCorText(compressedOcr);
+  assert.equal(result.courses.length, 4);
+  assert.equal(result.meta.totalUnits, 11);
+
+  const geah = result.courses.find((c) => c.code === 'GEAH-GB');
+  assert.ok(geah);
+  assert.equal(geah.slots[0].room, 'B3 - 415');
+
+  const modphy = result.courses.find((c) => c.code === 'MODPHY');
+  assert.ok(modphy);
+  assert.equal(modphy.slots.length, 2);
+  assert.deepEqual(modphy.slots[0].days, ['MON']);
+  assert.equal(modphy.slots[0].startMinutes, 450);
+  assert.equal(modphy.slots[0].endMinutes, 570);
+  assert.deepEqual(modphy.slots[1].days, ['THU']);
+  assert.equal(modphy.slots[1].endMinutes, 630);
+
+  const appdet = result.courses.find((c) => c.code === 'APPDET');
+  assert.ok(appdet);
+  assert.equal(appdet.title, 'APPLICATIONS DEVELOPMENT AND EMERGING TECHNOLOGIES');
+  assert.equal(appdet.slots[0].room, 'HPSB - 1004');
 
   const pe4 = result.courses.find((c) => c.code === 'PE 4');
   assert.ok(pe4);
@@ -261,8 +328,7 @@ Total Units: 23.0
   assert.equal(pe4.units, 2);
   assert.equal(pe4.slots[0].startMinutes, 780);
   assert.equal(pe4.slots[0].endMinutes, 900);
-  assert.ok(pe4.slots[0].room.includes('Volleyball'));
-  assert.ok(!pe4.slots[0].room.includes('01')); // never corrupted with digits!
+  assert.equal(pe4.slots[0].room, 'HPSB - Volleyball Court E');
 });
 
 test('detectScheduleConflicts and findFreeGaps identify overlaps and breaks accurately', () => {
