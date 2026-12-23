@@ -30,7 +30,7 @@ export const ToastHost: React.FC<ToastHostProps> = ({
 }) => {
   const content = (
     <div
-      className="pointer-events-none fixed inset-x-0 top-4 z-[120] flex flex-col items-center gap-2 px-4 pt-safe"
+      className="pointer-events-none fixed inset-x-0 top-[4.5rem] lg:top-5 z-[120] flex flex-col items-center gap-2 px-4 pt-safe"
       aria-live="polite"
     >
       <AnimatePresence>

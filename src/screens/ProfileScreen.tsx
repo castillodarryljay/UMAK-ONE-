@@ -62,6 +62,7 @@ interface ProfileScreenProps {
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
   onOpenWhatsNew?: () => void;
+  onOpenHeron?: () => void;
   hasUnseenUpdate?: boolean;
   latestVersionLabel?: string;
 }
@@ -86,6 +87,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   isAdmin = false,
   onOpenAdmin,
   onOpenWhatsNew,
+  onOpenHeron,
   hasUnseenUpdate = false,
   latestVersionLabel = 'v2.4',
 }) => {
@@ -303,6 +305,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <CollapsingHeader
         title={t.title}
         subtitle={`${studentName} · ${studentNumber ?? 'K12345678'}`}
+        onOpenHeron={onOpenHeron}
+        isProfileActive
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -489,18 +493,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setLegalTab('terms')}
-                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
+                  className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-2.5 text-[11.5px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
                 >
                   <FileText className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                  <span className="truncate">Terms &amp; Conditions</span>
+                  <span className="whitespace-nowrap">Terms &amp; Conditions</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setLegalTab('privacy')}
-                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
+                  className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 px-2.5 text-[11.5px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 active:scale-[0.97] transition cursor-pointer"
                 >
                   <LockKey className="h-4 w-4 shrink-0 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
-                  <span className="truncate">Privacy Policy</span>
+                  <span className="whitespace-nowrap">Privacy Policy</span>
                 </button>
               </div>
 
@@ -613,7 +617,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                             void onPreferencesChanged?.();
                             onToast(`Language switched to ${label}`, 'success');
                           }}
-                          className={`min-h-[38px] rounded-xl px-3.5 text-xs font-semibold transition cursor-pointer ${
+                          className={`min-h-[42px] rounded-xl px-3.5 text-xs font-semibold transition cursor-pointer ${
                             active
                               ? 'bg-white dark:bg-[#1D4ED8] text-slate-900 dark:text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-300'

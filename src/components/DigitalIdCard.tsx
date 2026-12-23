@@ -20,6 +20,28 @@ import { BottomSheet } from './BottomSheet';
 import { HeronBadgeSvg } from './ServiceIcon';
 import { UmakIdPresetCard } from './UmakIdPresetCard';
 
+function getCompactCollegeLabel(collegeName: string): string {
+  const clean = collegeName.trim();
+  if (!clean) return 'UMak';
+  if (/business/i.test(clean) && /financial/i.test(clean)) return 'CBFS · Makati';
+  if (/computing|computer science/i.test(clean)) return 'CCIS · Makati';
+  if (/engineering|technology/i.test(clean)) return 'CET · Makati';
+  if (/governance|public policy/i.test(clean)) return 'CGPP · Makati';
+  if (/human kinetics/i.test(clean)) return 'CHK · Makati';
+  if (/tourism|hospitality/i.test(clean)) return 'CTHM · Makati';
+  if (/teacher education/i.test(clean)) return 'CITE · Makati';
+  if (/liberal arts/i.test(clean)) return 'CLASS · Makati';
+  if (/science/i.test(clean)) return 'COS · Makati';
+  if (clean.length <= 24) return clean;
+  const words = clean
+    .split(/\s+/)
+    .filter((w) => !['of', 'and', 'in', 'the', 'for'].includes(w.toLowerCase()));
+  if (words.length >= 2) {
+    return words.map((w) => w[0]?.toUpperCase() || '').join('');
+  }
+  return clean;
+}
+
 interface DigitalIdCardProps {
   studentNumber: string;
   studentName: string;
@@ -304,7 +326,10 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
 
                   {/* Bottom Strip */}
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-[11px] text-blue-100/85">
-                    <span className="truncate">{identity.college}</span>
+                    <span className="truncate sm:hidden">
+                      {customCollegeAcronym || getCompactCollegeLabel(identity.college)}
+                    </span>
+                    <span className="hidden sm:inline truncate">{identity.college}</span>
                     <span className="shrink-0 font-medium text-white">
                       {isUmakAccount ? '@umak.edu.ph' : identity.status}
                     </span>
@@ -393,7 +418,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
               <button
                 type="button"
                 onClick={onOpenIdStudio}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/12 px-3 text-xs font-bold text-slate-800 dark:text-white shadow-xs hover:border-[#1D4ED8]/50 dark:hover:border-[#FACC15]/50 active:scale-[0.97] transition cursor-pointer"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/12 px-3 text-xs font-bold text-slate-800 dark:text-white shadow-xs hover:border-[#1D4ED8]/50 dark:hover:border-[#FACC15]/50 active:scale-[0.97] transition cursor-pointer"
               >
                 <Camera className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
                 <span>
@@ -405,7 +430,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                 <button
                   type="button"
                   onClick={handleCycleMode}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/8 border border-slate-200/70 dark:border-white/10 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-white/8 border border-slate-200/70 dark:border-white/10 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/15 active:scale-[0.97] transition cursor-pointer"
                 >
                   {effectiveMode === 'pass' ? (
                     <IdentificationCard className="h-3.5 w-3.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="duotone" aria-hidden="true" />
@@ -424,7 +449,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
                   setFullIdOpen(true);
                 }}
                 aria-label="Open full-size Digitalized UMak ID"
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/25 px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/25 active:scale-[0.97] transition cursor-pointer"
+                className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/25 px-3 text-xs font-semibold text-[#1D4ED8] dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/25 active:scale-[0.97] transition cursor-pointer"
               >
                 <ArrowsOutSimple className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                 <span>Full ID</span>

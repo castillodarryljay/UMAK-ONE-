@@ -7,7 +7,7 @@ import { BottomTabBar } from './components/BottomTabBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { HeronAvatar, HeronMascot } from './components/HeronMascot';
+import { HeronMascot } from './components/HeronMascot';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { HeronBadgeSvg } from './components/ServiceIcon';
 import { ServiceDetailSheet } from './components/ServiceDetailSheet';
@@ -485,16 +485,20 @@ function AppContent() {
   const latestUpdate = appUpdates[0] ?? null;
   const hasUnseenUpdate = Boolean(latestUpdate && latestUpdate.id !== lastSeenUpdateId);
 
-  // Auto-open "What's New" once per unseen release when inside the main app
+  // Only auto-open "What's New" for returning users (never stack over fresh Onboarding + Sign-in)
+  const wasOnboardedBeforeMountRef = useRef<boolean>(
+    Boolean(hasCompletedOnboarding && studentNumber)
+  );
   const hasAutoShownUpdateRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!wasOnboardedBeforeMountRef.current) return;
     if (showSplash || !hasCompletedOnboarding || !studentNumber) return;
     if (!latestUpdate || !hasUnseenUpdate) return;
     if (hasAutoShownUpdateRef.current === latestUpdate.id) return;
     hasAutoShownUpdateRef.current = latestUpdate.id;
     const timer = window.setTimeout(() => {
       setWhatsNewOpen(true);
-    }, 450);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [showSplash, hasCompletedOnboarding, studentNumber, latestUpdate, hasUnseenUpdate]);
 
@@ -708,6 +712,7 @@ function AppContent() {
                 <HomeScreen
                   newsItems={newsItems}
                   onOpenSearch={() => setSearchOpen(true)}
+                  onOpenHeron={() => setHeronOpen(true)}
                   onSelectLink={handleSelectLink}
                   onNavigateTab={handleSelectTab}
                   onToast={pushToast}
@@ -732,6 +737,10 @@ function AppContent() {
                   language={language}
                   defaultRoleMode={isTeacherRole(yearLevel) ? 'faculty' : 'student'}
                   weather={weather}
+                  onOpenHeron={() => setHeronOpen(true)}
+                  onOpenProfile={() => handleSelectTab('profile')}
+                  studentName={studentName}
+                  photoURL={photoURL}
                   onApplyUploadedCor={applyUploadedCor}
                   onClearCor={clearCor}
                   onUpsertCourse={upsertCourse}
@@ -753,6 +762,8 @@ function AppContent() {
                 <ServicesScreen
                   onSelectLink={handleSelectLink}
                   onOpenSearch={() => setSearchOpen(true)}
+                  onOpenHeron={() => setHeronOpen(true)}
+                  onOpenProfile={() => handleSelectTab('profile')}
                   onToast={pushToast}
                   onToggleFavorite={handleToggleFavorite}
                   onGoogleSignIn={() => void handleGoogleSignIn(true)}
@@ -769,6 +780,8 @@ function AppContent() {
               {activeTab === 'campus' && (
                 <CampusScreen
                   onOpenSearch={() => setSearchOpen(true)}
+                  onOpenHeron={() => setHeronOpen(true)}
+                  onOpenProfile={() => handleSelectTab('profile')}
                   externalSelectedUnit={selectedCampusUnit}
                   onClearExternalUnit={() => setSelectedCampusUnit(null)}
                   externalSelectedOfficeId={selectedCampusOfficeId}
@@ -788,6 +801,8 @@ function AppContent() {
                   isRefreshingWeather={isRefreshingWeather}
                   requestedFilter={requestedNewsFilter}
                   onRequestedFilterConsumed={() => setRequestedNewsFilter(null)}
+                  onOpenHeron={() => setHeronOpen(true)}
+                  onOpenProfile={() => handleSelectTab('profile')}
                   onRefreshWeather={async () => {
                     const res = await refreshWeather({ force: true, silent: false });
                     if (res) {
@@ -813,6 +828,7 @@ function AppContent() {
                   isAdmin={isAdmin}
                   onOpenAdmin={() => handleSelectTab('admin')}
                   onOpenWhatsNew={() => setWhatsNewOpen(true)}
+                  onOpenHeron={() => setHeronOpen(true)}
                   hasUnseenUpdate={hasUnseenUpdate}
                   latestVersionLabel={latestUpdate?.version ?? 'v2.6'}
                 />
@@ -845,19 +861,6 @@ function AppContent() {
           </div>
         </div>
       </div>
-
-      {/* Floating Ask Heron AI Button (Mobile & Tablet; Desktop uses Sidebar CTA) */}
-      <button
-        type="button"
-        onClick={() => setHeronOpen(true)}
-        aria-label="Open Ask Heron AI assistant"
-        className="lg:hidden fixed right-3.5 sm:right-5 bottom-[calc(4.9rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex min-h-[48px] sm:min-h-[50px] items-center gap-2 rounded-full bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] pl-2 pr-3.5 sm:pl-2.5 sm:pr-4.5 text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.55)] border border-[#FACC15]/45 hover:brightness-110 active:scale-[0.95] transition transform-gpu cursor-pointer"
-      >
-        <HeronAvatar pose="wave-hello" size="xs" />
-        <span className="text-xs font-bold tracking-tight whitespace-nowrap">
-          {copy.heron.title}
-        </span>
-      </button>
 
       {/* Floating Glass Bottom Tab Bar (Mobile & Tablet only) */}
       <BottomTabBar

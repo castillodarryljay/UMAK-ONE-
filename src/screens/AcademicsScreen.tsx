@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowSquareOut,
   CalendarBlank,
@@ -21,7 +22,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { CorUploadModal } from '../components/CorUploadModal';
 import { CourseFormSheet } from '../components/CourseFormSheet';
-import { HeronMascot } from '../components/HeronMascot';
+import { HeronAvatar, HeronMascot } from '../components/HeronMascot';
 import type { ToastMessage } from '../components/ToastHost';
 import { CAMPUS_INFO } from '../data/campus';
 import type { Language } from '../data/i18n';
@@ -65,6 +66,10 @@ interface AcademicsScreenProps {
   language: Language;
   defaultRoleMode: 'student' | 'faculty';
   weather?: UmakWeatherPayload | null;
+  onOpenHeron?: () => void;
+  onOpenProfile?: () => void;
+  studentName?: string;
+  photoURL?: string;
   onApplyUploadedCor: (
     meta: CorDocumentMeta,
     courses: AcademicCourse[],
@@ -111,6 +116,10 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
   academicData,
   defaultRoleMode,
   weather,
+  onOpenHeron,
+  onOpenProfile,
+  studentName = 'Makati Heron',
+  photoURL = '',
   onApplyUploadedCor,
   onClearCor,
   onUpsertCourse,
@@ -296,12 +305,12 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
                 : 'COR auto-scheduler, GWA calculator, deadlines & more'}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
               data-testid="academics-upload-cor-btn"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3 sm:px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3 sm:px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#1E40AF] active:scale-[0.97] transition cursor-pointer"
             >
               <FileArrowUp className="h-4 w-4" weight="bold" aria-hidden="true" />
               <span className="hidden sm:inline">{courses.length > 0 ? 'Upload New COR' : 'Upload COR'}</span>
@@ -313,10 +322,41 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
                 onClick={() => setClearModalOpen(true)}
                 data-testid="academics-clear-cor-btn"
                 aria-label="Clear current uploaded COR"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/30 px-2.5 sm:px-3 text-xs font-bold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.97] transition cursor-pointer"
+                className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/30 px-2.5 sm:px-3 text-xs font-bold text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.97] transition cursor-pointer"
               >
                 <Trash className="h-4 w-4" weight="bold" aria-hidden="true" />
                 <span className="hidden sm:inline">Clear COR</span>
+              </button>
+            )}
+            {onOpenHeron && (
+              <button
+                type="button"
+                onClick={onOpenHeron}
+                aria-label="Open Ask Heron AI assistant"
+                className="lg:hidden flex h-[42px] w-[42px] items-center justify-center rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] border border-[#FACC15]/45 shadow-xs hover:brightness-110 active:scale-[0.95] transition cursor-pointer"
+              >
+                <HeronAvatar pose="wave-hello" size="xs" />
+              </button>
+            )}
+            {onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                aria-label="Open Profile and Digital ID settings"
+                className="lg:hidden flex h-[42px] w-[42px] items-center justify-center rounded-2xl overflow-hidden bg-white dark:bg-white/10 border border-slate-200/85 dark:border-white/12 shadow-xs active:scale-[0.95] transition cursor-pointer"
+              >
+                {photoURL ? (
+                  <img
+                    src={photoURL}
+                    alt={studentName}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="text-xs font-extrabold text-[#1D4ED8] dark:text-[#FACC15]">
+                    {(studentName || 'MH').slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </button>
             )}
           </div>
@@ -339,14 +379,22 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(id)}
-                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold transition cursor-pointer ${
+                className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#1D4ED8] text-white shadow-xs'
+                    ? 'text-white'
                     : 'bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#1D4ED8]/40'
                 }`}
               >
-                <Icon className="h-4 w-4" weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
-                <span>{label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="academics-subtab-pill"
+                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-2xl bg-[#1D4ED8] shadow-xs"
+                  />
+                )}
+                <Icon className="relative z-10 h-4 w-4" weight={active ? 'fill' : 'duotone'} aria-hidden="true" />
+                <span className="relative z-10 whitespace-nowrap">{label}</span>
               </button>
             );
           })}

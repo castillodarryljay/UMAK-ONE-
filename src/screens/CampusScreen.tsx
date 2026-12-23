@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowSquareOut,
@@ -29,6 +30,8 @@ import { useUmakStore } from '../lib/store';
 
 interface CampusScreenProps {
   onOpenSearch: () => void;
+  onOpenHeron?: () => void;
+  onOpenProfile?: () => void;
   externalSelectedUnit?: CampusUnit | null;
   onClearExternalUnit?: () => void;
   externalSelectedOfficeId?: string | null;
@@ -45,6 +48,8 @@ const UNIT_FILTERS: Array<'All' | CampusUnitType> = [
 
 export const CampusScreen: React.FC<CampusScreenProps> = ({
   onOpenSearch,
+  onOpenHeron,
+  onOpenProfile,
   externalSelectedUnit,
   onClearExternalUnit,
   externalSelectedOfficeId,
@@ -107,12 +112,14 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
       <CollapsingHeader
         title={t.title}
         subtitle={t.subtitle}
+        onOpenHeron={onOpenHeron}
+        onOpenProfile={onOpenProfile}
         rightAction={
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label="Global search"
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs active:scale-[0.97] transition cursor-pointer"
+            className="lg:hidden flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs active:scale-[0.97] transition cursor-pointer"
           >
             <MagnifyingGlass className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
           </button>
@@ -210,13 +217,21 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setUnitFilter(f)}
-                    className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-semibold transition cursor-pointer ${
+                    className={`relative min-h-[42px] shrink-0 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#1D4ED8] text-white shadow-xs'
+                        ? 'text-white'
                         : 'bg-white dark:bg-[#0B1733] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#1D4ED8]/40'
                     }`}
                   >
-                    {f}
+                    {active && (
+                      <motion.span
+                        layoutId="campus-unit-pill"
+                        transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-xl bg-[#1D4ED8] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{f}</span>
                   </button>
                 );
               })}
@@ -229,7 +244,7 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
                 key={unit.id}
                 type="button"
                 onClick={() => setLocalUnit(unit)}
-                className="content-auto flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition cursor-pointer"
+                className="content-auto flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-4 text-left shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition duration-150 cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
                   <CollegeLogoBadge

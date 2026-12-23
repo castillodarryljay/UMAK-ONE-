@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Buildings,
   CalendarBlank,
@@ -77,7 +78,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
           <div className="flex items-center gap-3 px-2">
             <HeronBadgeSvg className="h-10 w-10 shrink-0 rounded-xl shadow-sm" />
             <div className="min-w-0">
-              <p className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">
+              <p className="font-display text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">
                 UMak One
               </p>
               <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -90,7 +91,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex w-full min-h-[44px] items-center justify-between gap-2 rounded-2xl bg-slate-100/90 dark:bg-white/8 border border-slate-200/70 dark:border-white/10 px-3.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 transition-colors cursor-pointer"
+            className="flex w-full min-h-[44px] items-center justify-between gap-2 rounded-2xl bg-slate-100/90 dark:bg-white/8 border border-slate-200/70 dark:border-white/10 px-3.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
           >
             <span className="flex items-center gap-2 truncate">
               <MagnifyingGlass size={17} weight="duotone" className="text-[#1D4ED8] dark:text-[#FACC15]" aria-hidden="true" />
@@ -114,10 +115,18 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
                   onClick={() => onSelectTab(key)}
                   className={`relative flex w-full min-h-[46px] items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold transition-colors duration-150 cursor-pointer ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-[#1D4ED8]/28 border border-blue-200/60 dark:border-blue-400/20 text-[#1D4ED8] dark:text-[#FACC15]'
-                      : 'border border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/6 hover:text-slate-900 dark:hover:text-white'
+                      ? 'text-[#1D4ED8] dark:text-[#FACC15]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/6 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
+                  {isActive && (
+                    <motion.span
+                      layoutId="desktop-sidebar-indicator"
+                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-2xl bg-blue-50 dark:bg-[#1D4ED8]/28 border border-blue-200/70 dark:border-blue-400/25"
+                    />
+                  )}
                   <Icon
                     size={21}
                     weight={isActive ? 'duotone' : 'regular'}

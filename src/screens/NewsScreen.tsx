@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowSquareOut, ArrowsClockwise, WifiSlash } from '@phosphor-icons/react';
 import { CollapsingHeader } from '../components/CollapsingHeader';
 import { HeronMascot } from '../components/HeronMascot';
@@ -26,6 +27,8 @@ interface NewsScreenProps {
   isRefreshingWeather?: boolean;
   requestedFilter?: NewsCategory | null;
   onRequestedFilterConsumed?: () => void;
+  onOpenHeron?: () => void;
+  onOpenProfile?: () => void;
   onRefreshWeather?: () => Promise<unknown>;
   onRefresh: () => Promise<void>;
 }
@@ -58,6 +61,8 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   isRefreshingWeather = false,
   requestedFilter = null,
   onRequestedFilterConsumed,
+  onOpenHeron,
+  onOpenProfile,
   onRefreshWeather,
   onRefresh,
 }) => {
@@ -139,13 +144,15 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
       <CollapsingHeader
         title={t.title}
         subtitle={t.subtitle}
+        onOpenHeron={onOpenHeron}
+        onOpenProfile={onOpenProfile}
         rightAction={
           <button
             type="button"
             onClick={() => void onRefresh()}
             disabled={isBusyRefreshing}
             aria-label="Refresh news and weather advisories"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-100 shadow-xs active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 px-3 sm:px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-100 shadow-xs active:scale-[0.97] transition cursor-pointer disabled:opacity-60"
           >
             <ArrowsClockwise
               className={`h-4 w-4 text-[#1D4ED8] dark:text-[#FACC15] ${
@@ -154,7 +161,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
               weight="bold"
               aria-hidden="true"
             />
-            <span>{t.refresh}</span>
+            <span className="hidden sm:inline">{t.refresh}</span>
           </button>
         }
       />
@@ -193,19 +200,27 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedFilter(cat)}
-                className={`min-h-[42px] shrink-0 rounded-2xl px-4 text-xs font-semibold whitespace-nowrap transition active:scale-[0.97] cursor-pointer ${
+                className={`relative min-h-[42px] shrink-0 rounded-2xl px-4 text-xs font-semibold whitespace-nowrap transition-colors active:scale-[0.97] cursor-pointer ${
                   active
-                    ? 'bg-[#1D4ED8] text-white shadow-sm'
+                    ? 'text-white'
                     : 'bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#1D4ED8]/40'
                 }`}
               >
-                {cat}
+                {active && (
+                  <motion.span
+                    layoutId="news-filter-pill"
+                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-2xl bg-[#1D4ED8] shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">{cat}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Live UMak Campus Weather & Heat Index Card */}
+        {/* Live UMak Campus Weather & Heat Index Card (single unified header Refresh avoids duplicate buttons) */}
         {showWeatherPanel && (
           <WeatherAdvisoryCard
             weather={weather}
@@ -214,13 +229,17 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
             isOnline={isOnline}
             language={language}
             variant="full"
-            onRefresh={() => {
-              if (onRefreshWeather) {
-                void onRefreshWeather();
-              } else {
-                void onRefresh();
-              }
-            }}
+            onRefresh={
+              !weather
+                ? () => {
+                    if (onRefreshWeather) {
+                      void onRefreshWeather();
+                    } else {
+                      void onRefresh();
+                    }
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -320,7 +339,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition"
+                  className="flex flex-col justify-between rounded-3xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition duration-150"
                 >
                   <div>
                     <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15]">

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowSquareOut,
@@ -11,7 +12,7 @@ import {
   SignIn,
 } from '@phosphor-icons/react';
 import { DigitalIdCard } from '../components/DigitalIdCard';
-import { HeronMascot } from '../components/HeronMascot';
+import { HeronAvatar, HeronMascot } from '../components/HeronMascot';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
@@ -32,6 +33,7 @@ import type { UmakWeatherPayload } from '../lib/umakWeather';
 interface HomeScreenProps {
   newsItems: NewsItem[];
   onOpenSearch: () => void;
+  onOpenHeron?: () => void;
   onSelectLink: (link: UmakLink) => void;
   onNavigateTab: (tab: TabKey) => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
@@ -64,6 +66,7 @@ const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boo
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   newsItems,
   onOpenSearch,
+  onOpenHeron,
   onSelectLink,
   onNavigateTab,
   onToast,
@@ -186,9 +189,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     <div className="pb-32 lg:pb-12">
       {/* Sticky Top App Header (crisp opaque surface — zero mobile backdrop-blur scroll jank) */}
       <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/75 dark:border-white/10 transform-gpu">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 min-w-0">
-            <HeronBadgeSvg className="h-9 w-9 shrink-0 rounded-xl shadow-xs lg:hidden" />
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2.5 px-4 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('profile')}
+            aria-label="Open Profile and Digital ID settings"
+            className="flex items-center gap-3 min-w-0 text-left rounded-2xl py-1 pr-2 -ml-1 hover:bg-slate-200/50 dark:hover:bg-white/6 lg:pointer-events-none transition cursor-pointer lg:cursor-default"
+          >
+            {photoURL ? (
+              <img
+                src={photoURL}
+                alt={studentName || 'Profile'}
+                referrerPolicy="no-referrer"
+                className="h-10 w-10 shrink-0 rounded-2xl object-cover border border-slate-200 dark:border-white/15 shadow-xs lg:hidden"
+              />
+            ) : (
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] text-xs font-extrabold text-[#FACC15] shadow-xs border border-[#FACC15]/30 lg:hidden">
+                {(studentName || 'MH').slice(0, 2).toUpperCase()}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-none">
                 {greeting}
@@ -206,7 +225,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
               </div>
             </div>
-          </div>
+          </button>
 
           <div className="flex items-center gap-2 shrink-0">
             {isAdmin && (
@@ -220,11 +239,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <span className="text-xs font-bold">Admin</span>
               </button>
             )}
+            {onOpenHeron && (
+              <button
+                type="button"
+                onClick={onOpenHeron}
+                aria-label="Open Ask Heron AI assistant"
+                className="lg:hidden flex h-11 w-11 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] border border-[#FACC15]/45 text-white shadow-xs hover:brightness-110 active:scale-[0.96] transition cursor-pointer"
+              >
+                <HeronAvatar pose="wave-hello" size="xs" />
+                <span className="hidden sm:inline text-xs font-bold whitespace-nowrap">
+                  Heron
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenSearch}
               aria-label="Open global search"
-              className="flex h-11 w-11 sm:w-auto sm:px-3.5 items-center justify-center gap-2 rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+              className="lg:hidden flex h-11 w-11 sm:w-auto sm:px-3.5 items-center justify-center gap-2 rounded-2xl bg-white dark:bg-white/8 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-200 shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
             >
               <MagnifyingGlass className="h-4.5 w-4.5 text-[#1D4ED8] dark:text-[#FACC15]" weight="bold" aria-hidden="true" />
               <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-300">
@@ -342,9 +374,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onOpenAcademics={() => onNavigateTab('academics')}
             />
 
-            {/* UMak Google Account Connect Card (shown when browsing offline/guest or non-UMak account) */}
+            {/* UMak Google Account Connect Card (Mobile & Tablet only — Desktop uses Sidebar trigger) */}
             {!isUmakAccount && onGoogleSignIn && (
-              <div className="rounded-2xl bg-blue-50/90 dark:bg-blue-500/12 border border-blue-200/80 dark:border-blue-400/25 p-4 flex flex-col sm:flex-row xl:flex-col 2xl:flex-row sm:items-center xl:items-stretch 2xl:items-center justify-between gap-3">
+              <div className="lg:hidden rounded-2xl bg-blue-50/90 dark:bg-blue-500/12 border border-blue-200/80 dark:border-blue-400/25 p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D4ED8] text-white shadow-xs">
                     <ShieldCheck className="h-5 w-5" weight="duotone" aria-hidden="true" />
@@ -364,7 +396,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   type="button"
                   disabled={isSigningIn}
                   onClick={onGoogleSignIn}
-                  className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 text-xs font-semibold text-white hover:bg-[#1E40AF] active:scale-[0.97] transition whitespace-nowrap cursor-pointer disabled:opacity-50"
                 >
                   <SignIn className="h-4 w-4" weight="bold" aria-hidden="true" />
                   <span>{isSigningIn ? 'Connecting...' : 'Sign in'}</span>
@@ -378,7 +410,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* RIGHT COLUMN (Quick Actions + Announcements + Favorites + Recents) */}
           <div className="xl:col-span-7 space-y-7 min-w-0">
             {/* Quick Actions 4x2 Grid (2-col on <360px, 4-col on >=360px) */}
-            <section aria-labelledby="quick-actions-heading">
+            <motion.section
+              aria-labelledby="quick-actions-heading"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h2
                   id="quick-actions-heading"
@@ -389,7 +426,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('services')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                  className="min-h-[40px] px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
                 >
                   {t.seeAll}
                 </button>
@@ -416,7 +453,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           ? `${shortLabel} — under maintenance, tap for alternatives`
                           : shortLabel
                       }
-                      className="relative flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.97] transition cursor-pointer"
+                      className="relative flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-1.5 py-2.5 text-center shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/45 dark:hover:border-[#FACC15]/45 active:scale-[0.97] transition duration-150 cursor-pointer"
                     >
                       {isDownPortal && (
                         <span
@@ -438,10 +475,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   );
                 })}
               </div>
-            </section>
+            </motion.section>
 
             {/* Announcements Carousel */}
-            <section aria-labelledby="announcements-heading">
+            <motion.section
+              aria-labelledby="announcements-heading"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h2
                   id="announcements-heading"
@@ -452,7 +494,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('news')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                  className="min-h-[40px] px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
                 >
                   {t.seeAll}
                 </button>
@@ -464,10 +506,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`snap-start shrink-0 w-[264px] sm:w-[300px] flex flex-col justify-between rounded-3xl p-4.5 border transition active:scale-[0.98] ${
+                    className={`snap-start shrink-0 w-[264px] sm:w-[300px] flex flex-col justify-between rounded-3xl p-4.5 border transition duration-150 hover:-translate-y-0.5 active:scale-[0.98] ${
                       idx === 0
                         ? 'bg-gradient-to-br from-[#0B1F4B] via-[#17388A] to-[#1D4ED8] text-white border-white/10 shadow-md'
-                        : 'bg-white dark:bg-[#0B1733] text-slate-900 dark:text-white border-slate-200/80 dark:border-white/10 shadow-xs'
+                        : 'bg-white dark:bg-[#0B1733] text-slate-900 dark:text-white border-slate-200/80 dark:border-white/10 shadow-xs hover:border-[#1D4ED8]/40'
                     }`}
                   >
                     <div>
@@ -506,10 +548,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </a>
                 ))}
               </div>
-            </section>
+            </motion.section>
 
-            {/* Favorites Row */}
-            <section aria-labelledby="favorites-heading">
+            {/* Favorites Row (Carousel on narrow mobile, responsive 2-col grid on sm+ so labels never clip) */}
+            <motion.section
+              aria-labelledby="favorites-heading"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h2
                   id="favorites-heading"
@@ -520,7 +567,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('profile')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
+                  className="min-h-[40px] px-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FACC15] hover:underline cursor-pointer"
                 >
                   Manage
                 </button>
@@ -537,7 +584,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
                   {favoriteLinks.map((link) => {
                     const isDownPortal =
                       siteStatus === 'maintenance' && isUmakHostedUrl(link.url);
@@ -546,32 +593,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         key={link.id}
                         type="button"
                         onClick={() => onSelectLink(link)}
-                        className="shrink-0 w-[196px] flex items-center gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 p-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.97] transition cursor-pointer"
+                        className="shrink-0 w-[216px] sm:w-auto min-h-[62px] flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition duration-150 cursor-pointer"
                       >
-                        <ServiceIconTile name={link.icon} category={link.category} size="sm" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {link.title}
-                          </p>
-                          <p
-                            className={`text-[11px] truncate ${
-                              isDownPortal
-                                ? 'font-semibold text-amber-700 dark:text-[#FACC15]'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {isDownPortal ? 'Under maintenance' : link.category}
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ServiceIconTile name={link.icon} category={link.category} size="sm" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {link.title}
+                            </p>
+                            <p
+                              className={`text-[11px] truncate ${
+                                isDownPortal
+                                  ? 'font-semibold text-amber-700 dark:text-[#FACC15]'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {isDownPortal ? 'Under maintenance' : link.category}
+                            </p>
+                          </div>
                         </div>
+                        <CaretRight className="hidden sm:block h-4 w-4 shrink-0 text-slate-400" weight="bold" aria-hidden="true" />
                       </button>
                     );
                   })}
                 </div>
               )}
-            </section>
+            </motion.section>
 
             {/* Recents Row */}
-            <section aria-labelledby="recents-heading">
+            <motion.section
+              aria-labelledby="recents-heading"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h2
                   id="recents-heading"
@@ -586,7 +641,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       (onClearRecents ?? clearRecents)();
                       onToast('Cleared recent history', 'info');
                     }}
-                    className="min-h-[36px] px-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                    className="min-h-[40px] px-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
                   >
                     Clear
                   </button>
@@ -610,7 +665,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       key={link.id}
                       type="button"
                       onClick={() => onSelectLink(link)}
-                      className="flex min-h-[60px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.98] transition cursor-pointer"
+                      className="flex min-h-[62px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition duration-150 cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <ServiceIconTile name={link.icon} category={link.category} size="sm" />
@@ -628,7 +683,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   ))}
                 </div>
               )}
-            </section>
+            </motion.section>
           </div>
         </div>
       </main>

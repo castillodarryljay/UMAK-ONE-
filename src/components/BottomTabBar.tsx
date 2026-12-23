@@ -1,11 +1,11 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import {
   Buildings,
   CalendarBlank,
   House,
   Newspaper,
   SquaresFour,
-  UserCircle,
   type IconProps,
 } from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
@@ -17,10 +17,10 @@ interface BottomTabBarProps {
   language: Language;
 }
 
-type StandardTabKey = Exclude<TabKey, 'admin'>;
+type MobileTabKey = Exclude<TabKey, 'admin' | 'profile'>;
 
 const TAB_ITEMS: Array<{
-  key: StandardTabKey;
+  key: MobileTabKey;
   icon: React.ComponentType<IconProps>;
   shortLabel?: string;
 }> = [
@@ -29,7 +29,6 @@ const TAB_ITEMS: Array<{
   { key: 'services', icon: SquaresFour },
   { key: 'campus', icon: Buildings },
   { key: 'news', icon: Newspaper },
-  { key: 'profile', icon: UserCircle },
 ];
 
 export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
@@ -37,11 +36,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
     const labels = COPY[language].tabs;
 
     return (
-      <div className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))]">
+      <div className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.6rem+env(safe-area-inset-bottom,0px))]">
         <nav
           aria-label="Primary navigation"
-          className="pointer-events-auto grid w-full max-w-lg grid-cols-6 items-center rounded-[26px] bg-white/97 dark:bg-[#0B1733]/98 border border-slate-200/85 dark:border-white/12 p-1 shadow-[0_10px_28px_-10px_rgba(11,31,75,0.28)] transform-gpu"
+          className="pointer-events-auto w-full max-w-md rounded-[26px] bg-white/95 dark:bg-[#0B1733]/96 backdrop-blur-md border border-slate-200/85 dark:border-white/12 p-1 shadow-[0_12px_30px_-10px_rgba(11,31,75,0.28)] transform-gpu"
         >
+          <div role="tablist" aria-label="App sections" className="grid w-full grid-cols-5 items-center">
           {TAB_ITEMS.map(({ key, icon: Icon, shortLabel }) => {
             const isActive = activeTab === key;
             return (
@@ -52,24 +52,33 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
                 aria-selected={isActive}
                 aria-label={labels[key]}
                 onClick={() => onSelectTab(key)}
-                className={`relative flex min-h-[50px] flex-col items-center justify-center rounded-[20px] px-0.5 py-1.5 transition-colors duration-150 active:scale-[0.95] cursor-pointer ${
+                className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-[21px] px-1 py-1.5 transition-colors duration-150 active:scale-[0.94] cursor-pointer ${
                   isActive
-                    ? 'bg-blue-50 dark:bg-[#1D4ED8]/28 border border-blue-200/60 dark:border-blue-400/20 text-[#1D4ED8] dark:text-[#FACC15]'
-                    : 'border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'text-[#1D4ED8] dark:text-[#FACC15]'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="mobile-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-[21px] bg-blue-50 dark:bg-[#1D4ED8]/30 border border-blue-200/70 dark:border-blue-400/25"
+                  />
+                )}
                 <Icon
-                  size={21}
+                  size={22}
                   weight={isActive ? 'duotone' : 'regular'}
                   className="relative z-10"
                   aria-hidden="true"
                 />
-                <span className="relative z-10 mt-0.5 text-[9.5px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                <span className="relative z-10 mt-0.5 text-[10.5px] font-semibold tracking-tight leading-none whitespace-nowrap">
                   {shortLabel ?? labels[key]}
                 </span>
               </button>
             );
           })}
+          </div>
         </nav>
       </div>
     );
