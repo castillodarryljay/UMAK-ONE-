@@ -27,7 +27,6 @@ interface NewsScreenProps {
   isRefreshingWeather?: boolean;
   requestedFilter?: NewsCategory | null;
   onRequestedFilterConsumed?: () => void;
-  onOpenHeron?: () => void;
   onOpenProfile?: () => void;
   onRefreshWeather?: () => Promise<unknown>;
   onRefresh: () => Promise<void>;
@@ -61,7 +60,6 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
   isRefreshingWeather = false,
   requestedFilter = null,
   onRequestedFilterConsumed,
-  onOpenHeron,
   onOpenProfile,
   onRefreshWeather,
   onRefresh,
@@ -136,7 +134,7 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
 
   return (
     <div
-      className="pb-32 lg:pb-12"
+      className="pb-36 lg:pb-24"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -144,7 +142,6 @@ export const NewsScreen: React.FC<NewsScreenProps> = ({
       <CollapsingHeader
         title={t.title}
         subtitle={t.subtitle}
-        onOpenHeron={onOpenHeron}
         onOpenProfile={onOpenProfile}
         rightAction={
           <button

@@ -6,6 +6,7 @@ import { AskHeronSheet } from './components/AskHeronSheet';
 import { BottomTabBar } from './components/BottomTabBar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingHeronButton } from './components/FloatingHeronButton';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { HeronMascot } from './components/HeronMascot';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
@@ -664,7 +665,6 @@ function AppContent() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onOpenSearch={() => setSearchOpen(true)}
-        onOpenHeron={() => setHeronOpen(true)}
         onGoogleSignIn={() => void handleGoogleSignIn(true)}
         isSigningIn={isSigningIn}
         language={language}
@@ -712,7 +712,6 @@ function AppContent() {
                 <HomeScreen
                   newsItems={newsItems}
                   onOpenSearch={() => setSearchOpen(true)}
-                  onOpenHeron={() => setHeronOpen(true)}
                   onSelectLink={handleSelectLink}
                   onNavigateTab={handleSelectTab}
                   onToast={pushToast}
@@ -737,7 +736,6 @@ function AppContent() {
                   language={language}
                   defaultRoleMode={isTeacherRole(yearLevel) ? 'faculty' : 'student'}
                   weather={weather}
-                  onOpenHeron={() => setHeronOpen(true)}
                   onOpenProfile={() => handleSelectTab('profile')}
                   studentName={studentName}
                   photoURL={photoURL}
@@ -762,7 +760,6 @@ function AppContent() {
                 <ServicesScreen
                   onSelectLink={handleSelectLink}
                   onOpenSearch={() => setSearchOpen(true)}
-                  onOpenHeron={() => setHeronOpen(true)}
                   onOpenProfile={() => handleSelectTab('profile')}
                   onToast={pushToast}
                   onToggleFavorite={handleToggleFavorite}
@@ -780,7 +777,6 @@ function AppContent() {
               {activeTab === 'campus' && (
                 <CampusScreen
                   onOpenSearch={() => setSearchOpen(true)}
-                  onOpenHeron={() => setHeronOpen(true)}
                   onOpenProfile={() => handleSelectTab('profile')}
                   externalSelectedUnit={selectedCampusUnit}
                   onClearExternalUnit={() => setSelectedCampusUnit(null)}
@@ -801,7 +797,6 @@ function AppContent() {
                   isRefreshingWeather={isRefreshingWeather}
                   requestedFilter={requestedNewsFilter}
                   onRequestedFilterConsumed={() => setRequestedNewsFilter(null)}
-                  onOpenHeron={() => setHeronOpen(true)}
                   onOpenProfile={() => handleSelectTab('profile')}
                   onRefreshWeather={async () => {
                     const res = await refreshWeather({ force: true, silent: false });
@@ -828,7 +823,6 @@ function AppContent() {
                   isAdmin={isAdmin}
                   onOpenAdmin={() => handleSelectTab('admin')}
                   onOpenWhatsNew={() => setWhatsNewOpen(true)}
-                  onOpenHeron={() => setHeronOpen(true)}
                   hasUnseenUpdate={hasUnseenUpdate}
                   latestVersionLabel={latestUpdate?.version ?? 'v2.6'}
                 />
@@ -867,6 +861,13 @@ function AppContent() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         language={language}
+      />
+
+      {/* Animated Floating Ask Heron AI Button */}
+      <FloatingHeronButton
+        visible={!heronOpen && !searchOpen && !selectedLink && !whatsNewOpen}
+        onClick={() => setHeronOpen(true)}
+        label={copy.heron.title}
       />
 
       {/* Global Overlays */}

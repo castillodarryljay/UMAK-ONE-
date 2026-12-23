@@ -1,13 +1,11 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useUmakStore } from '../lib/store';
-import { HeronAvatar } from './HeronMascot';
 
 interface CollapsingHeaderProps {
   title: string;
   subtitle?: string;
   rightAction?: React.ReactNode;
-  onOpenHeron?: () => void;
   onOpenProfile?: () => void;
   isProfileActive?: boolean;
 }
@@ -17,7 +15,6 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = React.memo(
     title,
     subtitle,
     rightAction,
-    onOpenHeron,
     onOpenProfile,
     isProfileActive = false,
   }) => {
@@ -48,17 +45,6 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = React.memo(
 
             <div className="flex items-center gap-2 shrink-0">
               {rightAction}
-
-              {onOpenHeron && (
-                <button
-                  type="button"
-                  onClick={onOpenHeron}
-                  aria-label="Open Ask Heron AI assistant"
-                  className="lg:hidden flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] border border-[#FACC15]/45 shadow-xs hover:brightness-110 active:scale-[0.95] transition cursor-pointer"
-                >
-                  <HeronAvatar pose="wave-hello" size="xs" />
-                </button>
-              )}
 
               {onOpenProfile && (
                 <button

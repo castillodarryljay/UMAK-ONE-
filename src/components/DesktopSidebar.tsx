@@ -15,14 +15,12 @@ import {
 } from '@phosphor-icons/react';
 import { COPY, type Language } from '../data/i18n';
 import type { TabKey } from '../lib/store';
-import { HeronAvatar } from './HeronMascot';
 import { HeronBadgeSvg } from './ServiceIcon';
 
 interface DesktopSidebarProps {
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
   onOpenSearch: () => void;
-  onOpenHeron: () => void;
   onGoogleSignIn: () => void;
   isSigningIn: boolean;
   language: Language;
@@ -54,7 +52,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
     activeTab,
     onSelectTab,
     onOpenSearch,
-    onOpenHeron,
     onGoogleSignIn,
     isSigningIn,
     language,
@@ -159,16 +156,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
               </button>
             )}
           </nav>
-
-          {/* Ask Heron Sidebar CTA */}
-          <button
-            type="button"
-            onClick={onOpenHeron}
-            className="flex w-full min-h-[50px] items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#0B1F4B] to-[#1D4ED8] px-4 text-sm font-bold text-white shadow-md border border-[#FACC15]/35 hover:brightness-110 active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <HeronAvatar pose="wave-hello" size="xs" />
-            <span>{copy.heron.title}</span>
-          </button>
         </div>
 
         {/* Bottom Student Account Card */}

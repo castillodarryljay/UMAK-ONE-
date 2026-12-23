@@ -30,7 +30,6 @@ import { useUmakStore } from '../lib/store';
 
 interface CampusScreenProps {
   onOpenSearch: () => void;
-  onOpenHeron?: () => void;
   onOpenProfile?: () => void;
   externalSelectedUnit?: CampusUnit | null;
   onClearExternalUnit?: () => void;
@@ -48,7 +47,6 @@ const UNIT_FILTERS: Array<'All' | CampusUnitType> = [
 
 export const CampusScreen: React.FC<CampusScreenProps> = ({
   onOpenSearch,
-  onOpenHeron,
   onOpenProfile,
   externalSelectedUnit,
   onClearExternalUnit,
@@ -108,11 +106,10 @@ export const CampusScreen: React.FC<CampusScreenProps> = ({
   }, [unitFilter]);
 
   return (
-    <div className="pb-32 lg:pb-12">
+    <div className="pb-36 lg:pb-24">
       <CollapsingHeader
         title={t.title}
         subtitle={t.subtitle}
-        onOpenHeron={onOpenHeron}
         onOpenProfile={onOpenProfile}
         rightAction={
           <button

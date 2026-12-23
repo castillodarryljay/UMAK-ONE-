@@ -12,7 +12,7 @@ import {
   SignIn,
 } from '@phosphor-icons/react';
 import { DigitalIdCard } from '../components/DigitalIdCard';
-import { HeronAvatar, HeronMascot } from '../components/HeronMascot';
+import { HeronMascot } from '../components/HeronMascot';
 import { InstallCard } from '../components/InstallCard';
 import { NotificationSheet } from '../components/NotificationSheet';
 import { HeronBadgeSvg, ServiceIconTile } from '../components/ServiceIcon';
@@ -33,7 +33,6 @@ import type { UmakWeatherPayload } from '../lib/umakWeather';
 interface HomeScreenProps {
   newsItems: NewsItem[];
   onOpenSearch: () => void;
-  onOpenHeron?: () => void;
   onSelectLink: (link: UmakLink) => void;
   onNavigateTab: (tab: TabKey) => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
@@ -66,7 +65,6 @@ const QUICK_ACTION_IDS: Array<{ id: string; shortLabel: string; isFormsHub?: boo
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   newsItems,
   onOpenSearch,
-  onOpenHeron,
   onSelectLink,
   onNavigateTab,
   onToast,
@@ -186,7 +184,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <div className="pb-32 lg:pb-12">
+    <div className="pb-36 lg:pb-24">
       {/* Sticky Top App Header (crisp opaque surface — zero mobile backdrop-blur scroll jank) */}
       <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/75 dark:border-white/10 transform-gpu">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2.5 px-4 sm:px-6 lg:px-8">
@@ -237,19 +235,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 <ShieldCheck className="h-4.5 w-4.5 shrink-0" weight="fill" aria-hidden="true" />
                 <span className="text-xs font-bold">Admin</span>
-              </button>
-            )}
-            {onOpenHeron && (
-              <button
-                type="button"
-                onClick={onOpenHeron}
-                aria-label="Open Ask Heron AI assistant"
-                className="lg:hidden flex h-11 w-11 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] border border-[#FACC15]/45 text-white shadow-xs hover:brightness-110 active:scale-[0.96] transition cursor-pointer"
-              >
-                <HeronAvatar pose="wave-hello" size="xs" />
-                <span className="hidden sm:inline text-xs font-bold whitespace-nowrap">
-                  Heron
-                </span>
               </button>
             )}
             <button

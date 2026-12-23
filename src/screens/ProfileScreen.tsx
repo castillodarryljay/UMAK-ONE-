@@ -62,7 +62,6 @@ interface ProfileScreenProps {
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
   onOpenWhatsNew?: () => void;
-  onOpenHeron?: () => void;
   hasUnseenUpdate?: boolean;
   latestVersionLabel?: string;
 }
@@ -87,7 +86,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   isAdmin = false,
   onOpenAdmin,
   onOpenWhatsNew,
-  onOpenHeron,
   hasUnseenUpdate = false,
   latestVersionLabel = 'v2.4',
 }) => {
@@ -301,11 +299,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   };
 
   return (
-    <div className="pb-32 lg:pb-12">
+    <div className="pb-36 lg:pb-24">
       <CollapsingHeader
         title={t.title}
         subtitle={`${studentName} · ${studentNumber ?? 'K12345678'}`}
-        onOpenHeron={onOpenHeron}
         isProfileActive
       />
 

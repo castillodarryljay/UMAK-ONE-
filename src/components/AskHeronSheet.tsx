@@ -419,7 +419,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       )}
       {messages.length > 0 && (
         <div className="mb-3 flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-white/10">
-          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/20 pl-1 pr-3 py-1">
+          <div className="inline-flex items-center gap-2 rounded-full bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/20 p-1 pr-3">
             <HeronAvatar pose={currentHeronPose} size="xs" />
             <span className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FEF08A]">
               {isStreaming ? 'Heron is thinking...' : 'Heron is ready to help'}

@@ -27,7 +27,6 @@ import { isUmakHostedUrl, type UmakSiteStatusKind } from '../lib/umakSiteHealth'
 interface ServicesScreenProps {
   onSelectLink: (link: UmakLink) => void;
   onOpenSearch: () => void;
-  onOpenHeron?: () => void;
   onOpenProfile?: () => void;
   onToast: (msg: string, tone?: 'default' | 'success' | 'info') => void;
   onToggleFavorite?: (id: string) => void;
@@ -42,7 +41,6 @@ interface ServicesScreenProps {
 export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   onSelectLink,
   onOpenSearch,
-  onOpenHeron,
   onOpenProfile,
   onToast,
   onToggleFavorite,
@@ -109,11 +107,10 @@ export const ServicesScreen: React.FC<ServicesScreenProps> = ({
   }, [selectedCategory, deferredFilter]);
 
   return (
-    <div className="pb-32 lg:pb-12">
+    <div className="pb-36 lg:pb-24">
       <CollapsingHeader
         title={t.title}
         subtitle={t.subtitle}
-        onOpenHeron={onOpenHeron}
         onOpenProfile={onOpenProfile}
         rightAction={
           <button

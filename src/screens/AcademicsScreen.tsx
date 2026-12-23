@@ -22,7 +22,7 @@ import {
 import { BottomSheet } from '../components/BottomSheet';
 import { CorUploadModal } from '../components/CorUploadModal';
 import { CourseFormSheet } from '../components/CourseFormSheet';
-import { HeronAvatar, HeronMascot } from '../components/HeronMascot';
+import { HeronMascot } from '../components/HeronMascot';
 import type { ToastMessage } from '../components/ToastHost';
 import { CAMPUS_INFO } from '../data/campus';
 import type { Language } from '../data/i18n';
@@ -66,7 +66,6 @@ interface AcademicsScreenProps {
   language: Language;
   defaultRoleMode: 'student' | 'faculty';
   weather?: UmakWeatherPayload | null;
-  onOpenHeron?: () => void;
   onOpenProfile?: () => void;
   studentName?: string;
   photoURL?: string;
@@ -116,7 +115,6 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
   academicData,
   defaultRoleMode,
   weather,
-  onOpenHeron,
   onOpenProfile,
   studentName = 'Makati Heron',
   photoURL = '',
@@ -291,7 +289,7 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
   const totalUnits = Math.round(courses.reduce((s, c) => s + c.units, 0) * 10) / 10;
 
   return (
-    <div className="pb-32 lg:pb-12">
+    <div className="pb-36 lg:pb-24">
       {/* Header */}
       <header className="sticky top-0 z-30 pt-safe bg-slate-50 dark:bg-[#060E21] border-b border-slate-200/80 dark:border-white/10 shadow-xs">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -326,16 +324,6 @@ export const AcademicsScreen: React.FC<AcademicsScreenProps> = ({
               >
                 <Trash className="h-4 w-4" weight="bold" aria-hidden="true" />
                 <span className="hidden sm:inline">Clear COR</span>
-              </button>
-            )}
-            {onOpenHeron && (
-              <button
-                type="button"
-                onClick={onOpenHeron}
-                aria-label="Open Ask Heron AI assistant"
-                className="lg:hidden flex h-[42px] w-[42px] items-center justify-center rounded-2xl bg-gradient-to-br from-[#0B1F4B] to-[#1D4ED8] border border-[#FACC15]/45 shadow-xs hover:brightness-110 active:scale-[0.95] transition cursor-pointer"
-              >
-                <HeronAvatar pose="wave-hello" size="xs" />
               </button>
             )}
             {onOpenProfile && (
