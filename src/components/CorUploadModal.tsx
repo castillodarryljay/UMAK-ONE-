@@ -112,9 +112,21 @@ export const CorUploadModal: React.FC<CorUploadModalProps> = ({
       processRawText(result.text, file.name);
     } catch (err) {
       console.error('COR extraction failed:', err);
-      setErrorMsg(
-        'Unable to read that file. Please upload a PDF, PNG, JPG, or TXT copy of your COR, or paste the schedule text.'
-      );
+      const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : String(err ?? '');
+      if (errName === 'PasswordException' || /password/i.test(errMsg)) {
+        setErrorMsg(
+          'This PDF is password-protected. Unlock or screenshot it first, or paste the COR text.'
+        );
+      } else if (errName === 'InvalidPDFException' || /invalid\s+pdf/i.test(errMsg)) {
+        setErrorMsg(
+          'That PDF appears damaged or incomplete. Try re-downloading it or uploading a screenshot.'
+        );
+      } else {
+        setErrorMsg(
+          'Unable to read that file. Please upload a PDF, PNG, JPG, or TXT copy of your COR, or paste the schedule text.'
+        );
+      }
     } finally {
       setIsProcessing(false);
     }

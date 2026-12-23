@@ -478,6 +478,7 @@ function normalizeOcrTimeString(raw: string): string {
     .replace(/[Il|!t]/g, '1')
     .replace(/[Ss](?=\d|\s*[:.])/g, '5')
     .replace(/(\d{1,2})\s*[,.;:]\s*(\d{2})/g, '$1:$2')
+    .replace(/\b([012]\d)2([0-5]\d)\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
     .replace(/\b(\d{1,2})(\d{2})\s*(AM|PM|AN|PN|A\.?M\.?|P\.?M\.?)\b/gi, '$1:$2 $3')
     .replace(/\bAN\b/gi, 'AM')
     .replace(/\bPN\b/gi, 'PM')
@@ -490,7 +491,7 @@ function normalizeOcrTimeString(raw: string): string {
 }
 
 const OCR_TIME_RANGE_RE =
-  /(?<![A-Za-z0-9])([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)\s*[-–—~]\s*([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)(?![A-Za-z0-9])/gi;
+  /(?<![A-Za-z0-9])([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)\s*[-–—~]\s*([0-2OIl|t]?[0-9OIl|t](?:[:.,;]\d{2}|2[0-5]\d|\d{2})\s*(?:A\.?M\.?|P\.?M\.?|AN|PN)?)(?![A-Za-z0-9])/gi;
 
 function extractTimeRangesWithSpans(raw: string): Array<{
   startIdx: number;
