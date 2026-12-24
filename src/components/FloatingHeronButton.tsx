@@ -30,10 +30,10 @@ export const FloatingHeronButton: React.FC<FloatingHeronButtonProps> = React.mem
               aria-label="Open Ask Heron AI assistant"
               whileTap={{ scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 460, damping: 26 }}
-              className="group relative block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#060E21] cursor-pointer"
+              className="group relative block rounded-full focus:outline-none focus-visible:outline-none cursor-pointer"
             >
               <motion.span
-                animate={prefersReducedMotion ? undefined : { y: [0, -4, 0] }}
+                animate={prefersReducedMotion ? undefined : { y: [0, -3, 0] }}
                 transition={
                   prefersReducedMotion
                     ? undefined
@@ -44,31 +44,17 @@ export const FloatingHeronButton: React.FC<FloatingHeronButtonProps> = React.mem
                       }
                 }
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
-                className="relative flex h-12 items-center gap-2 rounded-full bg-gradient-to-br from-[#0B1F4B] via-[#17388A] to-[#1D4ED8] pl-2 pr-4 text-white shadow-[0_12px_28px_-6px_rgba(11,31,75,0.55)] ring-1 ring-inset ring-[#FACC15]/55 group-hover:brightness-110 transition-[filter] duration-150 transform-gpu"
+                className="relative flex h-12 items-center gap-2 rounded-full border border-[#FACC15]/55 bg-gradient-to-br from-[#0B1F4B] via-[#17388A] to-[#1D4ED8] pl-[7px] pr-[15px] text-white shadow-[0_10px_24px_-4px_rgba(11,31,75,0.6),0_0_14px_-3px_rgba(250,204,21,0.28)] group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-[#FACC15] group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-slate-50 dark:group-focus-visible:ring-offset-[#060E21] transition-[filter] duration-150 transform-gpu"
               >
-                {/* Uniform un-scaled breathing glow (equal clearance on all 4 sides) */}
-                {!prefersReducedMotion && (
-                  <motion.span
-                    aria-hidden="true"
-                    animate={{ opacity: [0.22, 0.55, 0.22] }}
-                    transition={{
-                      duration: 2.8,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
-                    }}
-                    className="pointer-events-none -inset-[3px] absolute -z-10 rounded-full bg-[#FACC15]/30 blur-[6px] transform-gpu"
-                  />
-                )}
-
-                {/* Symmetrical 32x32 avatar container (8px top, 8px bottom, 8px left inside 48px pill) */}
+                {/* Symmetrical 32x32 avatar container (7px+1px border = 8px top, bottom, left inside 48px pill) */}
                 <span className="relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center leading-none">
-                  {/* True 1:1 circular pulse ring around the avatar circle (no oval distortion) */}
+                  {/* True 1:1 circular pulse ring contained neatly within pill bounds */}
                   {!prefersReducedMotion && (
                     <motion.span
                       aria-hidden="true"
                       animate={{
-                        scale: [1, 1.32],
-                        opacity: [0.65, 0],
+                        scale: [1, 1.26],
+                        opacity: [0.6, 0],
                       }}
                       transition={{
                         duration: 2.2,

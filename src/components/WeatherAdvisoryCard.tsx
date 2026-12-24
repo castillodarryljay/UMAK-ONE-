@@ -185,13 +185,13 @@ export const WeatherAdvisoryCard: React.FC<WeatherAdvisoryCardProps> = ({
         onClick={onOpenWeatherTab}
         data-testid="home-weather-card"
         aria-label={`UMak Campus weather ${weather.current.temperatureC} degrees, ${condText}, feels like ${weather.current.heatIndexC} degrees. Open Weather Advisories`}
-        className="flex w-full min-h-[66px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
+        className="flex w-full min-h-[66px] items-center justify-between gap-3 overflow-hidden rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-1 items-center gap-3 min-w-0">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-500/15">
             <WeatherIcon kind={weather.current.iconKind} isDay={weather.current.isDay} className="h-7 w-7" />
           </div>
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
                 {Math.round(weather.current.temperatureC)}°C

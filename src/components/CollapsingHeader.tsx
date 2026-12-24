@@ -29,8 +29,8 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = React.memo(
 
     return (
       <>
-        {/* Unified Compact Sticky App Bar (matches Home & Academics; zero blank pre-scroll band) */}
-        <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/80 dark:border-white/10 shadow-xs transform-gpu">
+        {/* Unified Compact Sticky App Bar (opaque surface — zero bleed-through on scroll) */}
+        <header className="sticky top-0 z-40 pt-safe bg-slate-50 dark:bg-[#060E21] border-b border-slate-200/85 dark:border-white/10 shadow-xs">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="min-w-0 flex-1">
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-none truncate">

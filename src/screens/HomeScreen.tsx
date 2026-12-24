@@ -185,14 +185,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="pb-36 lg:pb-24">
-      {/* Sticky Top App Header (crisp opaque surface — zero mobile backdrop-blur scroll jank) */}
-      <header className="sticky top-0 z-30 pt-safe bg-slate-50/97 dark:bg-[#060E21]/97 border-b border-slate-200/75 dark:border-white/10 transform-gpu">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2.5 px-4 sm:px-6 lg:px-8">
+      {/* Sticky Top App Header (opaque surface — zero bleed-through on scroll) */}
+      <header className="sticky top-0 z-40 pt-safe bg-slate-50 dark:bg-[#060E21] border-b border-slate-200/85 dark:border-white/10 shadow-xs">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => onNavigateTab('profile')}
             aria-label="Open Profile and Digital ID settings"
-            className="flex items-center gap-3 min-w-0 text-left rounded-2xl py-1 pr-2 -ml-1 hover:bg-slate-200/50 dark:hover:bg-white/6 lg:pointer-events-none transition cursor-pointer lg:cursor-default"
+            className="flex flex-1 items-center gap-2.5 sm:gap-3 min-w-0 text-left rounded-2xl py-1 pr-1 sm:pr-2 -ml-1 hover:bg-slate-200/50 dark:hover:bg-white/6 lg:pointer-events-none transition cursor-pointer lg:cursor-default"
           >
             {photoURL ? (
               <img
@@ -206,12 +206,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 {(studentName || 'MH').slice(0, 2).toUpperCase()}
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-none">
                 {greeting}
               </p>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                <h1 className="text-[15px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                   {studentName || 'Makati Heron'}
                 </h1>
                 {isUmakAccount && (
@@ -225,16 +225,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => onNavigateTab('admin')}
                 aria-label="Open Admin Console"
-                className="flex h-11 px-3 items-center justify-center gap-1.5 rounded-2xl bg-amber-50 dark:bg-amber-400/15 border border-amber-300/80 dark:border-amber-400/35 text-amber-900 dark:text-[#FACC15] shadow-xs hover:bg-amber-100 dark:hover:bg-amber-400/25 active:scale-[0.97] transition cursor-pointer"
+                title="Admin Console"
+                className="flex h-11 w-11 sm:w-auto sm:px-3 items-center justify-center gap-1.5 rounded-2xl bg-amber-50 dark:bg-amber-400/15 border border-amber-300/80 dark:border-amber-400/35 text-amber-900 dark:text-[#FACC15] shadow-xs hover:bg-amber-100 dark:hover:bg-amber-400/25 active:scale-[0.97] transition cursor-pointer"
               >
                 <ShieldCheck className="h-4.5 w-4.5 shrink-0" weight="fill" aria-hidden="true" />
-                <span className="text-xs font-bold">Admin</span>
+                <span className="hidden sm:inline text-xs font-bold">Admin</span>
               </button>
             )}
             <button
@@ -302,9 +303,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 if (scanLink) onSelectLink(scanLink);
               }}
               aria-label={`${scanStatus.isOpen ? t.scanToPayOpen : t.scanToPayClosed}, ${t.scanToPaySchedule}. Open Scan to Pay details`}
-              className="flex w-full min-h-[58px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.985] transition cursor-pointer"
+              className="flex w-full min-h-[58px] items-center justify-between gap-3 overflow-hidden rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 active:scale-[0.985] transition cursor-pointer"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex flex-1 items-center gap-3 min-w-0">
                 <div
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-1 ${
                     scanStatus.isOpen
@@ -319,7 +320,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     className="h-10 w-10"
                   />
                 </div>
-                <div className="min-w-0">
+                <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
@@ -334,7 +335,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       {t.scanToPaySchedule}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 truncate">
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-snug">
                     {scanStatus.manilaTimeLabel} · {scanStatus.detailLabel}
                   </p>
                 </div>
@@ -580,9 +581,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         onClick={() => onSelectLink(link)}
                         className="shrink-0 w-[216px] sm:w-auto min-h-[62px] flex items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition duration-150 cursor-pointer"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex flex-1 items-center gap-3 min-w-0">
                           <ServiceIconTile name={link.icon} category={link.category} size="sm" />
-                          <div className="min-w-0">
+                          <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                               {link.title}
                             </p>
@@ -652,9 +653,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       onClick={() => onSelectLink(link)}
                       className="flex min-h-[62px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-3.5 py-2.5 text-left shadow-xs hover:-translate-y-0.5 hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.98] transition duration-150 cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex flex-1 items-center gap-3 min-w-0">
                         <ServiceIconTile name={link.icon} category={link.category} size="sm" />
-                        <div className="min-w-0">
+                        <div className="flex-1 min-w-0">
                           <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                             {link.title}
                           </p>

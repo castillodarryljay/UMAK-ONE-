@@ -167,7 +167,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = React.memo(
 
     return (
       <div className="space-y-2.5 w-full">
-        <div className="perspective-1000 w-full">
+        <div className="perspective-1000 relative z-0 isolate w-full">
           <button
             type="button"
             onClick={() => setFlipped((prev) => !prev)}

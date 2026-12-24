@@ -36,7 +36,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = React.memo(
     const labels = COPY[language].tabs;
 
     return (
-      <div className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.6rem+env(safe-area-inset-bottom,0px))]">
+      <div className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-slate-50 via-slate-50/92 to-transparent dark:from-[#060E21] dark:via-[#060E21]/92 dark:to-transparent px-3 pt-3 pb-[calc(0.6rem+env(safe-area-inset-bottom,0px))]">
         <nav
           aria-label="Primary navigation"
           className="pointer-events-auto w-full max-w-md rounded-[26px] bg-white/95 dark:bg-[#0B1733]/96 backdrop-blur-md border border-slate-200/85 dark:border-white/12 p-1 shadow-[0_12px_30px_-10px_rgba(11,31,75,0.28)] transform-gpu"

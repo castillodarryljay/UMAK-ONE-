@@ -27,18 +27,18 @@ export const NextClassCard: React.FC<NextClassCardProps> = ({
         type="button"
         onClick={onOpenAcademics}
         data-testid="home-next-class-card"
-        className="flex w-full min-h-[66px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
+        className="flex w-full min-h-[66px] items-center justify-between gap-3 overflow-hidden rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-1 items-center gap-3 min-w-0">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-[#FACC15]">
             <CalendarPlus className="h-5.5 w-5.5" weight="duotone" aria-hidden="true" />
           </div>
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-900 dark:text-white">
               Upload COR → Auto Schedule
             </p>
-            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
-              Build your timetable, GWA calculator, deadlines & .ics export
+            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-snug">
+              Build your timetable, GWA calculator, deadlines &amp; .ics export
             </p>
           </div>
         </div>
@@ -66,9 +66,9 @@ export const NextClassCard: React.FC<NextClassCardProps> = ({
       type="button"
       onClick={onOpenAcademics}
       data-testid="home-next-class-card"
-      className="flex w-full min-h-[68px] items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
+      className="flex w-full min-h-[68px] items-center justify-between gap-3 overflow-hidden rounded-2xl bg-white dark:bg-[#0B1733] border border-slate-200/80 dark:border-white/10 px-4 py-3 text-left shadow-xs hover:border-[#1D4ED8]/40 dark:hover:border-[#FACC15]/40 active:scale-[0.985] transition cursor-pointer"
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-1 items-center gap-3 min-w-0">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/15">
           <HeronMascot
             pose={current ? 'reading-book-glasses' : 'walking-backpack-schedule'}
@@ -76,7 +76,7 @@ export const NextClassCard: React.FC<NextClassCardProps> = ({
             className="h-10 w-10"
           />
         </div>
-        <div className="min-w-0">
+        <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
@@ -100,9 +100,9 @@ export const NextClassCard: React.FC<NextClassCardProps> = ({
               : `${courses.length} saved classes in Academics`}
           </p>
           {weatherAlerts.length > 0 && (
-            <p className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 truncate">
-              <WarningCircle className="h-3 w-3 shrink-0" weight="fill" aria-hidden="true" />
-              <span className="truncate">{weatherAlerts[0].message}</span>
+            <p className="mt-1 flex w-full items-start gap-1 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+              <WarningCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" weight="fill" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{weatherAlerts[0].message}</span>
             </p>
           )}
         </div>
