@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { UMAK_CLP_FORMS_URL, UMAK_DOWNLOADABLE_FORMS, UMAK_STUDENT_FORMS_URL } from './src/data/forms';
 import { INITIAL_NEWS_ITEMS } from './src/data/news';
 import { answerWithHeronBrain, type HeronChatTurn } from './src/lib/heronBrain';
+import { lookupKeylessWebKnowledge } from './src/lib/heronWebSearch';
 import { fetchLiveUmakFormsCatalog } from './src/lib/umakFormsSync';
 import { fetchLiveUmakWebsiteNews } from './src/lib/umakLiveSync';
 import { checkUmakWebsiteHealth } from './src/lib/umakSiteHealth';
@@ -132,6 +133,7 @@ async function createApp() {
 
     const latest = trimmed[trimmed.length - 1];
     const history = trimmed.slice(0, -1);
+    const language: 'en' | 'fil' = body.language === 'fil' ? 'fil' : 'en';
 
     const ctx = (body?.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
     let liveNews = Array.isArray(ctx.newsItems) ? ctx.newsItems : undefined;
@@ -146,10 +148,10 @@ async function createApp() {
       if (weatherSync) liveWeather = weatherSync as unknown as Record<string, unknown>;
     }
 
-    const reply = answerWithHeronBrain(
+    let reply = answerWithHeronBrain(
       latest.content,
       history,
-      body.language === 'fil' ? 'fil' : 'en',
+      language,
       new Date(),
       {
         student: ctx.student as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['student'],
@@ -158,6 +160,23 @@ async function createApp() {
         weather: liveWeather as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['weather'],
       }
     );
+
+    const explicitlyAsksWebSearch =
+      /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)|look\s+up\s+online|hanapin\s+sa\s+internet)\b/i.test(
+        latest.content.trim()
+      );
+
+    if (reply.intent === 'fallback' || explicitlyAsksWebSearch) {
+      const webResult = await lookupKeylessWebKnowledge(latest.content, language).catch(() => null);
+      if (webResult && (webResult.handled || reply.intent === 'fallback')) {
+        reply = {
+          text: webResult.text,
+          intent: webResult.intent,
+          followUps: webResult.followUps.length > 0 ? webResult.followUps : reply.followUps,
+          confidence: webResult.handled ? 0.88 : 0.4,
+        };
+      }
+    }
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');

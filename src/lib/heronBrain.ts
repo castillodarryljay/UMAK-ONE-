@@ -31,6 +31,10 @@ import {
   getUnitCurriculumDetails,
   tryHandleRoomOrBuildingLookup,
 } from './heronPrograms';
+import {
+  isExplicitGeneralWebQuery,
+  trySolveMathOrUnitQuery,
+} from './heronWebSearch';
 import { getScanToPayStatus } from './umakLogic';
 
 export type { HeronBrainContext, HeronStudentContext };
@@ -1828,9 +1832,12 @@ export function answerWithHeronBrain(
     };
   }
 
-  // 0. Interactive Actionable Request Handlers (GWA Calculator, Letter/Email Drafter, My Profile, Student Courses/Schedule, Room Finder, Live Weather, Direct Forms)
+  // 0. Interactive Actionable Request Handlers (GWA Calculator, Math/Unit Solver, Letter/Email Drafter, My Profile, Student Courses/Schedule, Room Finder, Live Weather, Direct Forms)
   const gwaReply = tryHandleGwaCalculation(cleaned, isFil);
   if (gwaReply) return finalizeReply(gwaReply, signedInGoogleEmail);
+
+  const mathReply = trySolveMathOrUnitQuery(cleaned, isFil);
+  if (mathReply) return finalizeReply(mathReply, signedInGoogleEmail);
 
   const draftReply = tryHandleLetterOrEmailDraft(
     cleaned,
@@ -1911,8 +1918,11 @@ export function answerWithHeronBrain(
   );
   const topEntity = entityMatches[0];
 
+  const isGeneralWebQuestion = isExplicitGeneralWebQuery(cleaned);
+
   // Prefer specific college/unit or specific office/portal when it clearly beats a broad intent
   if (
+    !isGeneralWebQuestion &&
     topEntity &&
     ((topEntity.kind === 'unit' && topEntity.score >= 40 && bestIntentScore < 55) ||
       (topEntity.score > bestIntentScore + 8 && topEntity.score >= 28))
@@ -1973,8 +1983,9 @@ export function answerWithHeronBrain(
     }
   }
 
-  // 3. Use winning trained intent
-  if (bestIntent && bestIntentScore >= 14) {
+  // 3. Use winning trained intent (require higher confidence if query looks like a general knowledge lookup)
+  const intentThreshold = isGeneralWebQuestion ? 28 : 14;
+  if (bestIntent && bestIntentScore >= intentThreshold) {
     const reply = bestIntent.respond({ isFil, now, query: cleaned, brainContext });
     return finalizeReply(
       {
@@ -1988,7 +1999,7 @@ export function answerWithHeronBrain(
   }
 
   // 4. Secondary entity match & Multi-Source UMak Synthesis (when user asks a broad or compound UMak question)
-  if (topEntity && topEntity.score >= 16) {
+  if (!isGeneralWebQuestion && topEntity && topEntity.score >= 16) {
     const related = entityMatches.slice(0, 3);
     if (related.length >= 2 && topEntity.score < 22 && related[1].score >= topEntity.score - 2) {
       const bullets = related.map((item) => {

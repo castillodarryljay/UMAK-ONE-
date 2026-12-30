@@ -584,4 +584,20 @@ test('Ask Heron deeply knows student enrolled courses, profs, rooms, gaps, atten
   assert.match(excuseWithCourse.text, /MODPHY/);
 });
 
+test('Ask Heron solves safe math offline and defers general non-UMak questions cleanly to online lookup', () => {
+  const pct = answerWithHeronBrain('What is 25% of 4800?');
+  assert.equal(pct.intent, 'tool:math-percent');
+  assert.match(pct.text, /1,200/);
+
+  const unit = answerWithHeronBrain('10 km to miles');
+  assert.equal(unit.intent, 'tool:unit-conversion');
+  assert.match(unit.text, /6\.213712 miles/);
+
+  const bio = answerWithHeronBrain('What is photosynthesis?');
+  assert.equal(bio.intent, 'fallback');
+
+  const def = answerWithHeronBrain('Define epistemology');
+  assert.equal(def.intent, 'fallback');
+});
+
 

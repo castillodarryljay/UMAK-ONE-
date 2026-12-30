@@ -4,6 +4,7 @@ import {
   type HeronBrainContext,
   type HeronChatTurn,
 } from '../src/lib/heronBrain';
+import { lookupKeylessWebKnowledge } from '../src/lib/heronWebSearch';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -66,16 +67,34 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
 
   const latest = trimmed[trimmed.length - 1];
   const history = trimmed.slice(0, -1);
+  const language: 'en' | 'fil' = body.language === 'fil' ? 'fil' : 'en';
   const context =
     body.context && typeof body.context === 'object' ? body.context : undefined;
 
-  const reply = answerWithHeronBrain(
+  let reply = answerWithHeronBrain(
     latest.content,
     history,
-    body.language === 'fil' ? 'fil' : 'en',
+    language,
     new Date(),
     context
   );
+
+  const explicitlyAsksWebSearch =
+    /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)|look\s+up\s+online|hanapin\s+sa\s+internet)\b/i.test(
+      latest.content.trim()
+    );
+
+  if (reply.intent === 'fallback' || explicitlyAsksWebSearch) {
+    const webResult = await lookupKeylessWebKnowledge(latest.content, language).catch(() => null);
+    if (webResult && (webResult.handled || reply.intent === 'fallback')) {
+      reply = {
+        text: webResult.text,
+        intent: webResult.intent,
+        followUps: webResult.followUps.length > 0 ? webResult.followUps : reply.followUps,
+        confidence: webResult.handled ? 0.88 : 0.4,
+      };
+    }
+  }
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

@@ -20,6 +20,10 @@ import {
   splitHeronRevealUnits,
   tokenizeHeronInline,
 } from '../lib/heronMessageParser';
+import {
+  buildGoogleSearchUrl,
+  sanitizeExternalSnippet,
+} from '../lib/heronWebSearch';
 import type { AcademicData } from '../lib/academics';
 import type { UmakWeatherPayload } from '../lib/umakWeather';
 import { BottomSheet } from './BottomSheet';
@@ -79,9 +83,25 @@ function renderSafeHeronMessage(
         );
       }
       if (token.type === 'bold') {
+        const inner = token.value.includes('`')
+          ? tokenizeHeronInline(token.value, signedInGoogleEmail).map((sub, subIdx) =>
+              sub.type === 'code' ? (
+                <span
+                  key={subIdx}
+                  className="rounded-md bg-slate-200/80 dark:bg-white/15 px-1.5 py-0.5 font-mono text-[12px] text-slate-900 dark:text-[#FEF08A] break-all"
+                >
+                  {sub.value}
+                </span>
+              ) : sub.type === 'link' ? (
+                <React.Fragment key={subIdx}>{sub.label}</React.Fragment>
+              ) : (
+                <React.Fragment key={subIdx}>{sub.value}</React.Fragment>
+              )
+            )
+          : token.value;
         return (
           <strong key={idx} className="font-semibold">
-            {token.value}
+            {inner}
           </strong>
         );
       }
@@ -131,73 +151,82 @@ function renderSafeHeronMessage(
   });
 }
 
-const HeronChatBubble = React.memo<{
+interface HeronChatBubbleProps {
   msg: ChatMessage;
   signedInGoogleEmail?: string | null;
   isStreamingThis?: boolean;
-}>(({ msg, signedInGoogleEmail, isStreamingThis }) => {
-  const [copied, setCopied] = useState(false);
+  isSearchingWebThis?: boolean;
+}
 
-  const handleCopy = async () => {
-    if (!msg.content) return;
-    try {
-      await navigator.clipboard.writeText(msg.content);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // ignore clipboard restrictions
-    }
-  };
+const HeronChatBubble = React.memo<HeronChatBubbleProps>(
+  ({ msg, signedInGoogleEmail, isStreamingThis, isSearchingWebThis }) => {
+    const [copied, setCopied] = useState(false);
 
-  return (
-    <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`max-w-[92%] min-w-0 overflow-hidden rounded-2xl px-4 py-3 text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
-          msg.role === 'user'
-            ? 'bg-[#1D4ED8] text-white rounded-br-md'
-            : 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 rounded-bl-md'
-        }`}
-      >
-        {msg.role === 'assistant' ? (
-          msg.content ? (
-            <>
-              <div>{renderSafeHeronMessage(msg.content, signedInGoogleEmail)}</div>
-              {!isStreamingThis && (
-                <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-white/10 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy()}
-                    aria-label="Copy Heron reply"
-                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white transition cursor-pointer"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="bold" aria-hidden="true" />
-                        <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </>
+    const handleCopy = async () => {
+      if (!msg.content) return;
+      try {
+        await navigator.clipboard.writeText(msg.content);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1600);
+      } catch {
+        // ignore clipboard restrictions
+      }
+    };
+
+    return (
+      <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+        <div
+          className={`max-w-[92%] min-w-0 overflow-hidden rounded-2xl px-4 py-3 text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
+            msg.role === 'user'
+              ? 'bg-[#1D4ED8] text-white rounded-br-md'
+              : 'bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 rounded-bl-md'
+          }`}
+        >
+          {msg.role === 'assistant' ? (
+            msg.content ? (
+              <>
+                <div>{renderSafeHeronMessage(msg.content, signedInGoogleEmail)}</div>
+                {!isStreamingThis && (
+                  <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-white/10 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy()}
+                      aria-label="Copy Heron reply"
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white transition cursor-pointer"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="bold" aria-hidden="true" />
+                          <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" weight="duotone" aria-hidden="true" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-200">
+                <HeronAvatar pose="thinking" size="xs" />
+                <span>
+                  {isSearchingWebThis
+                    ? 'Searching live web knowledge...'
+                    : 'Heron is thinking...'}
+                </span>
+              </span>
+            )
           ) : (
-            <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-200">
-              <HeronAvatar pose="thinking" size="xs" />
-              <span>Heron is thinking...</span>
-            </span>
-          )
-        ) : (
-          msg.content
-        )}
+            msg.content
+          )}
+        </div>
       </div>
-    </div>
-  );
-});
+    );
+  }
+);
 HeronChatBubble.displayName = 'HeronChatBubble';
 
 export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
@@ -216,8 +245,11 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streamingId, setStreamingId] = useState<string | null>(null);
+  const [isSearchingWeb, setIsSearchingWeb] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
   const pendingFinalRef = useRef<{
     id: string;
     content: string;
@@ -254,20 +286,108 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
         )
       );
       setStreamingId(null);
+      setIsSearchingWeb(false);
     }
   }, [open]);
 
   useEffect(() => {
     return () => {
       stopStreamingTimer();
+      abortControllerRef.current?.abort();
     };
   }, []);
+
+  const revealAssistantMessage = (
+    assistantId: string,
+    fullText: string,
+    followUps: string[],
+    prefersReducedMotion: boolean
+  ) => {
+    setIsSearchingWeb(false);
+    if (prefersReducedMotion) {
+      pendingFinalRef.current = null;
+      setStreamingId(null);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? { ...m, content: fullText, followUps }
+            : m
+        )
+      );
+      return;
+    }
+
+    // Fast 5-step reveal (~160ms total) keeping Markdown links atomic so raw brackets never flicker
+    const tokens = splitHeronRevealUnits(fullText);
+    pendingFinalRef.current = {
+      id: assistantId,
+      content: fullText,
+      followUps,
+    };
+    setStreamingId(assistantId);
+
+    let cursor = 0;
+    const chunkSize = Math.max(8, Math.ceil(tokens.length / 5));
+
+    timerRef.current = window.setInterval(() => {
+      cursor = Math.min(tokens.length, cursor + chunkSize);
+      const partial = tokens.slice(0, cursor).join('');
+      const finished = cursor >= tokens.length;
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                content: partial,
+                followUps: finished ? followUps : undefined,
+              }
+            : m
+        )
+      );
+
+      if (finished) {
+        stopStreamingTimer();
+        pendingFinalRef.current = null;
+        setStreamingId(null);
+      }
+    }, 32);
+  };
+
+  const tryChromeBuiltInAiBonus = async (
+    prompt: string,
+    lang: Language
+  ): Promise<string | null> => {
+    try {
+      const lm = (globalThis as { LanguageModel?: { availability?: () => Promise<string>; create?: (opts?: unknown) => Promise<{ prompt: (q: string) => Promise<string>; destroy?: () => void }> } }).LanguageModel;
+      if (!lm?.availability || !lm?.create) return null;
+      const status = await lm.availability();
+      if (status !== 'available' && status !== 'readily') return null;
+      const session = await lm.create({
+        systemPrompt:
+          lang === 'fil'
+            ? 'Ikaw si Heron, ang campus assistant ng University of Makati. Sumagot nang malinaw, maikli, at helpful.'
+            : 'You are Heron, the University of Makati student companion assistant. Give a clear, concise, helpful answer.',
+      });
+      try {
+        const raw = await session.prompt(prompt);
+        const cleaned = sanitizeExternalSnippet(raw, 900);
+        return cleaned || null;
+      } finally {
+        session.destroy?.();
+      }
+    } catch {
+      return null;
+    }
+  };
 
   const sendMessage = (rawText: string) => {
     const prompt = rawText.trim();
     if (!prompt || isStreaming) return;
 
     stopStreamingTimer();
+    abortControllerRef.current?.abort();
+    const requestSeq = ++requestSeqRef.current;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -291,6 +411,113 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
 
     setInput('');
 
+    const explicitlyAsksWebSearch =
+      /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)|look\s+up\s+online|hanapin\s+sa\s+internet)\b/i.test(
+        prompt
+      );
+
+    // When online and local UMak brain hits fallback (or user explicitly asks to search online),
+    // fetch keyless live public sources (umak.edu.ph, Wikipedia, Dictionary, DuckDuckGo) via /api/heron
+    if (isOnline && (reply.intent === 'fallback' || explicitlyAsksWebSearch)) {
+      setMessages((prev) => [
+        ...prev,
+        userMsg,
+        { id: assistantId, role: 'assistant', content: '' },
+      ]);
+      setIsSearchingWeb(true);
+      setStreamingId(assistantId);
+
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 7500);
+
+      void (async () => {
+        try {
+          const res = await fetch('/api/heron', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              messages: [...priorHistory.slice(-6), { role: 'user', content: prompt }],
+              language,
+              context: {
+                student: studentContext,
+                academicData,
+                weather,
+                newsItems: newsItems?.slice(0, 6),
+              },
+            }),
+          });
+
+          if (!res.ok) throw new Error('Web lookup unavailable');
+          const sseText = await res.text();
+          let resolvedText = '';
+          let resolvedIntent = '';
+          let resolvedFollowUps: string[] = reply.followUps;
+
+          for (const line of sseText.split('\n')) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+              const payload = JSON.parse(line.slice(6)) as {
+                delta?: string;
+                intent?: string;
+                followUps?: string[];
+              };
+              if (typeof payload.delta === 'string') resolvedText += payload.delta;
+              if (typeof payload.intent === 'string') resolvedIntent = payload.intent;
+              if (Array.isArray(payload.followUps)) resolvedFollowUps = payload.followUps;
+            } catch {
+              // ignore malformed chunk
+            }
+          }
+
+          if (requestSeq !== requestSeqRef.current) return;
+
+          if (resolvedText && resolvedIntent === 'web:handoff') {
+            const localNano = await tryChromeBuiltInAiBonus(prompt, language);
+            if (requestSeq !== requestSeqRef.current) return;
+            if (localNano) {
+              const googleUrl = buildGoogleSearchUrl(prompt);
+              revealAssistantMessage(
+                assistantId,
+                `${localNano}\n\n- **Source:** On-Device Browser AI · [Search on Google](${googleUrl})`,
+                resolvedFollowUps,
+                prefersReducedMotion
+              );
+              return;
+            }
+          }
+
+          if (resolvedText) {
+            revealAssistantMessage(
+              assistantId,
+              resolvedText,
+              resolvedFollowUps,
+              prefersReducedMotion
+            );
+            return;
+          }
+          throw new Error('Empty live lookup response');
+        } catch {
+          if (requestSeq !== requestSeqRef.current) return;
+          const googleUrl = buildGoogleSearchUrl(prompt);
+          const withGoogleFallback =
+            reply.intent === 'fallback'
+              ? `${reply.text}\n- Or try a live web search: [Search on Google](${googleUrl})`
+              : reply.text;
+          revealAssistantMessage(
+            assistantId,
+            withGoogleFallback,
+            reply.followUps,
+            prefersReducedMotion
+          );
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      })();
+      return;
+    }
+
     if (prefersReducedMotion) {
       setMessages((prev) => [
         ...prev,
@@ -305,46 +532,12 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       return;
     }
 
-    // Fast 5-step reveal (~160ms total) keeping Markdown links atomic so raw brackets never flicker
-    const tokens = splitHeronRevealUnits(reply.text);
-    pendingFinalRef.current = {
-      id: assistantId,
-      content: reply.text,
-      followUps: reply.followUps,
-    };
     setMessages((prev) => [
       ...prev,
       userMsg,
       { id: assistantId, role: 'assistant', content: '' },
     ]);
-    setStreamingId(assistantId);
-
-    let cursor = 0;
-    const chunkSize = Math.max(8, Math.ceil(tokens.length / 5));
-
-    timerRef.current = window.setInterval(() => {
-      cursor = Math.min(tokens.length, cursor + chunkSize);
-      const partial = tokens.slice(0, cursor).join('');
-      const finished = cursor >= tokens.length;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId
-            ? {
-                ...m,
-                content: partial,
-                followUps: finished ? reply.followUps : undefined,
-              }
-            : m
-        )
-      );
-
-      if (finished) {
-        stopStreamingTimer();
-        pendingFinalRef.current = null;
-        setStreamingId(null);
-      }
-    }, 32);
+    revealAssistantMessage(assistantId, reply.text, reply.followUps, prefersReducedMotion);
   };
 
   // Auto-send prefilled prompt (e.g., from Smart Fallback "Ask Heron to draft follow-up email")
@@ -448,14 +641,21 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
           <div className="inline-flex items-center gap-2 rounded-full bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-400/20 p-1 pr-3">
             <HeronAvatar pose={currentHeronPose} size="xs" />
             <span className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#FEF08A]">
-              {isStreaming ? 'Heron is thinking...' : 'Heron is ready to help'}
+              {isSearchingWeb
+                ? 'Searching live web sources...'
+                : isStreaming
+                  ? 'Heron is thinking...'
+                  : 'Heron is ready to help'}
             </span>
           </div>
           <button
             type="button"
             onClick={() => {
+              requestSeqRef.current++;
+              abortControllerRef.current?.abort();
               stopStreamingTimer();
               pendingFinalRef.current = null;
+              setIsSearchingWeb(false);
               setStreamingId(null);
               setMessages([]);
             }}
@@ -484,8 +684,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                 </p>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {language === 'fil'
-                    ? 'Naka-train ako sa lahat ng 22 colleges/programs ng UMak, enrolled subjects mo (prof, room, free gaps, attendance, deadlines, GWA), room finder, 35 downloadable forms, email drafts, at live weather/news — mabilis kahit offline.'
-                    : 'Ask me about your enrolled subjects (prof, room, free gaps, attendance, deadlines, GWA), all 22 UMak colleges & programs, room/building finder, 35 downloadable forms, letter drafts, and live campus weather & news — instant and offline-capable.'}
+                    ? 'Naka-train ako sa lahat ng 22 colleges/programs ng UMak, enrolled subjects mo (prof, room, free gaps, attendance, deadlines, GWA), room finder, 35 forms, math/conversions, at live web lookup online — instant kahit walang API key.'
+                    : 'Ask about your enrolled subjects (prof, room, free gaps, deadlines, GWA), all 22 UMak colleges & programs, room finder, 35 forms, math/conversions, and general questions via keyless live web lookup when online.'}
                 </p>
               </div>
             </div>
@@ -517,6 +717,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                 msg={msg}
                 signedInGoogleEmail={signedInGoogleEmail}
                 isStreamingThis={streamingId === msg.id}
+                isSearchingWebThis={isSearchingWeb && streamingId === msg.id}
               />
             ))}
 

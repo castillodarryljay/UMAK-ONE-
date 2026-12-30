@@ -71,8 +71,8 @@ export const COPY = {
     },
     heron: {
       title: 'Ask Heron',
-      subtitle: 'Trained UMak AI · Works Offline',
-      placeholder: 'Ask about subjects, rooms, forms, GWA...',
+      subtitle: 'UMak AI · Offline + Live Web',
+      placeholder: 'Ask UMak, subjects, math, or anything...',
       offlineTitle: 'Offline Mode Active',
       offlineBody:
         'Heron is trained directly inside UMak One and answers all your UMak questions even without internet.',
@@ -174,8 +174,8 @@ export const COPY = {
     },
     heron: {
       title: 'Tanungin si Heron',
-      subtitle: 'Sinanay na UMak AI · Gumagana Offline',
-      placeholder: 'Magtanong: subjects, rooms, forms, GWA...',
+      subtitle: 'UMak AI · Offline + Live Web',
+      placeholder: 'Magtanong: UMak, subjects, math, o kahit ano...',
       offlineTitle: 'Gumagana sa Offline Mode',
       offlineBody:
         'Naka-train si Heron sa loob ng UMak One kaya masasagot niya ang mga tanong mo kahit walang internet.',
