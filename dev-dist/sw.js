@@ -82,7 +82,7 @@ define(['./workbox-e1512638'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "/index.html",
-    "revision": "0.49rjpjeb09o"
+    "revision": "0.39ovp02k3j8"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("/index.html"), {
@@ -118,7 +118,7 @@ define(['./workbox-e1512638'], (function (workbox) { 'use strict';
   }), 'GET');
   workbox.registerRoute(({
     url
-  }) => url.pathname.startsWith("/api/status"), new workbox.NetworkOnly(), 'GET');
+  }) => url.pathname.startsWith("/api/status") || url.pathname.startsWith("/api/heron") || url.pathname.startsWith("/api/weather") || url.pathname.startsWith("/api/forms"), new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(({
     url
   }) => url.pathname.startsWith("/api/news"), new workbox.NetworkFirst({

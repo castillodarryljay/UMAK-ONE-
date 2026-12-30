@@ -22,6 +22,7 @@ import {
 } from '../lib/heronMessageParser';
 import {
   buildGoogleSearchUrl,
+  lookupKeylessWebKnowledge,
   sanitizeExternalSnippet,
 } from '../lib/heronWebSearch';
 import type { AcademicData } from '../lib/academics';
@@ -417,7 +418,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       );
 
     // When online and local UMak brain hits fallback (or user explicitly asks to search online),
-    // fetch keyless live public sources (umak.edu.ph, Wikipedia, Dictionary, DuckDuckGo) via /api/heron
+    // query /api/heron first and automatically fall back to direct browser CORS lookup if serverless
+    // fails, times out, or hits cloud IP rate limits (e.g. on Vercel).
     if (isOnline && (reply.intent === 'fallback' || explicitlyAsksWebSearch)) {
       setMessages((prev) => [
         ...prev,
@@ -429,91 +431,135 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
-      const timeoutId = window.setTimeout(() => controller.abort(), 7500);
+      const timeoutId = window.setTimeout(() => controller.abort(), 9500);
 
       void (async () => {
+        let resolvedText = '';
+        let resolvedIntent = '';
+        let resolvedFollowUps: string[] = reply.followUps;
+
         try {
           const res = await fetch('/api/heron', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
             signal: controller.signal,
             body: JSON.stringify({
-              messages: [...priorHistory.slice(-6), { role: 'user', content: prompt }],
+              mode: 'web-lookup',
+              format: 'json',
               language,
-              context: {
-                student: studentContext,
-                academicData,
-                weather,
-                newsItems: newsItems?.slice(0, 6),
-              },
+              messages: [{ role: 'user', content: prompt }],
             }),
           });
 
-          if (!res.ok) throw new Error('Web lookup unavailable');
-          const sseText = await res.text();
-          let resolvedText = '';
-          let resolvedIntent = '';
-          let resolvedFollowUps: string[] = reply.followUps;
-
-          for (const line of sseText.split('\n')) {
-            if (!line.startsWith('data: ')) continue;
-            try {
-              const payload = JSON.parse(line.slice(6)) as {
+          if (res.ok) {
+            const rawBody = await res.text();
+            const trimmedBody = rawBody.trim();
+            if (trimmedBody.startsWith('{')) {
+              const payload = JSON.parse(trimmedBody) as {
+                text?: string;
                 delta?: string;
                 intent?: string;
                 followUps?: string[];
               };
-              if (typeof payload.delta === 'string') resolvedText += payload.delta;
-              if (typeof payload.intent === 'string') resolvedIntent = payload.intent;
-              if (Array.isArray(payload.followUps)) resolvedFollowUps = payload.followUps;
-            } catch {
-              // ignore malformed chunk
+              resolvedText = payload.text || payload.delta || '';
+              resolvedIntent = payload.intent || '';
+              if (Array.isArray(payload.followUps) && payload.followUps.length > 0) {
+                resolvedFollowUps = payload.followUps;
+              }
+            } else {
+              for (const line of rawBody.split('\n')) {
+                if (!line.startsWith('data: ')) continue;
+                try {
+                  const payload = JSON.parse(line.slice(6)) as {
+                    delta?: string;
+                    text?: string;
+                    intent?: string;
+                    followUps?: string[];
+                  };
+                  if (typeof payload.delta === 'string') resolvedText += payload.delta;
+                  else if (typeof payload.text === 'string') resolvedText += payload.text;
+                  if (typeof payload.intent === 'string') resolvedIntent = payload.intent;
+                  if (Array.isArray(payload.followUps) && payload.followUps.length > 0) {
+                    resolvedFollowUps = payload.followUps;
+                  }
+                } catch {
+                  // ignore malformed SSE chunk
+                }
+              }
             }
           }
-
-          if (requestSeq !== requestSeqRef.current) return;
-
-          if (resolvedText && resolvedIntent === 'web:handoff') {
-            const localNano = await tryChromeBuiltInAiBonus(prompt, language);
-            if (requestSeq !== requestSeqRef.current) return;
-            if (localNano) {
-              const googleUrl = buildGoogleSearchUrl(prompt);
-              revealAssistantMessage(
-                assistantId,
-                `${localNano}\n\n- **Source:** On-Device Browser AI · [Search on Google](${googleUrl})`,
-                resolvedFollowUps,
-                prefersReducedMotion
-              );
-              return;
-            }
-          }
-
-          if (resolvedText) {
-            revealAssistantMessage(
-              assistantId,
-              resolvedText,
-              resolvedFollowUps,
-              prefersReducedMotion
-            );
-            return;
-          }
-          throw new Error('Empty live lookup response');
         } catch {
-          if (requestSeq !== requestSeqRef.current) return;
-          const googleUrl = buildGoogleSearchUrl(prompt);
-          const withGoogleFallback =
-            reply.intent === 'fallback'
-              ? `${reply.text}\n- Or try a live web search: [Search on Google](${googleUrl})`
-              : reply.text;
-          revealAssistantMessage(
-            assistantId,
-            withGoogleFallback,
-            reply.followUps,
-            prefersReducedMotion
-          );
+          // Server endpoint unreachable / aborted / error -> fall through cleanly to direct browser CORS lookup
         } finally {
           window.clearTimeout(timeoutId);
         }
+
+        if (requestSeq !== requestSeqRef.current) return;
+
+        // If server lookup succeeded with a real answer, reveal it right away
+        if (resolvedText && resolvedIntent !== 'web:handoff' && resolvedIntent !== 'fallback') {
+          revealAssistantMessage(
+            assistantId,
+            resolvedText,
+            resolvedFollowUps,
+            prefersReducedMotion
+          );
+          return;
+        }
+
+        // Direct browser CORS fallback (Dictionary + Wikipedia origin=* + UMak live search):
+        // works even if Vercel serverless /api/heron fails or Wikipedia blocks datacenter IPs
+        let browserWeb: Awaited<ReturnType<typeof lookupKeylessWebKnowledge>> | null = null;
+        try {
+          browserWeb = await lookupKeylessWebKnowledge(prompt, language, {
+            clientSideOnly: true,
+          });
+        } catch {
+          browserWeb = null;
+        }
+
+        if (requestSeq !== requestSeqRef.current) return;
+
+        if (browserWeb?.handled && browserWeb.text) {
+          revealAssistantMessage(
+            assistantId,
+            browserWeb.text,
+            browserWeb.followUps.length > 0 ? browserWeb.followUps : resolvedFollowUps,
+            prefersReducedMotion
+          );
+          return;
+        }
+
+        // Optional Chrome Built-in AI bonus before showing Google Search handoff
+        const localNano = await tryChromeBuiltInAiBonus(prompt, language);
+        if (requestSeq !== requestSeqRef.current) return;
+        if (localNano) {
+          const googleUrl = buildGoogleSearchUrl(prompt);
+          revealAssistantMessage(
+            assistantId,
+            `${localNano}\n\n- **Source:** On-Device Browser AI · [Search on Google](${googleUrl})`,
+            resolvedFollowUps,
+            prefersReducedMotion
+          );
+          return;
+        }
+
+        const finalFallbackText =
+          browserWeb?.text ||
+          resolvedText ||
+          (reply.intent === 'fallback'
+            ? `${reply.text}\n- Or try a live web search: [Search on Google](${buildGoogleSearchUrl(prompt)})`
+            : reply.text);
+
+        revealAssistantMessage(
+          assistantId,
+          finalFallbackText,
+          browserWeb?.followUps?.length ? browserWeb.followUps : resolvedFollowUps,
+          prefersReducedMotion
+        );
       })();
       return;
     }

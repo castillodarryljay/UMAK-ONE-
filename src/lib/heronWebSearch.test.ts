@@ -82,17 +82,23 @@ test('isExplicitGeneralWebQuery and extractSearchTopic distinguish general web q
 
   assert.equal(extractSearchTopic('Search the web for Pomodoro technique?'), 'Pomodoro technique');
   assert.equal(extractSearchTopic('What is photosynthesis?'), 'photosynthesis');
+  assert.equal(extractSearchTopic('what is the java language'), 'java language');
+  assert.equal(extractSearchTopic('Can you tell me what is the java language?'), 'java language');
   assert.match(buildGoogleSearchUrl('photosynthesis'), /^https:\/\/www\.google\.com\/search\?q=photosynthesis$/);
 });
 
-test('lookupKeylessWebKnowledge formats dictionary, deduplicated Wikipedia + DDG, UMak WP search, and graceful handoff', async (t) => {
+test('lookupKeylessWebKnowledge formats dictionary, deduplicated Wikipedia + DDG, UMak WP search, clientSideOnly mode, and graceful handoff', async (t) => {
   const originalFetch = globalThis.fetch;
+  const seenHeaders: Array<Record<string, string>> = [];
   t.after(() => {
     globalThis.fetch = originalFetch;
   });
 
-  globalThis.fetch = (async (input: string | URL | Request) => {
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (init?.headers && typeof init.headers === 'object' && !Array.isArray(init.headers)) {
+      seenHeaders.push(init.headers as Record<string, string>);
+    }
 
     if (url.includes('api.dictionaryapi.dev/api/v2/entries/en/epistemology')) {
       return new Response(
@@ -119,23 +125,39 @@ test('lookupKeylessWebKnowledge formats dictionary, deduplicated Wikipedia + DDG
       );
     }
 
-    if (url.includes('en.wikipedia.org/w/api.php') && url.includes('epistemology')) {
+    if (url.includes('generator=search') && url.includes('epistemology')) {
       return new Response(
         JSON.stringify({
-          query: { search: [{ title: 'Epistemology', snippet: 'Branch of philosophy' }] },
+          query: {
+            pages: {
+              '100': {
+                title: 'Epistemology',
+                index: 1,
+                description: 'Branch of philosophy concerned with knowledge',
+                extract: 'Epistemology is the branch of philosophy that examines the nature, origin, and limits of human knowledge.',
+                canonicalurl: 'https://en.wikipedia.org/wiki/Epistemology',
+              },
+            },
+          },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    if (url.includes('en.wikipedia.org/api/rest_v1/page/summary/Epistemology')) {
+    if (url.includes('generator=search') && url.includes('java%20language')) {
       return new Response(
         JSON.stringify({
-          type: 'standard',
-          title: 'Epistemology',
-          description: 'Branch of philosophy concerned with knowledge',
-          extract: 'Epistemology is the branch of philosophy that examines the nature, origin, and limits of human knowledge.',
-          content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Epistemology' } },
+          query: {
+            pages: {
+              '15881': {
+                title: 'Java (programming language)',
+                index: 1,
+                description: 'Object-oriented programming language',
+                extract: 'Java is a high-level, general-purpose, memory-safe, object-oriented programming language.',
+                canonicalurl: 'https://en.wikipedia.org/wiki/Java_(programming_language)',
+              },
+            },
+          },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
@@ -186,6 +208,17 @@ test('lookupKeylessWebKnowledge formats dictionary, deduplicated Wikipedia + DDG
   assert.match(dictAndWiki.text, /https:\/\/en\.wiktionary\.org\/wiki\/epistemology/);
   assert.match(dictAndWiki.text, /https:\/\/en\.wikipedia\.org\/wiki\/Epistemology/);
   assert.match(dictAndWiki.text, /https:\/\/www\.google\.com\/search\?q=Define%20epistemology/);
+
+  seenHeaders.length = 0;
+  const javaClientOnly = await lookupKeylessWebKnowledge('what is the java language', 'en', {
+    clientSideOnly: true,
+  });
+  assert.equal(javaClientOnly.handled, true);
+  assert.match(javaClientOnly.text, /Java \(programming language\)/);
+  assert.match(javaClientOnly.text, /object-oriented programming language/);
+  // Must NOT send forbidden browser User-Agent header in clientSideOnly mode
+  assert.ok(seenHeaders.length > 0);
+  assert.equal(seenHeaders.some((h) => 'User-Agent' in h), false);
 
   const umakLive = await lookupKeylessWebKnowledge('Search web for umak calendar advisory', 'en');
   assert.equal(umakLive.handled, true);

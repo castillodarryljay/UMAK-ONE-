@@ -64,7 +64,7 @@ export function tokenizeHeronInline(
 ): HeronInlineToken[] {
   // Priority order: bold-wrapped link -> standard link -> bold -> italic -> inline code -> bare URL
   const tokenRegex =
-    /\*\*\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|`([^`\n]+)`|(https?:\/\/[^\s)]+)/g;
+    /\*\*\[([^\]]+)\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)\*\*|\[([^\]]+)\]\((https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|`([^`\n]+)`|(https?:\/\/(?:[^\s()]+|\([^\s()]*\))+)/g;
 
   const tokens: HeronInlineToken[] = [];
   let lastIndex = 0;
@@ -138,6 +138,6 @@ export function tokenizeHeronInline(
  */
 export function splitHeronRevealUnits(text: string): string[] {
   const atomicRegex =
-    /(\*\*\[[^\]]+\]\(https?:\/\/[^\s)]+\)\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|\s+)/g;
+    /(\*\*\[[^\]]+\]\(https?:\/\/(?:[^\s()]+|\([^\s()]*\))+\)\*\*|\[[^\]]+\]\(https?:\/\/(?:[^\s()]+|\([^\s()]*\))+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|\s+)/g;
   return text.split(atomicRegex).filter((part) => part.length > 0);
 }

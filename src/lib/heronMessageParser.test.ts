@@ -67,3 +67,23 @@ test('splitHeronRevealUnits keeps markdown links atomic during streaming', () =>
   assert.ok(units.includes('[Medical and Dental Form](https://drive.google.com/file/d/123/view)'));
   assert.equal(units.join(''), text);
 });
+
+test('tokenizeHeronInline and splitHeronRevealUnits preserve balanced parentheses in Wikipedia URLs', () => {
+  const input =
+    '- **Sources:** [Wikipedia: Java (programming language)](https://en.wikipedia.org/wiki/Java_(programming_language)) · [Search Google for more](https://www.google.com/search?q=java)';
+  const tokens = tokenizeHeronInline(input);
+  const links = tokens.filter((t) => t.type === 'link');
+  assert.equal(links.length, 2);
+  if (links[0].type === 'link') {
+    assert.equal(links[0].label, 'Wikipedia: Java (programming language)');
+    assert.equal(links[0].href, 'https://en.wikipedia.org/wiki/Java_(programming_language)');
+  }
+  const leftovers = tokens.filter((t) => t.type === 'text').map((t) => t.value).join('');
+  assert.doesNotMatch(leftovers, /\)/);
+
+  const units = splitHeronRevealUnits(input);
+  assert.ok(
+    units.includes('[Wikipedia: Java (programming language)](https://en.wikipedia.org/wiki/Java_(programming_language))')
+  );
+});
+

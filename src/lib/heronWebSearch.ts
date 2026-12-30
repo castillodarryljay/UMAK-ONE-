@@ -481,8 +481,13 @@ export function extractSearchTopic(rawQuery: string): string {
   return rawQuery
     .trim()
     .slice(0, 220)
+    .replace(/^(?:please\s+|can\s+you\s+|could\s+you\s+|paki\s+)+/i, '')
     .replace(
-      /^(?:please\s+|can\s+you\s+|could\s+you\s+|paki\s+)?(?:search\s+(?:the\s+)?(?:web|online|internet|google)\s+(?:for\s+)?|look\s+up\s+(?:online\s+)?(?:for\s+)?|tell\s+me\s+about\s+|explain\s+|define\s+|what\s+is\s+(?:the\s+meaning\s+of\s+|a\s+|an\s+|the\s+)?|what\s+are\s+(?:the\s+)?|what\s+was\s+(?:the\s+)?|who\s+(?:is|was|are|were)\s+(?:the\s+)?|ano\s+ang\s+(?:ibig\s+sabihin\s+ng\s+)?|sino\s+(?:si|ang)\s+)/i,
+      /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)\s+(?:for\s+)?|look\s+up\s+(?:online\s+)?(?:for\s+)?|tell\s+me\s+(?:about\s+)?|explain\s+|define\s+|definition\s+of\s+|meaning\s+of\s+)/i,
+      ''
+    )
+    .replace(
+      /^(?:what\s+is\s+(?:the\s+meaning\s+of\s+|a\s+|an\s+|the\s+)?|what\s+are\s+(?:the\s+)?|what\s+was\s+(?:the\s+)?|who\s+(?:is|was|are|were)\s+(?:the\s+)?|ano\s+ang\s+(?:ibig\s+sabihin\s+ng\s+)?|sino\s+(?:si|ang)\s+)/i,
       ''
     )
     .replace(/[?!.]+$/g, '')
@@ -500,18 +505,25 @@ function extractDictionaryTargetWord(rawQuery: string): string | null {
   return null;
 }
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4500): Promise<T | null> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  timeoutMs = 4500,
+  clientSideOnly = false
+): Promise<T | null> {
   if (!isSafePublicSourceUrl(url)) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const isBrowserRuntime = clientSideOnly || typeof window !== 'undefined';
   try {
     const res = await fetch(url, {
       method: 'GET',
       signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': SAFE_USER_AGENT,
-      },
+      headers: isBrowserRuntime
+        ? { Accept: 'application/json' }
+        : {
+            Accept: 'application/json',
+            'User-Agent': SAFE_USER_AGENT,
+          },
     });
     if (!res.ok) return null;
     return (await res.json()) as T;
@@ -528,12 +540,15 @@ interface UmakWpSearchHit {
   subtype?: string;
 }
 
-async function searchUmakWebsiteLive(topic: string): Promise<Array<{ title: string; url: string }>> {
+async function searchUmakWebsiteLive(
+  topic: string,
+  clientSideOnly = false
+): Promise<Array<{ title: string; url: string }>> {
   if (!topic || topic.length < 2) return [];
   const url = `https://www.umak.edu.ph/wp-json/wp/v2/search?search=${encodeURIComponent(
     topic
   )}&per_page=4`;
-  const data = await fetchJsonWithTimeout<UmakWpSearchHit[]>(url, 4000);
+  const data = await fetchJsonWithTimeout<UmakWpSearchHit[]>(url, 4000, clientSideOnly);
   if (!Array.isArray(data)) return [];
   return data
     .map((item) => ({
@@ -563,7 +578,10 @@ interface DictionaryApiEntry {
   sourceUrls?: string[];
 }
 
-async function lookupDictionaryWord(word: string): Promise<{
+async function lookupDictionaryWord(
+  word: string,
+  clientSideOnly = false
+): Promise<{
   word: string;
   phonetic: string;
   entries: Array<{ partOfSpeech: string; definition: string; example?: string }>;
@@ -571,7 +589,7 @@ async function lookupDictionaryWord(word: string): Promise<{
   sourceUrl: string;
 } | null> {
   const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`;
-  const data = await fetchJsonWithTimeout<DictionaryApiEntry[]>(url, 4000);
+  const data = await fetchJsonWithTimeout<DictionaryApiEntry[]>(url, 4000, clientSideOnly);
   if (!Array.isArray(data) || data.length === 0) return null;
 
   const first = data[0];
@@ -611,6 +629,17 @@ async function lookupDictionaryWord(word: string): Promise<{
 interface WikiSearchResponse {
   query?: {
     search?: Array<{ title?: string; snippet?: string }>;
+    pages?: Record<
+      string,
+      {
+        title?: string;
+        index?: number;
+        extract?: string;
+        description?: string;
+        canonicalurl?: string;
+        fullurl?: string;
+      }
+    >;
   };
 }
 
@@ -626,17 +655,52 @@ interface WikiRestSummary {
 
 async function lookupWikipediaInLang(
   topic: string,
-  wikiLang: 'en' | 'tl'
+  wikiLang: 'en' | 'tl',
+  clientSideOnly = false
 ): Promise<{
   title: string;
   description: string;
   extract: string;
   url: string;
 } | null> {
+  // Fast 1-round-trip Wikimedia generator=search (CORS-open via origin=*)
+  const generatorUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+    topic
+  )}&gsrlimit=4&prop=extracts|info|description&exintro=1&explaintext=1&exsentences=4&inprop=url&redirects=1&format=json&origin=*`;
+  const genData = await fetchJsonWithTimeout<WikiSearchResponse>(generatorUrl, 4500, clientSideOnly);
+  const pages = Object.values(genData?.query?.pages ?? {}).sort(
+    (a, b) => (a.index ?? 99) - (b.index ?? 99)
+  );
+
+  for (const page of pages) {
+    const title = sanitizeExternalSnippet(page.title, 120);
+    const description = sanitizeExternalSnippet(page.description, 120);
+    const extract = sanitizeExternalSnippet(page.extract, 480);
+    if (!title || !extract) continue;
+    const isDisambig =
+      /disambiguation|topics referred to by the same term/i.test(description) ||
+      /may refer to:/i.test(extract);
+    if (isDisambig && pages.length > 1) continue;
+
+    const rawUrl = page.canonicalurl || page.fullurl;
+    const safeUrl =
+      rawUrl && isSafePublicSourceUrl(rawUrl)
+        ? rawUrl
+        : `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, '_'))}`;
+
+    return {
+      title,
+      description,
+      extract,
+      url: safeUrl,
+    };
+  }
+
+  // Fallback to search + REST summary if generator=search didn't yield an extract
   const searchUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
     topic
   )}&srlimit=3&utf8=1&format=json&origin=*`;
-  const searchData = await fetchJsonWithTimeout<WikiSearchResponse>(searchUrl, 4500);
+  const searchData = await fetchJsonWithTimeout<WikiSearchResponse>(searchUrl, 4500, clientSideOnly);
   const hits = searchData?.query?.search ?? [];
   if (hits.length === 0) return null;
 
@@ -646,7 +710,7 @@ async function lookupWikipediaInLang(
     const summaryUrl = `https://${wikiLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
       title.replace(/\s+/g, '_')
     )}`;
-    const summary = await fetchJsonWithTimeout<WikiRestSummary>(summaryUrl, 4000);
+    const summary = await fetchJsonWithTimeout<WikiRestSummary>(summaryUrl, 4000, clientSideOnly);
     if (!summary) continue;
     if (summary.type === 'disambiguation' && hits.length > 1) continue;
 
@@ -667,7 +731,6 @@ async function lookupWikipediaInLang(
     };
   }
 
-  // Fallback to search snippet if summary endpoint returned nothing
   const topSnippet = sanitizeExternalSnippet(hits[0]?.snippet, 300);
   const topTitle = sanitizeExternalSnippet(hits[0]?.title, 120);
   if (topTitle && topSnippet) {
@@ -737,10 +800,12 @@ async function lookupDuckDuckGoInstant(topic: string): Promise<{
  */
 export async function lookupKeylessWebKnowledge(
   rawQuery: string,
-  language: 'en' | 'fil' = 'en'
+  language: 'en' | 'fil' = 'en',
+  options?: { clientSideOnly?: boolean }
 ): Promise<WebKnowledgeResult> {
   const cleaned = rawQuery.trim().slice(0, 300);
   const isFil = language === 'fil';
+  const clientSideOnly = Boolean(options?.clientSideOnly);
 
   if (!cleaned) {
     return {
@@ -764,7 +829,7 @@ export async function lookupKeylessWebKnowledge(
     };
   }
 
-  const cacheKey = `${language}::${cleaned.toLowerCase()}`;
+  const cacheKey = `${clientSideOnly ? 'client' : 'server'}::${language}::${cleaned.toLowerCase()}`;
   const cached = webLookupCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.result;
@@ -775,13 +840,13 @@ export async function lookupKeylessWebKnowledge(
   const isUmakMentioned = UMAK_ANCHOR_REGEX.test(cleaned);
 
   const [umakHits, dictResult, wikiResult, ddgResult] = await Promise.all([
-    isUmakMentioned ? searchUmakWebsiteLive(topic) : Promise.resolve([]),
-    dictWord ? lookupDictionaryWord(dictWord) : Promise.resolve(null),
-    lookupWikipediaInLang(topic, 'en').then(async (enRes) => {
+    isUmakMentioned ? searchUmakWebsiteLive(topic, clientSideOnly) : Promise.resolve([]),
+    dictWord ? lookupDictionaryWord(dictWord, clientSideOnly) : Promise.resolve(null),
+    lookupWikipediaInLang(topic, 'en', clientSideOnly).then(async (enRes) => {
       if (enRes) return enRes;
-      return isFil ? lookupWikipediaInLang(topic, 'tl') : null;
+      return isFil ? lookupWikipediaInLang(topic, 'tl', clientSideOnly) : null;
     }),
-    lookupDuckDuckGoInstant(topic),
+    clientSideOnly ? Promise.resolve(null) : lookupDuckDuckGoInstant(topic),
   ]);
 
   const sections: string[] = [];

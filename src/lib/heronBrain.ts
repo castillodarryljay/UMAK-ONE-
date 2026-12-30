@@ -1699,7 +1699,7 @@ function scorePreindexedEntity(
   }
 
   for (const qt of queryTokens) {
-    if (STOP_WORDS.has(qt) || qt.length < 2) continue;
+    if (STOP_WORDS.has(qt) || qt.length < 2 || qt === 'umak' || qt === 'makati' || qt === 'university') continue;
     if (entry.hayTokenSet.has(qt)) {
       score += qt.length >= 4 ? 12 : 8;
       continue;
@@ -1715,7 +1715,7 @@ function scorePreindexedEntity(
   }
 
   for (const exp of expanded) {
-    if (STOP_WORDS.has(exp) || exp.length < 3) continue;
+    if (STOP_WORDS.has(exp) || exp.length < 3 || exp === 'umak' || exp === 'makati') continue;
     if (entry.hayTokenSet.has(exp)) {
       score += 6;
     }
@@ -1723,10 +1723,17 @@ function scorePreindexedEntity(
 
   const matchesUnitAlias = Boolean(
     entry.kind === 'unit' &&
-      entry.unit?.aliases?.some((alias) => {
+      (entry.unit?.aliases?.some((alias) => {
         const lowerAlias = alias.toLowerCase();
         return queryTokens.includes(lowerAlias) || normalizedQuery.includes(lowerAlias);
-      })
+      }) ||
+        entry.unit?.programs?.some((prog) => {
+          const cleanProg = prog
+            .toLowerCase()
+            .replace(/\s*\([^)]*\)\s*/g, '')
+            .trim();
+          return cleanProg.length >= 5 && normalizedQuery.includes(cleanProg);
+        }))
   );
 
   if (

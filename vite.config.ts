@@ -138,7 +138,11 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: ({ url }) => url.pathname.startsWith('/api/status'),
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/api/status') ||
+                url.pathname.startsWith('/api/heron') ||
+                url.pathname.startsWith('/api/weather') ||
+                url.pathname.startsWith('/api/forms'),
               handler: 'NetworkOnly',
             },
             {

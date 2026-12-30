@@ -103,11 +103,13 @@ async function createApp() {
     }
   });
 
-  // Trained local UMak Heron endpoint (no external AI API key required)
+  // Trained local UMak Heron + Keyless Web Knowledge endpoint (no external AI API key required)
   app.post('/api/heron', async (req, res) => {
     const body = req.body as {
       messages?: HeronChatTurn[];
       language?: 'en' | 'fil';
+      mode?: 'web-lookup' | 'full';
+      format?: 'json' | 'sse';
       context?: {
         student?: Record<string, unknown>;
         academicData?: Record<string, unknown> | null;
@@ -135,54 +137,81 @@ async function createApp() {
     const history = trimmed.slice(0, -1);
     const language: 'en' | 'fil' = body.language === 'fil' ? 'fil' : 'en';
 
-    const ctx = (body?.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
-    let liveNews = Array.isArray(ctx.newsItems) ? ctx.newsItems : undefined;
-    let liveWeather = ctx.weather && typeof ctx.weather === 'object' ? ctx.weather : undefined;
+    let replyText = '';
+    let replyIntent = 'fallback';
+    let replyFollowUps: string[] = [];
 
-    if (!liveNews || !liveWeather) {
-      const [newsSync, weatherSync] = await Promise.all([
-        !liveNews ? fetchLiveUmakWebsiteNews().catch(() => null) : Promise.resolve(null),
-        !liveWeather ? fetchLiveUmakWeather().catch(() => null) : Promise.resolve(null),
-      ]);
-      if (newsSync?.items?.length) liveNews = newsSync.items;
-      if (weatherSync) liveWeather = weatherSync as unknown as Record<string, unknown>;
-    }
-
-    let reply = answerWithHeronBrain(
-      latest.content,
-      history,
-      language,
-      new Date(),
-      {
-        student: ctx.student as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['student'],
-        academicData: ctx.academicData as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['academicData'],
-        newsItems: liveNews as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['newsItems'],
-        weather: liveWeather as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['weather'],
+    if (body.mode === 'web-lookup') {
+      const webResult = await lookupKeylessWebKnowledge(latest.content, language).catch(() => null);
+      if (webResult) {
+        replyText = webResult.text;
+        replyIntent = webResult.intent;
+        replyFollowUps = webResult.followUps;
       }
-    );
+    } else {
+      const ctx = (body?.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
+      let liveNews = Array.isArray(ctx.newsItems) ? ctx.newsItems : undefined;
+      let liveWeather = ctx.weather && typeof ctx.weather === 'object' ? ctx.weather : undefined;
 
-    const explicitlyAsksWebSearch =
-      /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)|look\s+up\s+online|hanapin\s+sa\s+internet)\b/i.test(
-        latest.content.trim()
+      if (!liveNews || !liveWeather) {
+        const [newsSync, weatherSync] = await Promise.all([
+          !liveNews ? fetchLiveUmakWebsiteNews().catch(() => null) : Promise.resolve(null),
+          !liveWeather ? fetchLiveUmakWeather().catch(() => null) : Promise.resolve(null),
+        ]);
+        if (newsSync?.items?.length) liveNews = newsSync.items;
+        if (weatherSync) liveWeather = weatherSync as unknown as Record<string, unknown>;
+      }
+
+      let reply = answerWithHeronBrain(
+        latest.content,
+        history,
+        language,
+        new Date(),
+        {
+          student: ctx.student as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['student'],
+          academicData: ctx.academicData as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['academicData'],
+          newsItems: liveNews as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['newsItems'],
+          weather: liveWeather as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['weather'],
+        }
       );
 
-    if (reply.intent === 'fallback' || explicitlyAsksWebSearch) {
-      const webResult = await lookupKeylessWebKnowledge(latest.content, language).catch(() => null);
-      if (webResult && (webResult.handled || reply.intent === 'fallback')) {
-        reply = {
-          text: webResult.text,
-          intent: webResult.intent,
-          followUps: webResult.followUps.length > 0 ? webResult.followUps : reply.followUps,
-          confidence: webResult.handled ? 0.88 : 0.4,
-        };
+      const explicitlyAsksWebSearch =
+        /^(?:search\s+(?:the\s+)?(?:web|online|internet|google)|look\s+up\s+online|hanapin\s+sa\s+internet)\b/i.test(
+          latest.content.trim()
+        );
+
+      if (reply.intent === 'fallback' || explicitlyAsksWebSearch) {
+        const webResult = await lookupKeylessWebKnowledge(latest.content, language).catch(() => null);
+        if (webResult && (webResult.handled || reply.intent === 'fallback')) {
+          reply = {
+            text: webResult.text,
+            intent: webResult.intent,
+            followUps: webResult.followUps.length > 0 ? webResult.followUps : reply.followUps,
+            confidence: webResult.handled ? 0.88 : 0.4,
+          };
+        }
       }
+
+      replyText = reply.text;
+      replyIntent = reply.intent;
+      replyFollowUps = reply.followUps;
+    }
+
+    if (body.format === 'json' || req.headers.accept?.includes('application/json')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.json({
+        text: replyText,
+        intent: replyIntent,
+        followUps: replyFollowUps,
+      });
+      return;
     }
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
-    res.write(`data: ${JSON.stringify({ delta: reply.text, intent: reply.intent, followUps: reply.followUps })}\n\n`);
+    res.write(`data: ${JSON.stringify({ delta: replyText, intent: replyIntent, followUps: replyFollowUps })}\n\n`);
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
   });
