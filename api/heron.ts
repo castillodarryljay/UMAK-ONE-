@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { answerWithHeronBrain, type HeronChatTurn } from '../src/lib/heronBrain';
+import {
+  answerWithHeronBrain,
+  type HeronBrainContext,
+  type HeronChatTurn,
+} from '../src/lib/heronBrain';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -25,11 +29,16 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
     return;
   }
 
-  let body: { messages?: HeronChatTurn[]; language?: 'en' | 'fil' };
+  let body: {
+    messages?: HeronChatTurn[];
+    language?: 'en' | 'fil';
+    context?: HeronBrainContext;
+  };
   try {
     body = (await readJsonBody(req)) as {
       messages?: HeronChatTurn[];
       language?: 'en' | 'fil';
+      context?: HeronBrainContext;
     };
   } catch {
     res.statusCode = 400;
@@ -57,17 +66,24 @@ export default async function handler(req: VercelRequest, res: ServerResponse) {
 
   const latest = trimmed[trimmed.length - 1];
   const history = trimmed.slice(0, -1);
+  const context =
+    body.context && typeof body.context === 'object' ? body.context : undefined;
+
   const reply = answerWithHeronBrain(
     latest.content,
     history,
-    body.language === 'fil' ? 'fil' : 'en'
+    body.language === 'fil' ? 'fil' : 'en',
+    new Date(),
+    context
   );
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
-  res.write(`data: ${JSON.stringify({ delta: reply.text })}\n\n`);
+  res.write(
+    `data: ${JSON.stringify({ delta: reply.text, intent: reply.intent, followUps: reply.followUps })}\n\n`
+  );
   res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
   res.end();
 }

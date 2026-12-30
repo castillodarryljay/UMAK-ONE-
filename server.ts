@@ -103,10 +103,16 @@ async function createApp() {
   });
 
   // Trained local UMak Heron endpoint (no external AI API key required)
-  app.post('/api/heron', (req, res) => {
+  app.post('/api/heron', async (req, res) => {
     const body = req.body as {
       messages?: HeronChatTurn[];
       language?: 'en' | 'fil';
+      context?: {
+        student?: Record<string, unknown>;
+        academicData?: Record<string, unknown> | null;
+        weather?: Record<string, unknown> | null;
+        newsItems?: unknown[];
+      };
     };
 
     const messages = Array.isArray(body?.messages) ? body.messages : [];
@@ -126,17 +132,38 @@ async function createApp() {
 
     const latest = trimmed[trimmed.length - 1];
     const history = trimmed.slice(0, -1);
+
+    const ctx = (body?.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
+    let liveNews = Array.isArray(ctx.newsItems) ? ctx.newsItems : undefined;
+    let liveWeather = ctx.weather && typeof ctx.weather === 'object' ? ctx.weather : undefined;
+
+    if (!liveNews || !liveWeather) {
+      const [newsSync, weatherSync] = await Promise.all([
+        !liveNews ? fetchLiveUmakWebsiteNews().catch(() => null) : Promise.resolve(null),
+        !liveWeather ? fetchLiveUmakWeather().catch(() => null) : Promise.resolve(null),
+      ]);
+      if (newsSync?.items?.length) liveNews = newsSync.items;
+      if (weatherSync) liveWeather = weatherSync as unknown as Record<string, unknown>;
+    }
+
     const reply = answerWithHeronBrain(
       latest.content,
       history,
-      body.language === 'fil' ? 'fil' : 'en'
+      body.language === 'fil' ? 'fil' : 'en',
+      new Date(),
+      {
+        student: ctx.student as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['student'],
+        academicData: ctx.academicData as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['academicData'],
+        newsItems: liveNews as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['newsItems'],
+        weather: liveWeather as NonNullable<Parameters<typeof answerWithHeronBrain>[4]>['weather'],
+      }
     );
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
-    res.write(`data: ${JSON.stringify({ delta: reply.text })}\n\n`);
+    res.write(`data: ${JSON.stringify({ delta: reply.text, intent: reply.intent, followUps: reply.followUps })}\n\n`);
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
   });

@@ -21,10 +21,16 @@ import {
   tryHandleDownloadableFormQuery,
   tryHandleGwaCalculation,
   tryHandleLetterOrEmailDraft,
+  tryHandleLiveWeatherQuery,
   tryHandleMyProfileQuery,
   type HeronBrainContext,
   type HeronStudentContext,
 } from './heronKnowledge';
+import {
+  formatEnrichedUnitReply,
+  getUnitCurriculumDetails,
+  tryHandleRoomOrBuildingLookup,
+} from './heronPrograms';
 import { getScanToPayStatus } from './umakLogic';
 
 export type { HeronBrainContext, HeronStudentContext };
@@ -286,18 +292,46 @@ const SYNONYM_MAP: Record<string, string[]> = {
   compute: ['gwa', 'compute', 'calculate'],
   calculate: ['gwa', 'compute', 'calculate'],
   kwenta: ['gwa', 'compute', 'calculate'],
-  psych: ['psychology', 'cgpp', 'cs'],
-  psychology: ['psychology', 'cs', 'colleges'],
+  psych: ['psychology', 'cos', 'science'],
+  psychology: ['psychology', 'cos', 'science'],
   criminology: ['criminology', 'ccje', 'colleges'],
-  hospitality: ['cthm', 'hospitality', 'tourism'],
-  tourism: ['cthm', 'tourism', 'hospitality'],
+  hospitality: ['cthm', 'hospitality', 'tourism', 'bshm'],
+  tourism: ['cthm', 'tourism', 'hospitality', 'bstm'],
+  bshm: ['cthm', 'hospitality'],
+  bstm: ['cthm', 'tourism'],
   law: ['sol', 'law'],
-  educ: ['education', 'cite', 'colleges'],
-  education: ['education', 'cite', 'colleges'],
-  engr: ['engineering', 'ccse', 'colleges'],
-  engineering: ['engineering', 'ccse', 'colleges'],
-  archi: ['architecture', 'ccse', 'colleges'],
-  polsci: ['political', 'cgpp', 'colleges'],
+  educ: ['education', 'cite', 'beed', 'bsed'],
+  education: ['education', 'cite', 'beed', 'bsed'],
+  beed: ['cite', 'education'],
+  bsed: ['cite', 'education'],
+  engr: ['engineering', 'cet', 'ccse', 'civil'],
+  engineering: ['engineering', 'cet', 'ccse', 'civil'],
+  civil: ['cet', 'civil', 'engineering'],
+  bsce: ['cet', 'civil', 'engineering'],
+  cet: ['cet', 'engineering', 'technology'],
+  ctm: ['cet', 'engineering', 'technology'],
+  polsci: ['political', 'cgpp', 'paralegal'],
+  bscs: ['ccs', 'ccis', 'computer', 'science'],
+  bsit: ['ccs', 'ccis', 'information', 'technology'],
+  appdev: ['ccs', 'ccis', 'application', 'development'],
+  bsn: ['ion', 'nursing'],
+  bsa: ['ioa', 'accountancy'],
+  bsma: ['ioa', 'accountancy', 'management'],
+  cba: ['cbfs', 'business'],
+  bsba: ['cbfs', 'business', 'financial', 'marketing'],
+  bsess: ['chk', 'kinetics', 'sports'],
+  iad: ['iad', 'multimedia', 'animation', 'film'],
+  mma: ['iad', 'multimedia', 'arts'],
+  animation: ['iad', 'multimedia', 'animation'],
+  film: ['iad', 'multimedia', 'film'],
+  idem: ['idem', 'social', 'disaster', 'paramedicine'],
+  bssw: ['idem', 'social', 'work'],
+  bsdrm: ['idem', 'disaster', 'risk'],
+  paramedicine: ['idem', 'emergency', 'medical'],
+  isdnb: ['isdnb', 'nstp', 'cwts', 'rotc'],
+  ccaps: ['ccaps', 'scope', 'graduate', 'continuing'],
+  scope: ['ccaps', 'graduate', 'continuing'],
+  class: ['class', 'liberal', 'arts'],
   makatizen: ['makatizen', 'non-makati', 'residency', 'rvf', 'tuition'],
   blucard: ['makatizen', 'residency', 'rvf'],
   yellowcard: ['makatizen', 'residency', 'rvf'],
@@ -475,21 +509,7 @@ function formatOfficeLine(office: CampusOffice): string {
 }
 
 function formatUnitDetails(unit: CampusUnit, isFil: boolean): string {
-  const lines: string[] = [
-    `**${unit.name} (${unit.acronym})** — ${unit.type}`,
-    unit.summary,
-    `- **${isFil ? 'Lokasyon' : 'Building'}:** ${unit.building}`,
-    `- **${isFil ? 'Mga Programa' : 'Featured Programs'}:** ${unit.programs.join(', ')}`,
-  ];
-  if (unit.email) {
-    lines.push(`- **Email:** \`${unit.email}\``);
-  }
-  if (unit.url) {
-    lines.push(`- **Official Page:** [${unit.acronym} Webpage](${unit.url})`);
-  } else {
-    lines.push(`- **Website:** [University of Makati](${CAMPUS_INFO.websiteUrl})`);
-  }
-  return lines.join('\n');
+  return formatEnrichedUnitReply(unit, isFil);
 }
 
 function formatLinkAnswer(link: UmakLink, isFil: boolean): string {
@@ -1604,8 +1624,12 @@ interface PreindexedEntity {
 const PREINDEXED_ENTITIES: PreindexedEntity[] = [
   ...CAMPUS_UNITS.map((unit): PreindexedEntity => {
     const aliasText = unit.aliases?.join(' ') ?? '';
+    const curr = getUnitCurriculumDetails(unit.id);
+    const curriculumText = curr
+      ? `${curr.tracks.join(' ')} ${curr.coreSubjects.join(' ')} ${curr.highlights}`
+      : '';
     const hayTokens = tokenize(
-      `${unit.acronym} ${aliasText} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary}`
+      `${unit.acronym} ${aliasText} ${unit.name} ${unit.type} ${unit.programs.join(' ')} ${unit.building} ${unit.summary} ${curriculumText}`
     );
     return {
       kind: 'unit',
@@ -1804,18 +1828,43 @@ export function answerWithHeronBrain(
     };
   }
 
-  // 0. Interactive Actionable Request Handlers (GWA Calculator, Letter/Email Drafter, My Profile, Direct Forms)
+  // 0. Interactive Actionable Request Handlers (GWA Calculator, Letter/Email Drafter, My Profile, Student Courses/Schedule, Room Finder, Live Weather, Direct Forms)
   const gwaReply = tryHandleGwaCalculation(cleaned, isFil);
   if (gwaReply) return finalizeReply(gwaReply, signedInGoogleEmail);
 
-  const draftReply = tryHandleLetterOrEmailDraft(cleaned, isFil, brainContext?.student);
+  const draftReply = tryHandleLetterOrEmailDraft(
+    cleaned,
+    isFil,
+    brainContext?.student,
+    brainContext?.academicData
+  );
   if (draftReply) return finalizeReply(draftReply, signedInGoogleEmail);
 
   const profileReply = tryHandleMyProfileQuery(cleaned, isFil, brainContext?.student);
   if (profileReply) return finalizeReply(profileReply, signedInGoogleEmail);
 
-  const academicReply = tryHandleAcademicScheduleQuery(cleaned, isFil, brainContext?.academicData, now);
+  const academicReply = tryHandleAcademicScheduleQuery(
+    cleaned,
+    isFil,
+    brainContext?.academicData,
+    now,
+    brainContext?.weather
+  );
   if (academicReply) return finalizeReply(academicReply, signedInGoogleEmail);
+
+  const roomReply = tryHandleRoomOrBuildingLookup(cleaned, isFil);
+  if (roomReply) {
+    return finalizeReply({ ...roomReply, confidence: 0.96 }, signedInGoogleEmail);
+  }
+
+  const weatherReply = tryHandleLiveWeatherQuery(
+    cleaned,
+    isFil,
+    brainContext?.weather,
+    brainContext?.academicData,
+    now
+  );
+  if (weatherReply) return finalizeReply(weatherReply, signedInGoogleEmail);
 
   const directFormReply = tryHandleDownloadableFormQuery(cleaned, isFil, signedInGoogleEmail);
   if (directFormReply) return finalizeReply(directFormReply, signedInGoogleEmail);

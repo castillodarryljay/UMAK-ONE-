@@ -272,3 +272,316 @@ test('Ask Heron knows CCIS, School of Law, UMak history/vision/mission, checklis
   assert.match(specificLive.text, /Track Oval/);
 });
 
+test('Ask Heron knows all UMak colleges, institutes, rooms, and buildings accurately', () => {
+  const cet = answerWithHeronBrain('Does UMak offer BS Civil Engineering?');
+  assert.equal(cet.intent, 'unit:cet');
+  assert.match(cet.text, /College of Engineering and Technology/);
+  assert.match(cet.text, /Civil Engineering/);
+
+  const psych = answerWithHeronBrain('Anong college ang Psychology sa UMak?');
+  assert.equal(psych.intent, 'unit:cos');
+  assert.match(psych.text, /College of Science/);
+  assert.match(psych.text, /Psychology/i);
+
+  const iad = answerWithHeronBrain('Meron bang Multimedia Arts or Animation sa UMak?');
+  assert.equal(iad.intent, 'unit:iad');
+  assert.match(iad.text, /Institute of Arts and Design/);
+  assert.match(iad.text, /Multimedia/i);
+
+  const idem = answerWithHeronBrain('Does UMak have Social Work or Paramedicine?');
+  assert.equal(idem.intent, 'unit:idem');
+  assert.match(idem.text, /Disaster and Emergency Management/);
+
+  const hsu = answerWithHeronBrain('What strands does Higher School ng UMak offer?');
+  assert.equal(hsu.intent, 'unit:hsu');
+  assert.match(hsu.text, /STEM/);
+  assert.match(hsu.text, /ABM/);
+
+  const hpsbRoom = answerWithHeronBrain('Where is HPSB - 1016?');
+  assert.equal(hpsbRoom.intent, 'room:hpsb');
+  assert.match(hpsbRoom.text, /Floor 10/i);
+  assert.match(hpsbRoom.text, /Health & Physical Science Building/);
+
+  const b2Room = answerWithHeronBrain('Saan ang B2 106?');
+  assert.equal(b2Room.intent, 'room:ab2');
+  assert.match(b2Room.text, /Academic Building 2/);
+  assert.match(b2Room.text, /Floor 1/i);
+
+  const tagak = answerWithHeronBrain('Where is Tagak Cafe on campus?');
+  assert.equal(tagak.intent, 'room:ab3-landmarks');
+  assert.match(tagak.text, /Academic Building III/);
+});
+
+test('Ask Heron reports live UMak campus weather and heat alerts cleanly', () => {
+  const weather = {
+    updatedAt: '2026-12-09T02:00:00.000Z',
+    source: 'open-meteo-live' as const,
+    sourceLabel: 'Open-Meteo Live · West Rembo, Taguig',
+    locationLabel: 'UMak Campus · West Rembo, Taguig',
+    current: {
+      time: '2026-12-09T10:00',
+      temperatureC: 33,
+      heatIndexC: 39,
+      humidityPct: 68,
+      precipitationMm: 0,
+      rainMm: 0,
+      weatherCode: 2,
+      conditionLabel: 'Partly Cloudy',
+      conditionLabelFil: 'Bahagyang Maulap',
+      iconKind: 'partly-cloudy' as const,
+      cloudCoverPct: 35,
+      windSpeedKmh: 14,
+      windGustsKmh: 22,
+      isDay: true,
+    },
+    hourly: [
+      {
+        time: '2026-12-09T11:00',
+        hourLabel: '11 AM',
+        temperatureC: 33.5,
+        heatIndexC: 39.5,
+        precipitationProbPct: 25,
+        precipitationMm: 0,
+        weatherCode: 2,
+        conditionLabel: 'Partly Cloudy',
+        iconKind: 'partly-cloudy' as const,
+      },
+    ],
+    daily: [
+      {
+        date: '2026-12-09',
+        dayLabel: 'Wed',
+        weatherCode: 2,
+        conditionLabel: 'Partly Cloudy',
+        iconKind: 'partly-cloudy' as const,
+        tempMaxC: 34,
+        tempMinC: 26,
+        heatIndexMaxC: 39,
+        precipitationProbMaxPct: 25,
+        precipitationSumMm: 0,
+        uvIndexMax: 8,
+        windSpeedMaxKmh: 18,
+      },
+      {
+        date: '2026-12-10',
+        dayLabel: 'Thu',
+        weatherCode: 61,
+        conditionLabel: 'Light Rain',
+        iconKind: 'rain' as const,
+        tempMaxC: 31,
+        tempMinC: 25,
+        heatIndexMaxC: 35,
+        precipitationProbMaxPct: 75,
+        precipitationSumMm: 6,
+        uvIndexMax: 5,
+        windSpeedMaxKmh: 20,
+      },
+    ],
+    advisory: {
+      severity: 'caution' as const,
+      title: 'Extreme Caution Heat Index',
+      titleFil: 'Matinding Init sa Kampus',
+      message: 'PAGASA Heat Index is 39°C. Stay hydrated between classes.',
+      messageFil: 'Umabot sa 39°C ang Heat Index. Uminom ng tubig.',
+      tip: 'Bring water bottle and wear light clothing.',
+      tipFil: 'Magdala ng tubig at magsuot ng preskong damit.',
+      badgeLabel: 'Extreme Caution',
+      badgeLabelFil: 'Matinding Init',
+      heatLevel: 'extreme-caution' as const,
+      heatLabel: 'Extreme Caution',
+      heatLabelFil: 'Matinding Pag-iingat',
+    },
+    advisories: [],
+    advisoriesUpdatedAt: null,
+  };
+
+  const weatherReply = answerWithHeronBrain(
+    'What is the weather in UMak today?',
+    [],
+    'en',
+    new Date('2026-12-09T02:00:00.000Z'),
+    { weather }
+  );
+  assert.equal(weatherReply.intent, 'weather:live');
+  assert.match(weatherReply.text, /33\.0°C/);
+  assert.match(weatherReply.text, /39\.0°C/);
+  assert.match(weatherReply.text, /Extreme Caution/);
+
+  // Ensure typhoon/class-suspension questions still route to class-suspension
+  const bagyoReply = answerWithHeronBrain(
+    'Walang pasok ba dahil sa bagyo?',
+    [],
+    'fil',
+    new Date('2026-12-09T02:00:00.000Z'),
+    { weather }
+  );
+  assert.equal(bagyoReply.intent, 'class-suspension');
+});
+
+test('Ask Heron deeply knows student enrolled courses, profs, rooms, gaps, attendance, deadlines, vault, GWA, and drafts', () => {
+  const academicData = {
+    corMeta: {
+      schoolYear: '2026-2027',
+      semester: '1st Semester',
+      studentOrFacultyName: 'Darryl Castillo',
+      idNumber: 'K12345678',
+      program: 'BS Computer Science',
+      yearLevel: '2nd Year',
+      totalUnits: 6,
+      sourceFileName: 'COR.pdf',
+      uploadedAt: '2026-08-15T00:00:00.000Z',
+      mode: 'student' as const,
+    },
+    courses: [
+      {
+        id: 'c-modphy',
+        code: 'MODPHY',
+        title: 'Modern Physics for Computing',
+        units: 3,
+        section: 'II-ACSAD',
+        instructor: 'Prof. Elena Reyes',
+        colorId: 'royal',
+        grade: '1.25',
+        maxAbsences: 3,
+        slots: [
+          {
+            id: 's1',
+            days: ['MON', 'WED', 'FRI'] as ('MON' | 'WED' | 'FRI')[],
+            startMinutes: 8 * 60,
+            endMinutes: 9 * 60 + 30,
+            room: 'HPSB - 1016',
+          },
+        ],
+      },
+      {
+        id: 'c-netw2',
+        code: 'NETW2',
+        title: 'Computer Networks 2',
+        units: 3,
+        section: 'II-ACSAD',
+        instructor: 'Prof. Mark Santos',
+        colorId: 'emerald',
+        grade: '1.50',
+        maxAbsences: 3,
+        slots: [
+          {
+            id: 's2',
+            days: ['MON', 'WED'] as ('MON' | 'WED')[],
+            startMinutes: 11 * 60,
+            endMinutes: 12 * 60 + 30,
+            room: 'B2 - 204',
+          },
+        ],
+      },
+    ],
+    deadlines: [
+      {
+        id: 'd1',
+        courseId: 'c-modphy',
+        title: 'Quantum Lab Report',
+        kind: 'assignment' as const,
+        dueDate: '2026-12-11',
+        dueTime: '17:00',
+        notes: 'Submit PDF on TBL Hub',
+        completed: false,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+    attendance: [
+      {
+        id: 'a1',
+        courseId: 'c-modphy',
+        date: '2026-12-02',
+        status: 'absent' as const,
+        note: 'Medical checkup',
+      },
+    ],
+    vaultItems: [
+      {
+        id: 'v1',
+        courseId: 'c-netw2',
+        label: 'Cisco Packet Tracer Lab Files',
+        url: 'https://drive.google.com/drive/folders/netw2-labs',
+        note: 'Use VLAN topology v3',
+      },
+    ],
+    previousCumulativeUnits: 21,
+    previousCumulativeGwa: 1.5,
+    targetGwa: 1.25,
+  };
+
+  const ctx = {
+    academicData,
+    student: {
+      studentName: 'Darryl Castillo',
+      studentNumber: 'K12345678',
+      college: 'College of Computing and Information Sciences',
+      program: 'BS Computer Science',
+      yearLevel: '2nd Year',
+      signedInGoogleEmail: 'dcastillo.k12345678@umak.edu.ph',
+    },
+  };
+
+  // Wed Dec 9, 2026 at 08:30 AM PHT = 00:30 UTC
+  const wedMorning = new Date('2026-12-09T00:30:00.000Z');
+  // Sun Dec 13, 2026 at 10:00 AM PHT = 02:00 UTC
+  const sundayMorning = new Date('2026-12-13T02:00:00.000Z');
+
+  const allSubjects = answerWithHeronBrain('Show all my enrolled subjects', [], 'en', wedMorning, ctx);
+  assert.equal(allSubjects.intent, 'academics:subjects-list');
+  assert.match(allSubjects.text, /MODPHY/);
+  assert.match(allSubjects.text, /NETW2/);
+  assert.match(allSubjects.text, /Prof\. Elena Reyes/);
+
+  const specificProf = answerWithHeronBrain('Who is my professor in MODPHY?', [], 'en', wedMorning, ctx);
+  assert.equal(specificProf.intent, 'academics:course-detail');
+  assert.match(specificProf.text, /Prof\. Elena Reyes/);
+  assert.match(specificProf.text, /HPSB - 1016/);
+
+  const specificRoom = answerWithHeronBrain('What room is NETW2?', [], 'en', wedMorning, ctx);
+  assert.equal(specificRoom.intent, 'academics:course-detail');
+  assert.match(specificRoom.text, /B2 - 204/);
+
+  const friday = answerWithHeronBrain('My schedule on Friday', [], 'en', wedMorning, ctx);
+  assert.equal(friday.intent, 'academics:day');
+  assert.match(friday.text, /MODPHY/);
+  assert.doesNotMatch(friday.text, /NETW2/);
+
+  const sunday = answerWithHeronBrain('Do I have classes today?', [], 'en', sundayMorning, ctx);
+  assert.equal(sunday.intent, 'academics:today-free');
+  assert.match(sunday.text, /Sunday/i);
+
+  const gaps = answerWithHeronBrain('Do I have free gaps today?', [], 'en', wedMorning, ctx);
+  assert.equal(gaps.intent, 'academics:gaps-day');
+  assert.match(gaps.text, /9:30 AM/);
+  assert.match(gaps.text, /11:00 AM/);
+
+  const conflicts = answerWithHeronBrain('Any schedule conflicts?', [], 'en', wedMorning, ctx);
+  assert.equal(conflicts.intent, 'academics:conflicts-none');
+  assert.match(conflicts.text, /No schedule conflicts found/i);
+
+  const attendance = answerWithHeronBrain('How many absences do I have?', [], 'en', wedMorning, ctx);
+  assert.equal(attendance.intent, 'academics:attendance');
+  assert.match(attendance.text, /MODPHY/);
+  assert.match(attendance.text, /2\/3 absences left/);
+
+  const deadlines = answerWithHeronBrain('What are my upcoming deadlines?', [], 'en', wedMorning, ctx);
+  assert.equal(deadlines.intent, 'academics:deadlines');
+  assert.match(deadlines.text, /Quantum Lab Report/);
+
+  const vault = answerWithHeronBrain('Show my course vault links', [], 'en', wedMorning, ctx);
+  assert.equal(vault.intent, 'academics:vault');
+  assert.match(vault.text, /Cisco Packet Tracer Lab Files/);
+
+  const gwa = answerWithHeronBrain('What is my GWA & cumulative GWA?', [], 'en', wedMorning, ctx);
+  assert.equal(gwa.intent, 'academics:gwa');
+  assert.match(gwa.text, /1\.3750/);
+  assert.match(gwa.text, /Cumulative GWA/);
+
+  const excuseWithCourse = answerWithHeronBrain('Draft an excuse letter for MODPHY', [], 'en', wedMorning, ctx);
+  assert.equal(excuseWithCourse.intent, 'tool:draft-excuse-letter');
+  assert.match(excuseWithCourse.text, /Prof\. Elena Reyes/);
+  assert.match(excuseWithCourse.text, /MODPHY/);
+});
+
+

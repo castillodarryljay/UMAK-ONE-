@@ -7,13 +7,21 @@ import {
   type UmakDownloadableForm,
 } from '../data/forms';
 import type { NewsItem } from '../data/news';
-import type { AcademicData } from './academics';
+import type { AcademicCourse, AcademicData, DayKey } from './academics';
 import {
   DAY_LABELS,
+  DAY_ORDER,
+  computeCumulativeGwa,
   computeSemesterGwa,
+  computeTargetGradeNeeded,
+  detectScheduleConflicts,
+  findFreeGaps,
+  formatDeadlineCountdown,
   formatMinutesTo12h,
   getCurrentAndNextClass,
   getManilaNowParts,
+  getWeatherAlertsForSchedule,
+  summarizeAttendance,
 } from './academics';
 import { appendGoogleAuthUser } from './googleAccountUrls';
 import type { UmakWeatherPayload } from './umakWeather';
@@ -248,7 +256,8 @@ export function tryHandleGwaCalculation(
 export function tryHandleLetterOrEmailDraft(
   query: string,
   isFil: boolean,
-  student?: HeronStudentContext
+  student?: HeronStudentContext,
+  academicData?: AcademicData | null
 ): HeronQuickReply | null {
   const lower = query.toLowerCase();
 
@@ -281,6 +290,17 @@ export function tryHandleLetterOrEmailDraft(
     day: 'numeric',
   });
 
+  const matchedCourse = findMatchingStudentCourses(query, academicData?.courses ?? [])[0];
+  const profLabel = matchedCourse?.instructor?.trim() || "[Professor's Last Name]";
+  const subjectLabel = matchedCourse
+    ? `${matchedCourse.code} (${matchedCourse.title}${
+        matchedCourse.section ? `, ${matchedCourse.section}` : ''
+      })`
+    : '[Subject Code & Schedule]';
+  const incSubjectLabel = matchedCourse
+    ? `${matchedCourse.code} — ${matchedCourse.title}`
+    : '[Subject Code & Title]';
+
   const signature = `Respectfully yours,\n${name}\nStudent No.: ${num}\n${program}${year}\n${college}\nEmail: ${email}`;
 
   // Determine specific letter/email type
@@ -311,9 +331,9 @@ export function tryHandleLetterOrEmailDraft(
       text:
         `**Ready-to-Send Excuse / Absence Letter (UMak)**\n` +
         `- **Date:** ${today}\n` +
-        `- **Subject:** \`Excuse Letter — ${name} (${num})\`\n\n` +
-        `Dear Prof. [Professor's Last Name],\n\n` +
-        `Good day! I am ${name} (Student No. ${num}), from ${program}${year} (${college}), enrolled in your [Subject Code & Schedule] class.\n\n` +
+        `- **Subject:** \`Excuse Letter — ${name} (${num})${matchedCourse ? ` · ${matchedCourse.code}` : ''}\`\n\n` +
+        `Dear ${profLabel.startsWith('Prof') || profLabel.startsWith('Dr') || profLabel.startsWith('Mr') || profLabel.startsWith('Ms') ? profLabel : `Prof. ${profLabel}`},\n\n` +
+        `Good day! I am ${name} (Student No. ${num}), from ${program}${year} (${college}), enrolled in your ${subjectLabel} class.\n\n` +
         `I am writing to respectfully inform you that I was unable to attend class / take the exam on [Date(s)] due to [brief reason, e.g., medical illness / family emergency]. Attached herewith is my [Medical Certificate / supporting document] for your reference.\n\n` +
         `I humbly request your kind consideration to be excused and to be given the opportunity to make up for any missed quizzes, activities, or examinations at your convenience.\n\n` +
         `Thank you very much for your understanding.\n\n` +
@@ -370,10 +390,10 @@ export function tryHandleLetterOrEmailDraft(
     return {
       text:
         `**Ready-to-Send INC Grade Completion Request Email**\n` +
-        `- **To:** Prof. [Professor's Name] (cc: College Dean)\n` +
-        `- **Subject:** \`INC Grade Completion Request — ${name} (${num}) — [Subject Code]\`\n\n` +
-        `Dear Prof. [Professor's Last Name],\n\n` +
-        `Good day! I am ${name} (Student No. ${num}), from ${program}${year} (${college}). I took your [Subject Code & Title] class during [Semester & AY] and received an Incomplete (INC) mark.\n\n` +
+        `- **To:** ${profLabel.startsWith('Prof') ? profLabel : `Prof. ${profLabel}`} (cc: College Dean)\n` +
+        `- **Subject:** \`INC Grade Completion Request — ${name} (${num}) — ${incSubjectLabel}\`\n\n` +
+        `Dear ${profLabel.startsWith('Prof') ? profLabel : `Prof. ${profLabel}`},\n\n` +
+        `Good day! I am ${name} (Student No. ${num}), from ${program}${year} (${college}). I took your ${incSubjectLabel} class during [Semester & AY] and received an Incomplete (INC) mark.\n\n` +
         `I have now completed the remaining requirement(s): [list requirement(s)] and respectfully request your review and signature on my **INC Grade Completion Form (UMak-UR-QF-16)** so I may submit it to our College Dean and the Office of the University Registrar.\n\n` +
         `Please let me know your preferred schedule or submission instructions. Thank you very much!\n\n` +
         `${signature}\n\n` +
@@ -590,7 +610,7 @@ export function tryHandleDownloadableFormQuery(
 
   // 4B. Group / Category Form Requests
   const asksForForms =
-    /\b(form|forms|slip|slips|template|templates|download|downloadable|gdrive|drive\s+link|pdf|flowchart|flowcharts|tally\s+sheet|moa\s+template|endorsement|nda|consent\s+and\s+agreement|rating\s+form|evaluation\s+form)\b/i.test(
+    /\b(form|forms|slip|slips|template|templates|download|downloadable|gdrive|drive\s+link|pdf|flowchart|flowcharts|tally\s+sheet|moa\s+template|endorsement\s+(?:letter|form|template)|nda|consent\s+and\s+agreement|rating\s+form|evaluation\s+form|medical\s+clearance\s+slip)\b/i.test(
       normalized
     );
 
@@ -813,21 +833,15 @@ export const EXTRA_UMAK_INTENTS: ExtraKnowledgeIntent[] = [
   {
     id: 'college-extended-directory',
     phrases: [
-      'school of law', 'does umak have school of law', 'umak law', 'juris doctor', 'cthm', 'tourism and hospitality',
-      'cite', 'teacher education', 'education courses in umak', 'cgpp', 'governance and public policy',
-      'political science umak', 'chk', 'human kinetics', 'ccse', 'engineering in umak', 'civil engineering',
-      'college of science', 'psychology in umak', 'ccje', 'criminology', 'graduate school', 'masters in umak',
-      'does umak have law', 'does umak have psychology', 'does umak have engineering',
+      'school of law', 'does umak have school of law', 'umak law', 'juris doctor',
+      'does umak have law', 'graduate school', 'masters in umak', 'mba in umak', 'phd in umak',
+      'specialized colleges in umak',
     ],
     keywords: [
-      'sol', 'law', 'juris', 'cthm', 'tourism', 'hospitality', 'cite', 'education', 'beed', 'bsed',
-      'cgpp', 'governance', 'political', 'chk', 'kinetics', 'ccse', 'engineering', 'civil',
-      'psychology', 'biology', 'ccje', 'criminology', 'graduate', 'masters', 'mba', 'mpa', 'phd',
+      'sol', 'law', 'juris', 'graduate', 'masters', 'mba', 'mpa', 'phd',
     ],
     requiredAny: [
-      'sol', 'law', 'juris', 'cthm', 'tourism', 'hospitality', 'cite', 'beed', 'bsed',
-      'cgpp', 'governance', 'political', 'chk', 'kinetics', 'ccse', 'engineering', 'civil',
-      'psychology', 'biology', 'ccje', 'criminology', 'graduate', 'masters', 'mba', 'mpa', 'phd',
+      'sol', 'law', 'juris', 'graduate', 'masters', 'mba', 'mpa', 'phd',
     ],
     respond: ({ isFil, query, brainContext }) => {
       const lower = query.toLowerCase();
@@ -837,55 +851,19 @@ export const EXTRA_UMAK_INTENTS: ExtraKnowledgeIntent[] = [
         const lawSlipUrl = lawSlip ? resolveHeronFormUrl(lawSlip, email) : UMAK_STUDENT_FORMS_URL;
         return {
           text: isFil
-            ? `**SOL — School of Law (University of Makati):**\n- Nag-aalok ng **Juris Doctor (JD)** program na may strong bar-readiness training at affordable public legal education.\n- **Medical Requirement:** [Medical Referral Slip — School of Law Students (JPG)](${lawSlipUrl})\n- **Admissions & Updates:** [UMak Admissions / OLCA](https://www.umak.edu.ph/?p=531) · \`cas@umak.edu.ph\``
-            : `**SOL — School of Law (University of Makati):**\n- Offers the **Juris Doctor (JD)** degree program designed for accessible, bar-focused legal education.\n- **Clinic Requirement:** [Medical Referral Slip — School of Law Students (JPG)](${lawSlipUrl})\n- **Admissions & Inquiries:** [UMak Admissions](https://www.umak.edu.ph/?p=531) · \`cas@umak.edu.ph\``,
+            ? `**SOL — School of Law (University of Makati):**\n- **Lokasyon:** Health & Physical Science Building (HPSB · 5th Floor & Moot Court)\n- Nag-aalok ng **Juris Doctor (JD)** program na may strong bar-readiness training at merit-based Makati scholarship support.\n- **Medical Requirement:** [Medical Referral Slip — School of Law Students (JPG)](${lawSlipUrl})\n- **Admissions & Updates:** [UMak School of Law](https://www.umak.edu.ph/academics/college/school-of-law/) · \`cas@umak.edu.ph\``
+            : `**SOL — School of Law (University of Makati):**\n- **Building:** Health & Physical Science Building (HPSB · 5th Floor & Moot Court)\n- Offers the **Juris Doctor (JD)** degree program anchored on public service, rule of law, and merit-based Makati City scholarship support.\n- **Clinic Requirement:** [Medical Referral Slip — School of Law Students (JPG)](${lawSlipUrl})\n- **Admissions & Inquiries:** [UMak School of Law](https://www.umak.edu.ph/academics/college/school-of-law/) · \`cas@umak.edu.ph\``,
           followUps: ['Admission Requirements', 'Show all Clinic forms', 'List all UMak colleges'],
-        };
-      }
-      if (/\b(cthm|tourism|hospitality)\b/i.test(lower)) {
-        return {
-          text: `**CTHM — College of Tourism and Hospitality Management:**\n- **Programs:** BS Hospitality Management (BSHM) and BS Tourism Management (BSTM) with culinary, hotel, and travel practicum laboratories.\n- **Admissions & OJT:** Check [Admission Requirements](https://sites.google.com/umak.edu.ph/admission/requirements) and **CLP Internship Forms**.`,
-          followUps: ['Show all CLP / OJT forms', 'Admission Requirements', 'List all UMak colleges'],
-        };
-      }
-      if (/\b(cite|education|beed|bsed|teacher)\b/i.test(lower)) {
-        return {
-          text: `**CITE — College of Innovative Teacher Education:**\n- **Programs:** Bachelor of Elementary Education (BEEd), Bachelor of Secondary Education (BSEd — English, Math, Social Studies, etc.), Early Childhood & Special Needs Education, and Technical-Vocational Teacher Education.\n- **Explore:** [UMak Program Offerings](${CAMPUS_INFO.websiteUrl}) · [OLCA Admissions](https://www.umak.edu.ph/?p=531)`,
-          followUps: ['Admission Requirements', 'List all UMak colleges', 'Academic Calendar'],
-        };
-      }
-      if (/\b(cgpp|governance|political|public\s+admin)\b/i.test(lower)) {
-        return {
-          text: `**CGPP — College of Governance and Public Policy:**\n- **Programs:** BA Political Science (Paralegal / Policy Studies), BS Public Administration, and Graduate Public Administration tracks (MPA / DPA).\n- **Explore:** [UMak Official Website](${CAMPUS_INFO.websiteUrl})`,
-          followUps: ['School of Law (SOL)', 'Admission Requirements', 'List all UMak colleges'],
-        };
-      }
-      if (/\b(ccse|engineering|civil|construction)\b/i.test(lower)) {
-        return {
-          text: `**CCSE — College of Construction Sciences and Engineering:**\n- **Programs:** BS Civil Engineering, BS Building Technology Management, and Construction/Engineering tracks.\n- **Admissions:** Check qualifications at [OLCA Admissions](https://www.umak.edu.ph/?p=531) and [Admission Requirements](https://sites.google.com/umak.edu.ph/admission/requirements).`,
-          followUps: ['Admission Requirements', 'List all UMak colleges', 'UMak Campus Buildings'],
-        };
-      }
-      if (/\b(psychology|biology|college\s+of\s+science)\b/i.test(lower)) {
-        return {
-          text: `**CS — College of Science (University of Makati):**\n- **Programs:** BS Psychology, BS Biology, and specialized laboratory/health science programs.\n- **Admissions:** Check screening dates at [OLCA Admissions](https://www.umak.edu.ph/?p=531) and [UMak Announcements](https://www.umak.edu.ph/category/announcements/).`,
-          followUps: ['Admission Requirements', 'List all UMak colleges', 'Latest UMak announcements'],
-        };
-      }
-      if (/\b(chk|kinetics)\b/i.test(lower)) {
-        return {
-          text: `**CHK — College of Human Kinetics:**\n- **Programs:** Bachelor of Physical Education (BPEd), BS Exercise and Sports Sciences, and home to the **UMak Herons Varsity** athletic programs.\n- **Facilities:** UMak Track & Field Oval and Multi-Purpose Gymnasium.`,
-          followUps: ['UMak Herons Varsity & Orgs', 'UMak Campus Buildings', 'List all UMak colleges'],
         };
       }
       if (/\b(graduate|masters|mba|mpa|phd)\b/i.test(lower)) {
         return {
-          text: `**UMak Graduate Programs (Master's & Doctorate):**\n- UMak offers graduate degrees across its colleges including **MBA**, **MPA**, **MAEd**, **MAN (Nursing)**, **MIT/MSCS**, and Doctorate programs (**DBA, DPA, EdD, PhD**).\n- **Inquiries & Schedule:** Visit [umak.edu.ph](${CAMPUS_INFO.websiteUrl}) or email **CAS** (\`cas@umak.edu.ph\`) / **OVPAA** (\`ovpaa@umak.edu.ph\`).`,
+          text: `**UMak Graduate Programs (CCAPS — formerly SCOPE):**\n- **Building:** Administration Building\n- **Programs:** Master's degrees (**MBA**, **MPA**, **MAEd**, **MAN in Nursing**, **MIT/MSCS**), Executive Certificates, and Doctorate degrees (**DBA, DPA, EdD, PhD**).\n- **Inquiries & Schedule:** Visit [CCAPS Webpage](https://www.umak.edu.ph/academics/college/ccaps/) or email **CAS** (\`cas@umak.edu.ph\`) / **OVPAA** (\`ovpaa@umak.edu.ph\`).`,
           followUps: ['All UMak offices', 'Admission Requirements', 'Fees & Tuition FAQ'],
         };
       }
       return {
-        text: `**UMak Academic Colleges & Specialized Programs:**\n- Besides **CCIS/CCS, CBFS, IoA, IoN, IoP, COAHS, CAL, IIHS, ITEST, and HSU**, UMak also operates **SOL (School of Law)**, **CITE (Teacher Education)**, **CTHM (Tourism & Hospitality)**, **CGPP (Governance & Public Policy)**, **CHK (Human Kinetics)**, **CCSE (Construction Sciences & Engineering)**, **CS (College of Science)**, and **Graduate Programs**.\n- **Official Program List:** [umak.edu.ph](${CAMPUS_INFO.websiteUrl}) · [OLCA Admissions](https://www.umak.edu.ph/?p=531)`,
+        text: `**UMak Colleges, Schools & Specialized Institutes:**\n- **Colleges:** CCIS, COS, CBFS, CITE, CGPP, CHK, CTHM, CET (formerly CCSE/CTM), CLASS, CAL, COAHS, CCAPS (formerly SCOPE).\n- **School & Institutes:** SOL (School of Law), IoA (Accountancy), IAD (Arts & Design), IoN (Nursing), IoP (Pharmacy), IIHS (Radiologic Tech), ITEST (Tech-Voc), ISDNB (NSTP), IDEM (Social Work, DRRM, Paramedicine), and **HSU** (Senior High).\n- **Official Program List:** [Program Offerings](${CAMPUS_INFO.programOfferingsUrl})`,
         followUps: ['Tell me about CCIS', 'Tell me about School of Law', 'Admission Requirements'],
       };
     },
@@ -979,88 +957,751 @@ export const EXTRA_UMAK_INTENTS: ExtraKnowledgeIntent[] = [
   },
 ];
 
+function normalizeCourseKey(val: string): string {
+  return val.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+const TITLE_STOP_WORDS = new Set([
+  'with', 'from', 'that', 'this', 'into', 'your', 'about', 'what', 'when', 'where',
+  'class', 'classes', 'course', 'courses', 'subject', 'subjects', 'prof', 'professor',
+  'instructor', 'teacher', 'room', 'schedule', 'time', 'grade', 'grades', 'units',
+  'absences', 'absence', 'attendance', 'deadline', 'deadlines', 'quiz', 'exam',
+  'introduction', 'principles', 'fundamentals', 'basic', 'advanced', 'applied', 'and', 'for', 'the',
+]);
+
 /**
- * Answers questions about the user's saved COR schedule, next class, today's classes,
- * or saved semester GWA right inside Ask Heron (100% offline).
+ * Matches the student's saved COR subjects against a user question by exact/compact
+ * course code (e.g. "MODPHY", "PE4", "PE 4", "NETW2") or significant title words.
+ */
+export function findMatchingStudentCourses(
+  query: string,
+  courses: AcademicCourse[]
+): AcademicCourse[] {
+  if (!courses || courses.length === 0) return [];
+  const lower = query.toLowerCase();
+  const compactQuery = normalizeCourseKey(query);
+  const queryWords = lower
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !TITLE_STOP_WORDS.has(w));
+
+  const scored = courses
+    .map((course) => {
+      let score = 0;
+      const codeNorm = normalizeCourseKey(course.code);
+      const codeRawLower = course.code.trim().toLowerCase();
+
+      if (codeRawLower && new RegExp(`\\b${codeRawLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower)) {
+        score += 120;
+      } else if (codeNorm.length >= 3 && compactQuery.includes(codeNorm)) {
+        score += 95;
+      }
+
+      const titleWords = course.title
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !TITLE_STOP_WORDS.has(w));
+      let titleHits = 0;
+      for (const tw of titleWords) {
+        if (queryWords.includes(tw) || (tw.length >= 5 && lower.includes(tw))) {
+          titleHits++;
+        }
+      }
+      if (titleHits >= 2) {
+        score += 80 + titleHits * 10;
+      } else if (titleHits === 1 && titleWords.length === 1) {
+        score += 65;
+      } else if (titleHits === 1 && queryWords.some((q) => titleWords.includes(q))) {
+        score += 36;
+      }
+
+      return { course, score };
+    })
+    .filter((item) => item.score >= 36)
+    .sort((a, b) => b.score - a.score);
+
+  return scored.map((s) => s.course);
+}
+
+function detectRequestedDayKey(lower: string, now: Date): {
+  kind: 'today' | 'tomorrow' | 'weekday' | 'week' | null;
+  dayKey?: DayKey | 'SUN';
+  label?: string;
+} {
+  if (/\b(weekly|week|whole\s+week|buong\s+linggo)\b/i.test(lower)) {
+    return { kind: 'week', label: 'Weekly Schedule' };
+  }
+  if (/\b(tomorrow|bukas)\b/i.test(lower)) {
+    const manilaToday = getManilaNowParts(now).dayKey;
+    const order: Array<DayKey | 'SUN'> = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const nextIdx = (order.indexOf(manilaToday) + 1) % 7;
+    const d = order[nextIdx];
+    return {
+      kind: 'tomorrow',
+      dayKey: d,
+      label: d === 'SUN' ? 'Sunday' : DAY_LABELS[d].full,
+    };
+  }
+  if (/\b(today|ngayon|pasok)\b/i.test(lower)) {
+    const d = getManilaNowParts(now).dayKey;
+    return {
+      kind: 'today',
+      dayKey: d,
+      label: d === 'SUN' ? 'Sunday' : DAY_LABELS[d].full,
+    };
+  }
+
+  const dayPatterns: Array<[RegExp, DayKey | 'SUN', string]> = [
+    [/\b(monday|mon|lunes)\b/i, 'MON', 'Monday'],
+    [/\b(tuesday|tue|tues|martes)\b/i, 'TUE', 'Tuesday'],
+    [/\b(wednesday|wed|weds|miyerkules)\b/i, 'WED', 'Wednesday'],
+    [/\b(thursday|thu|thur|thurs|huwebes)\b/i, 'THU', 'Thursday'],
+    [/\b(friday|fri|biyernes)\b/i, 'FRI', 'Friday'],
+    [/\b(saturday|sat|sabado)\b/i, 'SAT', 'Saturday'],
+    [/\b(sunday|sun|linggo)\b/i, 'SUN', 'Sunday'],
+  ];
+  for (const [re, dk, label] of dayPatterns) {
+    if (re.test(lower)) {
+      return { kind: 'weekday', dayKey: dk, label };
+    }
+  }
+  return { kind: null };
+}
+
+function formatCourseSlotsLine(course: AcademicCourse): string {
+  if (!course.slots.length) return 'Schedule TBA';
+  return course.slots
+    .map((s) => {
+      const days = s.days.length ? s.days.map((d) => DAY_LABELS[d].short).join('/') : 'TBA';
+      const time =
+        s.startMinutes !== null && s.endMinutes !== null
+          ? `${formatMinutesTo12h(s.startMinutes)}–${formatMinutesTo12h(s.endMinutes)}`
+          : 'Time TBA';
+      return `${days} ${time} (${s.room || 'Room TBA'})`;
+    })
+    .join(' · ');
+}
+
+/**
+ * Answers live UMak campus weather, heat index, rain chance, 3-day outlook, and
+ * schedule-aware weather warnings (while letting explicit suspension questions route cleanly).
+ */
+export function tryHandleLiveWeatherQuery(
+  query: string,
+  isFil: boolean,
+  weather?: UmakWeatherPayload | null,
+  academicData?: AcademicData | null,
+  now: Date = new Date()
+): HeronQuickReply | null {
+  const lower = query.toLowerCase();
+  if (/\b(suspend|suspended|suspension|walang\s+pasok|may\s+pasok|bagyo|typhoon)\b/i.test(lower)) {
+    return null;
+  }
+
+  const asksWeather =
+    /\b(weather|forecast|temperature|temp|heat\s*index|init|mainit|rain|raining|umbrella|payong|ulan|pagasa|climate|panahon|humidity)\b/i.test(
+      lower
+    );
+  if (!asksWeather) return null;
+
+  if (!weather) {
+    return {
+      text: isFil
+        ? `Hindi pa na-load ang live weather snapshot. Buksan ang **News → Weather** tab o i-check ang [PAGASA](https://www.pagasa.dost.gov.ph/) para sa pinakabagong ulat sa Makati / West Rembo.`
+        : `Live weather data is currently refreshing. Open the **News → Weather** tab or check [PAGASA](https://www.pagasa.dost.gov.ph/) for the latest West Rembo / Metro Manila forecast.`,
+      intent: 'weather:unavailable',
+      followUps: ['Class suspension & advisories', 'What is my next class?'],
+      confidence: 0.85,
+    };
+  }
+
+  const peakRain = weather.hourly
+    .slice(0, 6)
+    .reduce((max, h) => Math.max(max, h.precipitationProbPct), 0);
+  const dailySnippet = weather.daily
+    .slice(0, 3)
+    .map(
+      (d) =>
+        `- **${d.dayLabel}:** ${d.conditionLabel} (${Math.round(d.tempMinC)}°–${Math.round(d.tempMaxC)}°C · ${d.precipitationProbMaxPct}% rain)`
+    )
+    .join('\n');
+  const bulletins = weather.advisories
+    .slice(0, 2)
+    .map((b) => `- **${b.title}** *(${b.sourceLabel})* — [${b.date}](${b.url})`)
+    .join('\n');
+
+  const classAlerts = getWeatherAlertsForSchedule(academicData?.courses ?? [], weather, now);
+  const classAlertSection =
+    classAlerts.length > 0
+      ? `\n\n**${isFil ? 'Paalala sa Mga Klase Mo Ngayon:' : 'Weather Alerts for Your Classes Today:'}**\n${classAlerts
+          .map((a) => `- ${a.message}`)
+          .join('\n')}`
+      : '';
+
+  return {
+    text:
+      `**${isFil ? 'Live UMak Campus Weather (West Rembo)' : 'Live UMak Campus Weather (West Rembo)'}:**\n` +
+      `- **Now:** ${weather.current.temperatureC.toFixed(1)}°C (${
+        isFil ? weather.current.conditionLabelFil : weather.current.conditionLabel
+      }) · Wind ${Math.round(weather.current.windSpeedKmh)} km/h · Humidity ${Math.round(weather.current.humidityPct)}%\n` +
+      `- **PAGASA Heat Index:** **${weather.current.heatIndexC.toFixed(1)}°C (${
+        isFil ? weather.advisory.heatLabelFil : weather.advisory.heatLabel
+      })**\n` +
+      `- **Rain Chance (Next 6h):** ${peakRain}%\n` +
+      `- **Campus Advisory:** ${isFil ? weather.advisory.titleFil : weather.advisory.title} — ${
+        isFil ? weather.advisory.tipFil : weather.advisory.tip
+      }` +
+      classAlertSection +
+      (dailySnippet ? `\n\n**3-Day Outlook:**\n${dailySnippet}` : '') +
+      (bulletins ? `\n\n**Live PAGASA / Metro Manila Bulletins:**\n${bulletins}` : ''),
+    intent: 'weather:live',
+    followUps: ['Class suspension & advisories', 'Show my classes today', 'Latest UMak announcements'],
+    confidence: 0.97,
+  };
+}
+
+/**
+ * Super-trained Student Academics & Subject Assistant:
+ * Answers questions about all enrolled COR subjects, individual subject details
+ * (professor, room, time, units, grade, absences, tasks, vault links), specific days,
+ * free gaps, schedule conflicts, attendance risk, deadlines/exams, cumulative/target GWA,
+ * course vault notes/links, and class weather warnings (100% offline).
  */
 export function tryHandleAcademicScheduleQuery(
   query: string,
   isFil: boolean,
   academicData?: AcademicData | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  weather?: UmakWeatherPayload | null
 ): HeronQuickReply | null {
   const lower = query.toLowerCase();
+  const courses = academicData?.courses ?? [];
+  const deadlines = academicData?.deadlines ?? [];
+  const attendance = academicData?.attendance ?? [];
+  const vaultItems = academicData?.vaultItems ?? [];
+  const corMeta = academicData?.corMeta ?? null;
+
+  const matchedCourses = findMatchingStudentCourses(query, courses);
+
+  const asksEnrolledSubjectsList =
+    /\b(my\s+(?:enrolled\s+)?(?:subjects|courses|classes|load|units|cor)|all\s+my\s+(?:subjects|courses)|list\s+(?:of\s+)?my\s+(?:subjects|courses)|what\s+(?:subjects|courses)\s+(?:do\s+i\s+have|am\s+i\s+taking)|enrolled\s+(?:subjects|courses)|show\s+my\s+cor|how\s+many\s+units\s+am\s+i\s+taking|anong\s+(?:mga\s+)?(?:subjects|kurso)\s+ko|ilang\s+units\s+ako|mga\s+subject\s+ko)\b/i.test(
+      lower
+    );
   const asksSchedule =
-    /\b(my next class|next class|my schedule|class today|classes today|my classes|what class|do i have class|schedule today|cor schedule|timetable|klase ko|susunod na klase|may pasok ba ako)\b/.test(
+    /\b(my\s+next\s+class|next\s+class|my\s+schedule|class\s+today|classes\s+today|classes\s+tomorrow|my\s+classes|what\s+class|do\s+i\s+have\s+class|schedule\s+today|schedule\s+tomorrow|weekly\s+schedule|cor\s+schedule|timetable|klase\s+ko|susunod\s+na\s+klase|may\s+pasok\s+ba\s+ako|schedule\s+ko|sched\s+ko)\b/i.test(
+      lower
+    ) ||
+    /\b(?:schedule|classes|class|klase)\s+(?:on|for|every|sa|tuwing)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|lunes|martes|miyerkules|huwebes|biyernes|sabado|linggo|today|tomorrow|ngayon|bukas)\b/i.test(
+      lower
+    ) ||
+    /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|lunes|martes|miyerkules|huwebes|biyernes|sabado|linggo)\s+(?:schedule|classes)\b/i.test(
+      lower
+    );
+  const asksFreeGaps =
+    /\b(free\s*gaps?|vacant\s*(?:time|hours?|slots?|period)?|break\s*time|my\s+free\s+time|libre\s+ako|bakante)\b/i.test(
+      lower
+    );
+  const asksConflicts =
+    /\b(schedule\s+conflicts?|any\s+conflicts?|overlapping\s+class|may\s+conflict)\b/i.test(lower);
+  const asksAttendance =
+    /\b(my\s+attendance|attendance\s+(?:record|summary|status)|how\s+many\s+absences|my\s+absences|absences\s+left|drop\s+limit|ilang\s+absent|absent\s+ko|attendance\s+ko)\b/i.test(
+      lower
+    );
+  const asksDeadlines =
+    /\b(my\s+(?:tasks?|deadlines?|assignments?|quizzes|quiz|exams?|midterms?|finals?|projects?)|upcoming\s+(?:deadlines?|tasks?|quizzes|exams?)|pending\s+(?:tasks?|assignments?|deadlines?)|do\s+i\s+have\s+(?:any\s+)?(?:quiz|quizzes|assignment|assignments|deadline|deadlines|task|tasks|exam|exams)|may\s+(?:quiz|exam|assignment|deadline|task)\s+ba)\b/i.test(
+      lower
+    );
+  const asksVault =
+    /\b(my\s+(?:course\s+)?(?:vault|notes|links)|saved\s+(?:course\s+)?(?:links|notes)|course\s+vault)\b/i.test(
       lower
     );
   const asksSavedGwa =
-    /\b(my gwa so far|my current gwa|my saved gwa|what is my gwa|what's my gwa|gwa ko)\b/.test(lower) &&
-    !/\d+\.\d+/.test(lower);
+    /\b(my\s+(?:cumulative\s+|current\s+|saved\s+|target\s+)?(?:gwa|grades?)|what\s+(?:is|'s)\s+my\s+(?:cumulative\s+)?gwa|what\s+grade\s+do\s+i\s+need|dean'?s?\s*list\s+standing|am\s+i\s+(?:a\s+)?dean'?s?\s*lister|gwa\s+ko|grado\s+ko)\b/i.test(
+      lower
+    ) && !/\d+\.\d+/.test(lower);
+  const asksScheduleWeather =
+    /\b(weather\s+(?:for|during)\s+my\s+class|rain\s+during\s+my\s+class|weather\s+alerts?\s+for\s+(?:my\s+)?schedule)\b/i.test(
+      lower
+    );
 
-  if (!asksSchedule && !asksSavedGwa) return null;
+  const isPersonalAcademicQuery =
+    matchedCourses.length > 0 ||
+    asksEnrolledSubjectsList ||
+    asksSchedule ||
+    asksFreeGaps ||
+    asksConflicts ||
+    asksAttendance ||
+    asksDeadlines ||
+    asksVault ||
+    asksSavedGwa ||
+    asksScheduleWeather;
 
-  const courses = academicData?.courses ?? [];
-  if (courses.length === 0) {
+  if (!isPersonalAcademicQuery) return null;
+
+  // Handle tasks/deadlines even if COR courses aren't uploaded yet
+  if (asksDeadlines && deadlines.length > 0 && matchedCourses.length === 0) {
+    const pending = deadlines
+      .filter((d) => !d.completed)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const completedCount = deadlines.length - pending.length;
+
+    if (pending.length === 0) {
+      return {
+        text: isFil
+          ? `Walang pending tasks o exams! Natapos mo na ang lahat ng **${completedCount}** saved items sa **Academics → Tasks & Exams**.`
+          : `You have **0 pending tasks or exams** right now! All **${completedCount}** saved items in **Academics → Tasks & Exams** are marked complete.`,
+        intent: 'academics:deadlines-clear',
+        followUps: ['Show all my enrolled subjects', 'What is my next class?'],
+        confidence: 0.96,
+      };
+    }
+
+    const lines = pending.slice(0, 8).map((d) => {
+      const course = courses.find((c) => c.id === d.courseId);
+      const cd = formatDeadlineCountdown(d.dueDate, now);
+      const coursePrefix = course ? `**${course.code}** · ` : '';
+      return `- ${coursePrefix}**${d.title}** (${d.kind.toUpperCase()}) — ${d.dueDate}${d.dueTime ? ` ${d.dueTime}` : ''} · *${cd.label}*`;
+    });
     return {
-      text: isFil
-        ? 'Wala pang naka-save na COR schedule sa **Academics** tab. Buksan ang **Academics** at i-upload ang malinaw na screenshot o photo ng iyong COR para masagot ko agad ang susunod mong klase at GWA!'
-        : 'You have not uploaded a COR yet. Open the **Academics** tab and upload a clear screenshot or photo of your COR so I can track your next class, daily schedule, and GWA.',
-      intent: 'academics:empty',
-      followUps: ['What can Heron do?', 'Show all downloadable UMak forms'],
-      confidence: 0.92,
+      text: `**${isFil ? 'Mga Paparating na Tasks, Quizzes & Exams' : 'Your Pending Tasks, Quizzes & Exams'} (${pending.length}):**\n${lines.join('\n')}${
+        completedCount > 0 ? `\n\n- *Completed so far:* ${completedCount}` : ''
+      }`,
+      intent: 'academics:deadlines',
+      followUps: ['Show all my enrolled subjects', 'How many absences do I have?', 'What is my GWA so far?'],
+      confidence: 0.97,
     };
   }
 
-  if (asksSavedGwa) {
+  if (courses.length === 0) {
+    return {
+      text: isFil
+        ? 'Wala pang naka-save na COR schedule sa **Academics** tab. Buksan ang **Academics → Upload COR** at i-upload ang malinaw na photo ng iyong COR para makilala ko ang lahat ng subjects, professors, rooms, grades, attendance, at free gaps mo!'
+        : 'You have not uploaded your COR yet. Open the **Academics** tab and upload a clear photo of your COR so I can know all your subjects, professors, rooms, grades, attendance, tasks, and free gaps.',
+      intent: 'academics:empty',
+      followUps: ['What can Heron do?', 'List all UMak colleges', 'Show all downloadable UMak forms'],
+      confidence: 0.93,
+    };
+  }
+
+  // 1. Specific Enrolled Course / Subject Detail Lookup
+  if (matchedCourses.length > 0 && !asksEnrolledSubjectsList) {
+    const course = matchedCourses[0];
+    const courseAttendance = attendance.filter((r) => r.courseId === course.id);
+    const attSummary = summarizeAttendance(courseAttendance, course.maxAbsences || 3);
+    const courseDeadlines = deadlines
+      .filter((d) => d.courseId === course.id && !d.completed)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const courseVault = vaultItems.filter((v) => v.courseId === course.id);
+
+    const asksProf = /\b(prof|professor|instructor|teacher|faculty|sino\s+(?:nag|ang\s+)?turo)\b/i.test(lower);
+    const asksRoom = /\b(room|building|bldg|where|saan|floor)\b/i.test(lower);
+    const asksTime = /\b(when|time|schedule|day|days|kailan|oras)\b/i.test(lower);
+    const asksCourseGrade = /\b(grade|grado|score|mark)\b/i.test(lower);
+    const asksCourseAttendance = /\b(absen|attendance|late|present)\b/i.test(lower);
+
+    const headerLines: string[] = [
+      `**${course.code} — ${course.title}**`,
+      `- **Units & Section:** ${course.units} units · ${course.section || 'No section set'}`,
+      `- **Schedule & Room:** ${formatCourseSlotsLine(course)}`,
+      `- **Instructor:** ${course.instructor || 'Not set yet in COR'}`,
+      `- **Current Grade:** ${course.grade ? `\`${course.grade}\`` : 'Not entered yet'}`,
+      `- **Attendance:** ${attSummary.present} present, ${attSummary.late} late, ${attSummary.absent} absent, ${attSummary.excused} excused (**${attSummary.remaining} of ${course.maxAbsences || 3} absences remaining**${attSummary.riskLevel !== 'safe' ? ` · ${attSummary.riskLevel.toUpperCase()}` : ''})`,
+    ];
+
+    if (courseDeadlines.length > 0) {
+      const dlText = courseDeadlines
+        .slice(0, 4)
+        .map((d) => `${d.title} (${d.dueDate})`)
+        .join('; ');
+      headerLines.push(`- **Pending Tasks/Exams (${courseDeadlines.length}):** ${dlText}`);
+    }
+    if (courseVault.length > 0) {
+      const vText = courseVault
+        .slice(0, 4)
+        .map((v) => (v.url ? `[${v.label}](${v.url})` : `${v.label}${v.note ? `: ${v.note}` : ''}`))
+        .join(' · ');
+      headerLines.push(`- **Saved Links & Notes:** ${vText}`);
+    }
+
+    let lead = '';
+    if (asksProf) {
+      lead = course.instructor
+        ? `Your instructor for **${course.code}** is **${course.instructor}**.\n\n`
+        : `No instructor is saved for **${course.code}** yet — you can edit it in **Academics**.\n\n`;
+    } else if (asksRoom) {
+      const rooms = Array.from(new Set(course.slots.map((s) => s.room).filter(Boolean)));
+      lead = rooms.length
+        ? `**${course.code}** meets at **${rooms.join(' / ')}**.\n\n`
+        : `Room for **${course.code}** is currently **TBA**.\n\n`;
+    } else if (asksTime) {
+      lead = `**${course.code}** schedule: **${formatCourseSlotsLine(course)}**.\n\n`;
+    } else if (asksCourseGrade) {
+      lead = course.grade
+        ? `Your current grade in **${course.code}** is **\`${course.grade}\`**.\n\n`
+        : `No grade is entered for **${course.code}** yet.\n\n`;
+    } else if (asksCourseAttendance) {
+      lead = `Attendance for **${course.code}**: **${attSummary.equivalentAbsences} equivalent absence(s)** (${attSummary.remaining} left before your ${course.maxAbsences || 3}-absence limit).\n\n`;
+    }
+
+    return {
+      text: `${lead}${headerLines.join('\n')}`,
+      intent: 'academics:course-detail',
+      followUps: [
+        `Draft an excuse letter for ${course.code}`,
+        'Show all my enrolled subjects',
+        'What is my next class?',
+      ],
+      confidence: 0.98,
+    };
+  }
+
+  // 2. All Enrolled Subjects / COR Overview
+  if (asksEnrolledSubjectsList) {
     const summary = computeSemesterGwa(courses);
-    if (summary.gwa === null) {
+    const metaParts = [
+      corMeta?.program,
+      corMeta?.yearLevel,
+      corMeta?.semester,
+      corMeta?.schoolYear,
+    ].filter(Boolean);
+    const subjectLines = courses.map((c) => {
+      const gradeBadge = c.grade ? ` · Grade: \`${c.grade}\`` : '';
+      const profBadge = c.instructor ? ` · ${c.instructor}` : '';
+      return `- **${c.code}** (${c.units}u${c.section ? ` · ${c.section}` : ''}) — ${c.title}\n  ${formatCourseSlotsLine(c)}${profBadge}${gradeBadge}`;
+    });
+
+    return {
+      text:
+        `**${isFil ? 'Mga Enrolled Subjects Mo' : 'Your Enrolled Subjects'} (${courses.length} courses · ${summary.totalUnits} units):**` +
+        (metaParts.length ? `\n*${metaParts.join(' · ')}*` : '') +
+        `\n${subjectLines.join('\n')}` +
+        (summary.gwa !== null ? `\n\n- **Current Semester GWA:** \`${summary.gwa.toFixed(4)}\` (${summary.standing})` : ''),
+      intent: 'academics:subjects-list',
+      followUps: ['What are my upcoming deadlines?', 'Do I have free gaps today?', 'How many absences do I have?'],
+      confidence: 0.98,
+    };
+  }
+
+  // 3. Schedule Conflicts
+  if (asksConflicts) {
+    const conflicts = detectScheduleConflicts(courses);
+    if (conflicts.length === 0) {
       return {
-        text: `You have **${courses.length} saved classes (${summary.totalUnits} units)**, but no grades entered yet. Open **Academics → Grades & GWA** to enter your grades and compute your exact GWA.`,
-        intent: 'academics:gwa-empty',
-        followUps: ['What is my next class?', 'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)'],
-        confidence: 0.92,
+        text: isFil
+          ? `Walang schedule conflict sa iyong **${courses.length} enrolled subjects**!`
+          : `No schedule conflicts found across your **${courses.length} enrolled courses**!`,
+        intent: 'academics:conflicts-none',
+        followUps: ['Show all my enrolled subjects', 'Do I have free gaps today?'],
+        confidence: 0.97,
       };
     }
+    const list = conflicts
+      .map(
+        (cf) =>
+          `- **${DAY_LABELS[cf.dayKey].full}:** **${cf.courseA.code}** overlaps with **${cf.courseB.code}** (${formatMinutesTo12h(cf.overlapStart)}–${formatMinutesTo12h(cf.overlapEnd)})`
+      )
+      .join('\n');
     return {
-      text: `**Your Current Semester GWA:** \`${summary.gwa.toFixed(4)}\`\n- Standing: **${summary.standing}**\n- Graded units: **${summary.gradedUnits} / ${summary.totalUnits}** (${summary.ungradedUnits} remaining)`,
-      intent: 'academics:gwa',
-      followUps: ['What is my next class?', 'Show my classes today'],
+      text: `**Schedule Conflicts Detected (${conflicts.length}):**\n${list}\n\n- Consider adjusting via [OLCMAT](https://umak.edu.ph/olcmat/) or editing slots in **Academics**.`,
+      intent: 'academics:conflicts',
+      followUps: ['How to add or drop subjects (OLCMAT)?', 'Show all my enrolled subjects'],
+      confidence: 0.97,
+    };
+  }
+
+  // 4. Free Gaps / Vacant Periods
+  if (asksFreeGaps) {
+    const requested = detectRequestedDayKey(lower, now);
+    if (requested.dayKey === 'SUN') {
+      return {
+        text: 'You have no classes scheduled on **Sunday** — your whole day is free!',
+        intent: 'academics:gaps-sunday',
+        followUps: ['Show my weekly free gaps', 'What is my next class?'],
+        confidence: 0.95,
+      };
+    }
+
+    if (requested.dayKey) {
+      const gaps = findFreeGaps(courses, requested.dayKey);
+      if (gaps.length === 0) {
+        return {
+          text: `You have no long (45m+) free gaps between classes on **${DAY_LABELS[requested.dayKey].full}**.`,
+          intent: 'academics:gaps-none',
+          followUps: ['Show my classes today', 'Show all my enrolled subjects'],
+          confidence: 0.95,
+        };
+      }
+      const list = gaps
+        .map(
+          (g) =>
+            `- **${formatMinutesTo12h(g.startMinutes)}–${formatMinutesTo12h(g.endMinutes)}** (${g.durationMinutes} min vacant)`
+        )
+        .join('\n');
+      return {
+        text: `**Your Free Gaps on ${DAY_LABELS[requested.dayKey].full}:**\n${list}`,
+        intent: 'academics:gaps-day',
+        followUps: ['Show my classes today', 'What are my upcoming deadlines?'],
+        confidence: 0.96,
+      };
+    }
+
+    // Default: today if not Sunday, plus weekly summary
+    const todayKey = getManilaNowParts(now).dayKey;
+    const targetDays: DayKey[] =
+      requested.kind === 'week' || todayKey === 'SUN' ? [...DAY_ORDER] : [todayKey];
+    const gapBlocks = targetDays
+      .map((dk) => {
+        const gaps = findFreeGaps(courses, dk);
+        if (gaps.length === 0) return null;
+        return `- **${DAY_LABELS[dk].full}:** ${gaps
+          .map((g) => `${formatMinutesTo12h(g.startMinutes)}–${formatMinutesTo12h(g.endMinutes)} (${g.durationMinutes}m)`)
+          .join(', ')}`;
+      })
+      .filter(Boolean);
+
+    if (gapBlocks.length === 0) {
+      return {
+        text: `No 45-minute+ free gaps found between back-to-back classes for ${
+          targetDays.length === 1 ? DAY_LABELS[targetDays[0]].full : 'your week'
+        }.`,
+        intent: 'academics:gaps-none',
+        followUps: ['Show my weekly schedule', 'Show all my enrolled subjects'],
+        confidence: 0.95,
+      };
+    }
+
+    return {
+      text: `**Your Free / Vacant Time${targetDays.length === 1 ? ` (${DAY_LABELS[targetDays[0]].full})` : ' This Week'}:**\n${gapBlocks.join('\n')}`,
+      intent: 'academics:gaps',
+      followUps: ['Show all my enrolled subjects', 'What is my next class?'],
       confidence: 0.96,
     };
   }
 
+  // 5. Attendance & Absence Tracker
+  if (asksAttendance) {
+    const lines = courses.map((c) => {
+      const recs = attendance.filter((r) => r.courseId === c.id);
+      const sum = summarizeAttendance(recs, c.maxAbsences || 3);
+      const tag =
+        sum.riskLevel === 'danger'
+          ? ' ⚠️ LIMIT REACHED'
+          : sum.riskLevel === 'caution'
+            ? ' ⚠️ 1 left'
+            : '';
+      return `- **${c.code}:** ${sum.absent} absent, ${sum.late} late, ${sum.present} present · **${sum.remaining}/${c.maxAbsences || 3} absences left**${tag}`;
+    });
+    return {
+      text: `**${isFil ? 'Buod ng Attendance at Absences Mo' : 'Your Attendance & Absence Summary'}:**\n${lines.join('\n')}\n\n*Tip:* 3 lates count as 1 equivalent absence in UMak One's drop-limit tracker.`,
+      intent: 'academics:attendance',
+      followUps: ['Draft an excuse letter for absence', 'Show all my enrolled subjects'],
+      confidence: 0.97,
+    };
+  }
+
+  // 6. Pending Tasks & Deadlines (when COR exists & none matched earlier)
+  if (asksDeadlines) {
+    return {
+      text: isFil
+        ? 'Wala ka pang naka-save na tasks, quizzes, o exam dates sa **Academics → Tasks & Exams**.'
+        : 'You have no deadlines saved yet in **Academics → Tasks & Exams**. Add assignments, quizzes, or exams there so I can track your countdowns!',
+      intent: 'academics:deadlines-empty',
+      followUps: ['Show all my enrolled subjects', 'Midterm & Final Exam policy'],
+      confidence: 0.93,
+    };
+  }
+
+  // 7. Course Vault (Notes & Links)
+  if (asksVault) {
+    if (vaultItems.length === 0) {
+      return {
+        text: 'Your **Course Vault** is currently empty. Add TBL Hub links, Google Classrooms, or subject notes in **Academics → Links & Notes**!',
+        intent: 'academics:vault-empty',
+        followUps: ['Show all my enrolled subjects', 'How do I access TBL Hub?'],
+        confidence: 0.93,
+      };
+    }
+    const lines = vaultItems.slice(0, 10).map((item) => {
+      const c = courses.find((x) => x.id === item.courseId);
+      const prefix = c ? `**${c.code}** · ` : '';
+      const linkPart = item.url ? `[${item.label}](${item.url})` : `**${item.label}**`;
+      return `- ${prefix}${linkPart}${item.note ? ` — ${item.note}` : ''}`;
+    });
+    return {
+      text: `**Your Saved Course Links & Notes (${vaultItems.length}):**\n${lines.join('\n')}`,
+      intent: 'academics:vault',
+      followUps: ['Show all my enrolled subjects', 'What are my upcoming deadlines?'],
+      confidence: 0.96,
+    };
+  }
+
+  // 8. Saved Grades, Cumulative GWA & Target GWA
+  if (asksSavedGwa) {
+    const summary = computeSemesterGwa(courses);
+    if (summary.gwa === null) {
+      return {
+        text: `You have **${courses.length} saved classes (${summary.totalUnits} units)**, but no grades entered yet. Open **Academics → Grades & GWA** to enter grades per subject, or ask me \`Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)\` right here!`,
+        intent: 'academics:gwa-empty',
+        followUps: ['Show all my enrolled subjects', 'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)'],
+        confidence: 0.94,
+      };
+    }
+
+    const cumulative = computeCumulativeGwa(
+      academicData?.previousCumulativeUnits ?? 0,
+      academicData?.previousCumulativeGwa ?? null,
+      summary
+    );
+    const targetGwa = academicData?.targetGwa ?? 1.5;
+    const targetNeeded = computeTargetGradeNeeded(
+      summary.weightedSum,
+      summary.gradedUnits,
+      summary.ungradedUnits,
+      targetGwa
+    );
+    const gradedList = courses
+      .filter((c) => c.grade.trim().length > 0)
+      .map((c) => `${c.code}: \`${c.grade}\``)
+      .join(' · ');
+
+    const extraLines = [
+      `- **Standing:** ${summary.standing}`,
+      `- **Graded Units:** ${summary.gradedUnits} / ${summary.totalUnits} (${summary.ungradedUnits} remaining)`,
+    ];
+    if (cumulative !== null && (academicData?.previousCumulativeUnits ?? 0) > 0) {
+      extraLines.push(`- **Cumulative GWA:** \`${cumulative.toFixed(4)}\``);
+    }
+    if (targetNeeded.requiredAvg !== null && targetNeeded.status !== 'none') {
+      const targetMsg =
+        targetNeeded.status === 'achieved'
+          ? `Already within target \`${targetGwa.toFixed(2)}\` (can average up to \`${targetNeeded.requiredAvg.toFixed(2)}\`)`
+          : targetNeeded.status === 'impossible'
+            ? `Needs \`${targetNeeded.requiredAvg.toFixed(2)}\` (< 1.00) on remaining units to hit \`${targetGwa.toFixed(2)}\``
+            : `Need **\`${targetNeeded.requiredAvg.toFixed(2)}\`** average on remaining ${summary.ungradedUnits}u to reach **\`${targetGwa.toFixed(2)}\`**`;
+      extraLines.push(`- **Target GWA Guide:** ${targetMsg}`);
+    }
+    if (gradedList) extraLines.push(`- **Entered Grades:** ${gradedList}`);
+
+    return {
+      text: `**Your Current Semester GWA:** \`${summary.gwa.toFixed(4)}\`\n${extraLines.join('\n')}`,
+      intent: 'academics:gwa',
+      followUps: ['What is my next class?', 'Show all my enrolled subjects', "Dean's List & Latin Honors rules"],
+      confidence: 0.97,
+    };
+  }
+
+  // 9. Weather Briefing for Today's Schedule
+  if (asksScheduleWeather) {
+    const alerts = getWeatherAlertsForSchedule(courses, weather, now);
+    if (!weather) {
+      return {
+        text: 'Live weather is still syncing — check **News → Weather** in a moment for class rain/heat advisories.',
+        intent: 'academics:weather-unavailable',
+        followUps: ['Show my classes today'],
+        confidence: 0.85,
+      };
+    }
+    if (alerts.length === 0) {
+      return {
+        text: `No severe rain or outdoor-heat alerts for your remaining classes today (${weather.current.temperatureC.toFixed(1)}°C, Heat Index ${weather.current.heatIndexC.toFixed(1)}°C).`,
+        intent: 'academics:weather-clear',
+        followUps: ['What is the weather update at UMak?', 'Show my classes today'],
+        confidence: 0.95,
+      };
+    }
+    return {
+      text: `**Weather Alerts for Your Classes Today:**\n${alerts.map((a) => `- ${a.message}`).join('\n')}`,
+      intent: 'academics:weather-alerts',
+      followUps: ['Class suspension & advisories', 'Show my classes today'],
+      confidence: 0.96,
+    };
+  }
+
+  // 10. Day-specific, Weekly, Today, Tomorrow, or Next Class Schedule
+  const requestedDay = detectRequestedDayKey(lower, now);
   const { dayKey } = getManilaNowParts(now);
   const { current, next } = getCurrentAndNextClass(courses, now);
 
-  if (/\b(today|ngayon|pasok)\b/.test(lower) && dayKey !== 'SUN') {
-    const todaySlots = courses
-      .flatMap((c) =>
-        c.slots
-          .filter((s) => s.days.includes(dayKey))
-          .map((s) => ({ c, s }))
-      )
+  if (requestedDay.kind === 'week') {
+    const dayBlocks = DAY_ORDER.map((dk) => {
+      const daySlots = courses
+        .flatMap((c) => c.slots.filter((s) => s.days.includes(dk)).map((s) => ({ c, s })))
+        .sort((a, b) => (a.s.startMinutes ?? 9999) - (b.s.startMinutes ?? 9999));
+      if (daySlots.length === 0) return null;
+      const items = daySlots
+        .map(
+          ({ c, s }) =>
+            `  - **${c.code}** (${formatMinutesTo12h(s.startMinutes)}–${formatMinutesTo12h(s.endMinutes)}) · ${s.room || 'TBA'}`
+        )
+        .join('\n');
+      return `**${DAY_LABELS[dk].full}:**\n${items}`;
+    }).filter(Boolean);
+
+    return {
+      text: dayBlocks.length
+        ? `**Your Weekly Class Schedule:**\n${dayBlocks.join('\n\n')}`
+        : `You have **${courses.length} saved classes** with no timed weekly slots set yet.`,
+      intent: 'academics:weekly',
+      followUps: ['Do I have free gaps this week?', 'Show all my enrolled subjects'],
+      confidence: 0.97,
+    };
+  }
+
+  if (requestedDay.kind === 'today' || requestedDay.kind === 'tomorrow' || requestedDay.kind === 'weekday') {
+    const targetDay = requestedDay.dayKey ?? dayKey;
+    const label = requestedDay.label ?? (targetDay === 'SUN' ? 'Sunday' : DAY_LABELS[targetDay].full);
+
+    if (targetDay === 'SUN') {
+      return {
+        text: `You have **no classes scheduled on ${label}**.${
+          next
+            ? `\nYour next class is **${next.course.code}** on **${DAY_LABELS[next.dayKey].full}** at **${formatMinutesTo12h(next.slot.startMinutes)}** (${next.slot.room || 'TBA'}).`
+            : ''
+        }`,
+        intent: requestedDay.kind === 'today' ? 'academics:today-free' : 'academics:day-free',
+        followUps: ['What is my next class?', 'Show all my enrolled subjects'],
+        confidence: 0.95,
+      };
+    }
+
+    const daySlots = courses
+      .flatMap((c) => c.slots.filter((s) => s.days.includes(targetDay)).map((s) => ({ c, s })))
       .sort((a, b) => (a.s.startMinutes ?? 9999) - (b.s.startMinutes ?? 9999));
 
-    if (todaySlots.length === 0) {
+    if (daySlots.length === 0) {
       return {
-        text: `You have **no classes scheduled today (${DAY_LABELS[dayKey].full})**.${
-          next ? `\nYour next class is **${next.course.code}** on **${DAY_LABELS[next.dayKey].full}** at **${formatMinutesTo12h(next.slot.startMinutes)}** (${next.slot.room || 'TBA'}).` : ''
+        text: `You have **no classes scheduled ${requestedDay.kind === 'today' ? `today (${label})` : `on ${label}`}**.${
+          next
+            ? `\nYour next class is **${next.course.code}** on **${DAY_LABELS[next.dayKey].full}** at **${formatMinutesTo12h(next.slot.startMinutes)}** (${next.slot.room || 'TBA'}).`
+            : ''
         }`,
-        intent: 'academics:today-free',
+        intent: requestedDay.kind === 'today' ? 'academics:today-free' : 'academics:day-free',
         followUps: ['What is my next class?', 'What is my GWA so far?'],
         confidence: 0.95,
       };
     }
 
-    const lines = todaySlots.map(
+    const gaps = findFreeGaps(courses, targetDay);
+    const lines = daySlots.map(
       ({ c, s }) =>
-        `- **${c.code}** (${formatMinutesTo12h(s.startMinutes)}–${formatMinutesTo12h(s.endMinutes)}) · ${s.room || 'TBA'} — ${c.title}`
+        `- **${c.code}** (${formatMinutesTo12h(s.startMinutes)}–${formatMinutesTo12h(s.endMinutes)}) · ${s.room || 'TBA'}${c.instructor ? ` · ${c.instructor}` : ''} — ${c.title}`
     );
+    const gapLine =
+      gaps.length > 0
+        ? `\n\n- **Free Gaps:** ${gaps
+            .map((g) => `${formatMinutesTo12h(g.startMinutes)}–${formatMinutesTo12h(g.endMinutes)} (${g.durationMinutes}m)`)
+            .join(', ')}`
+        : '';
+
     return {
-      text: `**Your Classes Today (${DAY_LABELS[dayKey].full}):**\n${lines.join('\n')}`,
-      intent: 'academics:today',
-      followUps: ['What is my GWA so far?', 'What is the weather update at UMak?'],
+      text: `**${
+        requestedDay.kind === 'today'
+          ? `Your Classes Today (${label})`
+          : requestedDay.kind === 'tomorrow'
+            ? `Your Classes Tomorrow (${label})`
+            : `Your ${label} Classes`
+      }:**\n${lines.join('\n')}${gapLine}`,
+      intent: requestedDay.kind === 'today' ? 'academics:today' : 'academics:day',
+      followUps: ['What is my GWA so far?', 'What are my upcoming deadlines?', 'What is the weather update at UMak?'],
       confidence: 0.96,
     };
   }
@@ -1089,8 +1730,9 @@ export function tryHandleAcademicScheduleQuery(
   return {
     text: lines.join('\n\n'),
     intent: 'academics:next-class',
-    followUps: ['Show my classes today', 'What is my GWA so far?', 'What is the weather update at UMak?'],
+    followUps: ['Show my classes today', 'Show all my enrolled subjects', 'What is my GWA so far?'],
     confidence: 0.96,
   };
 }
+
 

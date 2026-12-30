@@ -292,8 +292,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     setInput('');
 
     if (prefersReducedMotion) {
-      setMessages([
-        ...messages,
+      setMessages((prev) => [
+        ...prev,
         userMsg,
         {
           id: assistantId,
@@ -312,8 +312,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
       content: reply.text,
       followUps: reply.followUps,
     };
-    setMessages([
-      ...messages,
+    setMessages((prev) => [
+      ...prev,
       userMsg,
       { id: assistantId, role: 'assistant', content: '' },
     ]);
@@ -378,6 +378,32 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
     messageCount: messages.length,
     lastText: latestAnyAssistantMsg?.content,
   });
+
+  const enrolledCourses = academicData?.courses ?? [];
+  const suggestedPrompts = React.useMemo(() => {
+    if (enrolledCourses.length === 0) {
+      return [...t.suggested];
+    }
+    const sampleCode = enrolledCourses[0].code;
+    if (language === 'fil') {
+      return [
+        'Ipakita lahat ng enrolled subjects ko',
+        'Schedule ko ngayon at mga free gaps',
+        `Sino prof at saan room ng ${sampleCode}?`,
+        'Check ang deadlines, attendance at GWA ko',
+        'Ano ang weather sa UMak at class alerts?',
+        'Show all downloadable UMak forms',
+      ];
+    }
+    return [
+      'Show all my enrolled subjects',
+      'My schedule today & free gaps',
+      `Who teaches ${sampleCode} and what room?`,
+      'Check my deadlines, attendance & GWA',
+      'UMak weather & class alerts today',
+      'Show all downloadable UMak forms',
+    ];
+  }, [enrolledCourses, language, t.suggested]);
 
   return (
     <BottomSheet
@@ -458,8 +484,8 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                 </p>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {language === 'fil'
-                    ? 'Naka-train ako sa lahat ng UMak portals, 35 downloadable forms (direct Google Drive links), GWA calculator, email/letter drafter, CCIS & colleges, opisina, at live UMak news — mabilis at gumagana kahit offline.'
-                    : 'Ask me anything about UMak portals, all 35 downloadable forms (direct Google Drive links), GWA calculation, official email & letter drafts, colleges (CCIS, IoN, CBFS, SOL, etc.), offices, checklists, and live UMak news — instant and 100% offline-capable.'}
+                    ? 'Naka-train ako sa lahat ng 22 colleges/programs ng UMak, enrolled subjects mo (prof, room, free gaps, attendance, deadlines, GWA), room finder, 35 downloadable forms, email drafts, at live weather/news — mabilis kahit offline.'
+                    : 'Ask me about your enrolled subjects (prof, room, free gaps, attendance, deadlines, GWA), all 22 UMak colleges & programs, room/building finder, 35 downloadable forms, letter drafts, and live campus weather & news — instant and offline-capable.'}
                 </p>
               </div>
             </div>
@@ -469,7 +495,7 @@ export const AskHeronSheet: React.FC<AskHeronSheetProps> = ({
                 {language === 'fil' ? 'Subukang itanong o i-request:' : 'Try asking or requesting:'}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {t.suggested.map((prompt) => (
+                {suggestedPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"

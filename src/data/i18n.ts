@@ -72,17 +72,17 @@ export const COPY = {
     heron: {
       title: 'Ask Heron',
       subtitle: 'Trained UMak AI · Works Offline',
-      placeholder: 'Ask anything about UMak, forms, GWA, or draft an email...',
+      placeholder: 'Ask about subjects, rooms, forms, GWA...',
       offlineTitle: 'Offline Mode Active',
       offlineBody:
         'Heron is trained directly inside UMak One and answers all your UMak questions even without internet.',
       suggested: [
         'Show all downloadable UMak forms',
         'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)',
+        'Where is HPSB 1016 or Tagak Café?',
+        'What colleges & programs does UMak offer?',
+        'What is the weather in UMak today?',
         'Draft an email to ITC for password reset',
-        'What are Scan to Pay hours?',
-        'How do I log in to OLEA?',
-        'Give me the Medical and Dental Form link',
       ],
     },
     offlineBanner: 'You are offline — Digital ID, Ask Heron, directory & saved portals remain available.',
@@ -175,17 +175,17 @@ export const COPY = {
     heron: {
       title: 'Tanungin si Heron',
       subtitle: 'Sinanay na UMak AI · Gumagana Offline',
-      placeholder: 'Magtanong ng kahit ano tungkol sa UMak, forms, GWA, o sulat...',
+      placeholder: 'Magtanong: subjects, rooms, forms, GWA...',
       offlineTitle: 'Gumagana sa Offline Mode',
       offlineBody:
         'Naka-train si Heron sa loob ng UMak One kaya masasagot niya ang mga tanong mo kahit walang internet.',
       suggested: [
         'Show all downloadable UMak forms',
         'Compute my GWA: 1.25 (3), 1.5 (3), 1.75 (3)',
+        'Saan ang HPSB 1016 o Tagak Café?',
+        'Anong mga colleges at courses sa UMak?',
+        'Ano ang weather sa UMak ngayon?',
         'Draft an excuse letter for absence',
-        'Anong oras bukas ang Scan to Pay?',
-        'Paano mag-login sa OLEA?',
-        'Give me the Medical and Dental Form link',
       ],
     },
     offlineBanner: 'Ikaw ay offline — gumagana pa rin ang Digital ID, Tanungin si Heron, mga paborito, at direktoryo.',
