@@ -6,6 +6,7 @@ import {
   Cloud,
   CloudFog,
   CloudLightning,
+  CloudMoon,
   CloudRain,
   CloudSun,
   Drop,
@@ -51,7 +52,11 @@ const WeatherIcon: React.FC<{
         <Moon className={`${className} text-indigo-400 dark:text-blue-200`} weight="duotone" aria-hidden="true" />
       );
     case 'partly-cloudy':
-      return <CloudSun className={`${className} text-amber-500 dark:text-[#FACC15]`} weight="duotone" aria-hidden="true" />;
+      return isDay ? (
+        <CloudSun className={`${className} text-amber-500 dark:text-[#FACC15]`} weight="duotone" aria-hidden="true" />
+      ) : (
+        <CloudMoon className={`${className} text-indigo-400 dark:text-blue-200`} weight="duotone" aria-hidden="true" />
+      );
     case 'cloud':
       return <Cloud className={`${className} text-slate-500 dark:text-slate-300`} weight="duotone" aria-hidden="true" />;
     case 'fog':
@@ -294,6 +299,7 @@ export const WeatherAdvisoryCard: React.FC<WeatherAdvisoryCardProps> = ({
   }
 
   const updatedClock = formatUpdatedClock(weather.updatedAt);
+  const providerName = (weather.sourceLabel || 'Open-Meteo').split('·')[0].trim() || 'Open-Meteo';
   const mascotPose = pickWeatherMascotPose(weather);
   const condText = isFil ? weather.current.conditionLabelFil : weather.current.conditionLabel;
   const advisoryTitle = isFil ? weather.advisory.titleFil : weather.advisory.title;
@@ -362,8 +368,8 @@ export const WeatherAdvisoryCard: React.FC<WeatherAdvisoryCardProps> = ({
                     ? `Huling na-save${updatedClock ? ` · ${updatedClock} PHT` : ''}`
                     : `Saved reading${updatedClock ? ` · ${updatedClock} PHT` : ''}`
                   : isFil
-                  ? `Live update${updatedClock ? ` · ${updatedClock} PHT` : ''} · Open-Meteo`
-                  : `Live${updatedClock ? ` · Updated ${updatedClock} PHT` : ''} · Open-Meteo`}
+                  ? `Live update${updatedClock ? ` · ${updatedClock} PHT` : ''} · ${providerName}`
+                  : `Live${updatedClock ? ` · Updated ${updatedClock} PHT` : ''} · ${providerName}`}
               </p>
             </div>
           </div>
@@ -506,6 +512,68 @@ export const WeatherAdvisoryCard: React.FC<WeatherAdvisoryCardProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Live PAGASA & Metro Manila Bulletins */}
+      {weather.advisories.length > 0 && (
+        <div className="space-y-2" data-testid="weather-live-bulletins">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {isFil ? 'Mga Live na Abiso (PAGASA & NCR)' : 'Live PAGASA & Metro Manila Bulletins'}
+            </p>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+              {weather.advisories.length} {isFil ? 'ulat' : 'bulletins'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {weather.advisories.slice(0, 3).map((item) => {
+              const sevLabel =
+                item.severity === 'danger'
+                  ? isFil
+                    ? 'Alerto'
+                    : 'Alert'
+                  : item.severity === 'warning'
+                  ? isFil
+                    ? 'Babala'
+                    : 'Warning'
+                  : item.severity === 'caution'
+                  ? isFil
+                    ? 'Paalala'
+                    : 'Caution'
+                  : isFil
+                  ? 'Ulat'
+                  : 'Update';
+              return (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start justify-between gap-3 rounded-2xl bg-slate-100/80 dark:bg-white/[0.045] hover:bg-blue-50/70 dark:hover:bg-blue-500/15 px-3.5 py-2.5 transition"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${getSeverityBadgeClass(item.severity)}`}>
+                        {sevLabel}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                        {item.sourceLabel} · {item.date}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                      {item.title}
+                    </p>
+                  </div>
+                  <ArrowSquareOut
+                    className="h-4 w-4 shrink-0 mt-1 text-[#1D4ED8] dark:text-blue-300"
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                </a>
+              );
+            })}
           </div>
         </div>
       )}

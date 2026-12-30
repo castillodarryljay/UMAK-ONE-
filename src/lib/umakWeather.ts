@@ -104,7 +104,12 @@ export interface WeatherAdvisoryArticle {
 
 export interface UmakWeatherPayload {
   updatedAt: string;
-  source: 'open-meteo-live' | 'open-meteo-client' | 'cached-fallback';
+  source:
+    | 'open-meteo-live'
+    | 'met-no-live'
+    | 'wttr-live'
+    | 'open-meteo-client'
+    | 'cached-fallback';
   sourceLabel: string;
   locationLabel: string;
   current: WeatherCurrentSnapshot;
@@ -150,12 +155,77 @@ export interface OpenMeteoForecastResponse {
   };
 }
 
+export interface MetNoCompactResponse {
+  properties?: {
+    meta?: {
+      updated_at?: string;
+    };
+    timeseries?: Array<{
+      time?: string;
+      data?: {
+        instant?: {
+          details?: {
+            air_temperature?: number;
+            relative_humidity?: number;
+            cloud_area_fraction?: number;
+            wind_speed?: number;
+            wind_speed_of_gust?: number;
+          };
+        };
+        next_1_hours?: {
+          summary?: { symbol_code?: string };
+          details?: { precipitation_amount?: number };
+        };
+        next_6_hours?: {
+          summary?: { symbol_code?: string };
+          details?: { precipitation_amount?: number };
+        };
+      };
+    }>;
+  };
+}
+
+export interface WttrJsonResponse {
+  current_condition?: Array<{
+    temp_C?: string;
+    FeelsLikeC?: string;
+    humidity?: string;
+    precipMM?: string;
+    cloudcover?: string;
+    windspeedKmph?: string;
+    weatherCode?: string;
+    uvIndex?: string;
+  }>;
+  weather?: Array<{
+    date?: string;
+    maxtempC?: string;
+    mintempC?: string;
+    uvIndex?: string;
+    hourly?: Array<{
+      time?: string;
+      tempC?: string;
+      FeelsLikeC?: string;
+      precipMM?: string;
+      chanceofrain?: string;
+      weatherCode?: string;
+      windspeedKmph?: string;
+      WindGustKmph?: string;
+    }>;
+  }>;
+}
+
 export const OPEN_METEO_FORECAST_URL =
   `https://api.open-meteo.com/v1/forecast?latitude=${UMAK_COORDINATES.latitude}&longitude=${UMAK_COORDINATES.longitude}` +
   '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,is_day' +
   '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code' +
   '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_probability_max,precipitation_sum,uv_index_max,wind_speed_10m_max' +
   '&timezone=Asia%2FManila&forecast_days=5';
+
+export const MET_NO_FORECAST_URL =
+  `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${UMAK_COORDINATES.latitude}&lon=${UMAK_COORDINATES.longitude}`;
+
+export const WTTR_FORECAST_URL =
+  `https://wttr.in/${UMAK_COORDINATES.latitude},${UMAK_COORDINATES.longitude}?format=j1`;
 
 const WEATHER_ADVISORY_RSS_URL =
   'https://news.google.com/rss/search?q=(PAGASA+OR+%22class+suspension%22+OR+%22heat+index%22+OR+%22rainfall+advisory%22+OR+typhoon)+(Makati+OR+Taguig+OR+%22Metro+Manila%22+OR+UMak)+when:14d&hl=en-PH&gl=PH&ceid=PH:en';
@@ -560,6 +630,415 @@ export function parseOpenMeteoToUmakWeather(
   };
 }
 
+/**
+ * Computes apparent temperature / Heat Index in Celsius using NOAA/PAGASA Steadman + Rothfusz regression.
+ */
+export function computeHeatIndexC(tempC: number, humidityPct: number): number {
+  if (!Number.isFinite(tempC)) return 0;
+  const rh = Math.max(0, Math.min(100, Number.isFinite(humidityPct) ? humidityPct : 65));
+  const tempF = (tempC * 9) / 5 + 32;
+  const steadmanF = 0.5 * (tempF + 61.0 + (tempF - 68.0) * 1.2 + rh * 0.094);
+  if ((steadmanF + tempF) / 2 < 80) {
+    return round1(((steadmanF - 32) * 5) / 9, tempC);
+  }
+  let hiF =
+    -42.379 +
+    2.04901523 * tempF +
+    10.14333127 * rh -
+    0.22475541 * tempF * rh -
+    0.00683783 * tempF * tempF -
+    0.05481717 * rh * rh +
+    0.00122874 * tempF * tempF * rh +
+    0.00085282 * tempF * rh * rh -
+    0.00000199 * tempF * tempF * rh * rh;
+
+  if (rh < 13 && tempF >= 80 && tempF <= 112) {
+    hiF -= ((13 - rh) / 4) * Math.sqrt((17 - Math.abs(tempF - 95)) / 17);
+  } else if (rh > 85 && tempF >= 80 && tempF <= 87) {
+    hiF += ((rh - 85) / 10) * ((87 - tempF) / 5);
+  }
+  return round1(((hiF - 32) * 5) / 9, tempC);
+}
+
+export function toManilaIsoLocal(dateInput: string | number | Date): string {
+  const dt = new Date(dateInput);
+  if (Number.isNaN(dt.getTime())) {
+    return toManilaIsoLocal(Date.now());
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(dt);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  const rawHour = get('hour');
+  const hour = rawHour === '24' ? '00' : rawHour;
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
+}
+
+function getManilaHourNumber(isoLocal: string): number {
+  const match = isoLocal.match(/T(\d{2}):/);
+  const h = Number(match?.[1] ?? 12);
+  return Number.isFinite(h) ? h : 12;
+}
+
+export function mapMetNoSymbolToWmo(symbolCode?: string | null, precipMm = 0): number {
+  const sym = (symbolCode ?? '').toLowerCase().replace(/_(day|night|polartwilight)$/, '');
+  if (sym.includes('thunder')) {
+    return sym.includes('heavy') ? 96 : 95;
+  }
+  if (sym.includes('heavyrain')) {
+    return sym.includes('shower') ? 82 : 65;
+  }
+  if (sym.includes('rain')) {
+    if (sym.includes('light')) {
+      return sym.includes('shower') ? 80 : 61;
+    }
+    return sym.includes('shower') ? 81 : 63;
+  }
+  if (sym === 'fog') return 45;
+  if (sym === 'cloudy') return 3;
+  if (sym === 'partlycloudy') return 2;
+  if (sym === 'fair') return 1;
+  if (sym === 'clearsky') return precipMm >= 0.5 ? 61 : 0;
+  if (precipMm >= 7.5) return 65;
+  if (precipMm >= 2) return 63;
+  if (precipMm > 0.2) return 61;
+  return 2;
+}
+
+function estimateMetNoPrecipProb(
+  symbolCode: string | undefined,
+  precipMm: number,
+  cloudCoverPct: number
+): number {
+  const sym = (symbolCode ?? '').toLowerCase();
+  if (sym.includes('thunder')) return Math.max(70, Math.min(95, Math.round(60 + precipMm * 10)));
+  if (sym.includes('heavyrain') || precipMm >= 4) return 85;
+  if (sym.includes('rain') || precipMm >= 0.5) {
+    return Math.max(55, Math.min(85, Math.round(45 + precipMm * 14)));
+  }
+  if (precipMm > 0.1) return 45;
+  if (sym.includes('showers')) return 35;
+  return Math.max(5, Math.min(25, Math.round(cloudCoverPct * 0.22)));
+}
+
+function pickRepresentativeWmoCode(codes: number[]): number {
+  if (codes.length === 0) return 2;
+  const priority = [96, 95, 82, 65, 81, 63, 80, 61, 55, 53, 51, 45, 3, 2, 1, 0];
+  for (const code of priority) {
+    if (codes.includes(code)) return code;
+  }
+  return codes[0];
+}
+
+export function parseMetNoToUmakWeather(
+  raw: MetNoCompactResponse,
+  source: UmakWeatherPayload['source'] = 'met-no-live',
+  sourceLabel = 'MET Norway · Live UMak Weather',
+  nowMs = Date.now()
+): UmakWeatherPayload | null {
+  const series = raw?.properties?.timeseries;
+  if (!Array.isArray(series) || series.length === 0) return null;
+
+  const normalized = series
+    .map((entry) => {
+      const utcMs = entry.time ? Date.parse(entry.time) : Number.NaN;
+      const details = entry.data?.instant?.details;
+      if (!Number.isFinite(utcMs) || typeof details?.air_temperature !== 'number') return null;
+      const localIso = toManilaIsoLocal(utcMs);
+      const next1h = entry.data?.next_1_hours;
+      const next6h = entry.data?.next_6_hours;
+      const symbolCode = next1h?.summary?.symbol_code ?? next6h?.summary?.symbol_code;
+      const precipMm = round1(
+        next1h?.details?.precipitation_amount ??
+          (typeof next6h?.details?.precipitation_amount === 'number'
+            ? next6h.details.precipitation_amount / 6
+            : 0),
+        0
+      );
+      const tempC = round1(details.air_temperature);
+      const humidityPct = round0(details.relative_humidity, 70);
+      const cloudCoverPct = round0(details.cloud_area_fraction, 30);
+      const windSpeedKmh = round1((details.wind_speed ?? 0) * 3.6, 0);
+      const windGustsKmh = round1(
+        (details.wind_speed_of_gust ?? (details.wind_speed ?? 0) * 1.45) * 3.6,
+        windSpeedKmh
+      );
+      const wmoCode = mapMetNoSymbolToWmo(symbolCode, precipMm);
+      const precipProbPct = estimateMetNoPrecipProb(symbolCode, precipMm, cloudCoverPct);
+      return {
+        utcMs,
+        localIso,
+        date: localIso.slice(0, 10),
+        hourNum: getManilaHourNumber(localIso),
+        tempC,
+        heatIndexC: computeHeatIndexC(tempC, humidityPct),
+        humidityPct,
+        cloudCoverPct,
+        windSpeedKmh,
+        windGustsKmh,
+        precipMm,
+        precipProbPct,
+        wmoCode,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  if (normalized.length === 0) return null;
+
+  // Pick closest reading to nowMs (preferring latest reading <= nowMs + 45m)
+  let currentIdx = normalized.findIndex((item) => item.utcMs >= nowMs - 45 * 60 * 1000);
+  if (currentIdx < 0) currentIdx = 0;
+  const cur = normalized[currentIdx];
+  const isDay = cur.hourNum >= 6 && cur.hourNum < 18;
+  const curDesc = describeWmoWeatherCode(cur.wmoCode, isDay);
+
+  const current: WeatherCurrentSnapshot = {
+    time: cur.localIso,
+    temperatureC: cur.tempC,
+    heatIndexC: cur.heatIndexC,
+    humidityPct: cur.humidityPct,
+    precipitationMm: cur.precipMm,
+    rainMm: cur.precipMm,
+    weatherCode: cur.wmoCode,
+    conditionLabel: curDesc.label,
+    conditionLabelFil: curDesc.labelFil,
+    iconKind: curDesc.iconKind,
+    cloudCoverPct: cur.cloudCoverPct,
+    windSpeedKmh: cur.windSpeedKmh,
+    windGustsKmh: cur.windGustsKmh,
+    isDay,
+  };
+
+  const hourly: WeatherHourlyPoint[] = normalized
+    .slice(currentIdx, currentIdx + 12)
+    .map((pt, offset) => {
+      const ptIsDay = pt.hourNum >= 6 && pt.hourNum < 18;
+      const desc = describeWmoWeatherCode(pt.wmoCode, ptIsDay);
+      return {
+        time: pt.localIso,
+        hourLabel: offset === 0 ? 'Now' : formatManilaHourLabel(pt.localIso),
+        temperatureC: pt.tempC,
+        heatIndexC: pt.heatIndexC,
+        precipitationProbPct: pt.precipProbPct,
+        precipitationMm: pt.precipMm,
+        weatherCode: pt.wmoCode,
+        conditionLabel: desc.label,
+        iconKind: desc.iconKind,
+      };
+    });
+
+  const byDate = new Map<string, typeof normalized>();
+  for (const pt of normalized.slice(currentIdx)) {
+    const arr = byDate.get(pt.date);
+    if (arr) {
+      arr.push(pt);
+    } else {
+      byDate.set(pt.date, [pt]);
+    }
+  }
+
+  const daily: WeatherDailyPoint[] = Array.from(byDate.entries())
+    .slice(0, 5)
+    .map(([date, pts], idx) => {
+      const daytimePts = pts.filter((p) => p.hourNum >= 9 && p.hourNum <= 16);
+      const uvSamples = daytimePts.length > 0 ? daytimePts : pts;
+      const minCloud = Math.min(...uvSamples.map((p) => p.cloudCoverPct));
+      const uvEstimate = round1(Math.max(2, (1 - minCloud / 145) * 10), 6);
+      const code = pickRepresentativeWmoCode(pts.map((p) => p.wmoCode));
+      const desc = describeWmoWeatherCode(code, true);
+      return {
+        date,
+        dayLabel: formatManilaDayLabel(date, idx),
+        weatherCode: code,
+        conditionLabel: desc.label,
+        iconKind: desc.iconKind,
+        tempMaxC: round1(Math.max(...pts.map((p) => p.tempC)), current.temperatureC),
+        tempMinC: round1(Math.min(...pts.map((p) => p.tempC)), current.temperatureC),
+        heatIndexMaxC: round1(Math.max(...pts.map((p) => p.heatIndexC)), current.heatIndexC),
+        precipitationProbMaxPct: Math.max(...pts.map((p) => p.precipProbPct)),
+        precipitationSumMm: round1(
+          pts.reduce((sum, p) => sum + p.precipMm, 0),
+          0
+        ),
+        uvIndexMax: uvEstimate,
+        windSpeedMaxKmh: round1(Math.max(...pts.map((p) => p.windSpeedKmh)), 0),
+      };
+    });
+
+  const advisory = buildActiveWeatherAdvisory(current, hourly);
+
+  return {
+    updatedAt: new Date(nowMs).toISOString(),
+    source,
+    sourceLabel,
+    locationLabel: UMAK_COORDINATES.locationLabel,
+    current,
+    hourly,
+    daily,
+    advisory,
+    advisories: [],
+    advisoriesUpdatedAt: null,
+  };
+}
+
+export function mapWttrCodeToWmo(codeStr?: string | number | null): number {
+  const code = Number(codeStr);
+  if (code === 113) return 0;
+  if (code === 116) return 2;
+  if (code === 119 || code === 122) return 3;
+  if (code === 143 || code === 248 || code === 260) return 45;
+  if (code === 263 || code === 266) return 51;
+  if (code === 176 || code === 293 || code === 296 || code === 353) return 61;
+  if (code === 299 || code === 302 || code === 356) return 63;
+  if (code === 305 || code === 308 || code === 359) return 65;
+  if (code === 200 || code === 386 || code === 389 || code === 392 || code === 395) return 95;
+  return 2;
+}
+
+export function parseWttrToUmakWeather(
+  raw: WttrJsonResponse,
+  source: UmakWeatherPayload['source'] = 'wttr-live',
+  sourceLabel = 'wttr.in · Live UMak Weather',
+  nowMs = Date.now()
+): UmakWeatherPayload | null {
+  const cc = raw?.current_condition?.[0];
+  if (!cc || cc.temp_C === undefined) return null;
+
+  const localNow = toManilaIsoLocal(nowMs);
+  const currentHour = getManilaHourNumber(localNow);
+  const isDay = currentHour >= 6 && currentHour < 18;
+  const tempC = round1(cc.temp_C);
+  const humidityPct = round0(cc.humidity, 70);
+  const heatIndexC = round1(
+    cc.FeelsLikeC ?? computeHeatIndexC(tempC, humidityPct),
+    computeHeatIndexC(tempC, humidityPct)
+  );
+  const wmoCode = mapWttrCodeToWmo(cc.weatherCode);
+  const desc = describeWmoWeatherCode(wmoCode, isDay);
+  const precipMm = round1(cc.precipMM, 0);
+  const windSpeedKmh = round1(cc.windspeedKmph, 0);
+
+  const current: WeatherCurrentSnapshot = {
+    time: localNow,
+    temperatureC: tempC,
+    heatIndexC,
+    humidityPct,
+    precipitationMm: precipMm,
+    rainMm: precipMm,
+    weatherCode: wmoCode,
+    conditionLabel: desc.label,
+    conditionLabelFil: desc.labelFil,
+    iconKind: desc.iconKind,
+    cloudCoverPct: round0(cc.cloudcover, 30),
+    windSpeedKmh,
+    windGustsKmh: round1(windSpeedKmh * 1.4, windSpeedKmh),
+    isDay,
+  };
+
+  const days = Array.isArray(raw.weather) ? raw.weather : [];
+  const flatHourly: Array<{
+    time: string;
+    tempC: number;
+    heatIndexC: number;
+    precipProbPct: number;
+    precipMm: number;
+    wmoCode: number;
+  }> = [];
+
+  for (const day of days) {
+    if (!day?.date || !Array.isArray(day.hourly)) continue;
+    for (const slot of day.hourly) {
+      const slotNum = Number(slot.time ?? 0);
+      const hh = String(Math.floor(slotNum / 100)).padStart(2, '0');
+      const timeIso = `${day.date}T${hh}:00`;
+      const slotTemp = round1(slot.tempC, tempC);
+      flatHourly.push({
+        time: timeIso,
+        tempC: slotTemp,
+        heatIndexC: round1(slot.FeelsLikeC, slotTemp),
+        precipProbPct: round0(slot.chanceofrain, 10),
+        precipMm: round1(slot.precipMM, 0),
+        wmoCode: mapWttrCodeToWmo(slot.weatherCode),
+      });
+    }
+  }
+
+  const currentPrefix = localNow.slice(0, 13);
+  let startIdx = flatHourly.findIndex((h) => h.time.slice(0, 13) >= currentPrefix);
+  if (startIdx < 0) startIdx = 0;
+
+  const hourly: WeatherHourlyPoint[] = flatHourly
+    .slice(startIdx, startIdx + 12)
+    .map((pt, offset) => {
+      const hourNum = getManilaHourNumber(pt.time);
+      const ptDesc = describeWmoWeatherCode(pt.wmoCode, hourNum >= 6 && hourNum < 18);
+      return {
+        time: pt.time,
+        hourLabel: offset === 0 ? 'Now' : formatManilaHourLabel(pt.time),
+        temperatureC: pt.tempC,
+        heatIndexC: pt.heatIndexC,
+        precipitationProbPct: pt.precipProbPct,
+        precipitationMm: pt.precipMm,
+        weatherCode: pt.wmoCode,
+        conditionLabel: ptDesc.label,
+        iconKind: ptDesc.iconKind,
+      };
+    });
+
+  const daily: WeatherDailyPoint[] = days.slice(0, 5).map((day, idx) => {
+    const slots = Array.isArray(day.hourly) ? day.hourly : [];
+    const code = pickRepresentativeWmoCode(slots.map((s) => mapWttrCodeToWmo(s.weatherCode)));
+    const dDesc = describeWmoWeatherCode(code, true);
+    return {
+      date: day.date ?? localNow.slice(0, 10),
+      dayLabel: formatManilaDayLabel(day.date ?? localNow.slice(0, 10), idx),
+      weatherCode: code,
+      conditionLabel: dDesc.label,
+      iconKind: dDesc.iconKind,
+      tempMaxC: round1(day.maxtempC, tempC),
+      tempMinC: round1(day.mintempC, tempC),
+      heatIndexMaxC: round1(
+        Math.max(...slots.map((s) => Number(s.FeelsLikeC ?? tempC)), tempC),
+        heatIndexC
+      ),
+      precipitationProbMaxPct: round0(
+        Math.max(...slots.map((s) => Number(s.chanceofrain ?? 0)), 0),
+        0
+      ),
+      precipitationSumMm: round1(
+        slots.reduce((sum, s) => sum + Number(s.precipMM ?? 0), 0),
+        0
+      ),
+      uvIndexMax: round1(day.uvIndex ?? cc.uvIndex, 6),
+      windSpeedMaxKmh: round1(
+        Math.max(...slots.map((s) => Number(s.windspeedKmph ?? windSpeedKmh)), windSpeedKmh),
+        windSpeedKmh
+      ),
+    };
+  });
+
+  const advisory = buildActiveWeatherAdvisory(current, hourly);
+
+  return {
+    updatedAt: new Date(nowMs).toISOString(),
+    source,
+    sourceLabel,
+    locationLabel: UMAK_COORDINATES.locationLabel,
+    current,
+    hourly,
+    daily,
+    advisory,
+    advisories: [],
+    advisoriesUpdatedAt: null,
+  };
+}
+
 export function isSafeWeatherAdvisoryUrl(raw: string | null | undefined): boolean {
   if (!raw || typeof raw !== 'string') return false;
   const trimmed = raw.trim();
@@ -584,23 +1063,35 @@ export function isSafeWeatherAdvisoryUrl(raw: string | null | undefined): boolea
   }
 }
 
-function classifyAdvisorySeverity(title: string): WeatherSeverity {
+export function classifyAdvisorySeverity(title: string): WeatherSeverity {
   const lower = title.toLowerCase();
   if (
-    /\b(signal no\.?\s*[2345]|extreme danger|super typhoon|red rainfall|walang pasok|class suspension|classes suspended|danger.? level)\b/.test(
+    /\b(signal no\.?\s*[2345]|extreme danger|super typhoon|red rainfall|walang pasok|class suspension|classes suspended|danger.? level|suspend(?:ed|s)?\s+(?:classes|in-person))\b/.test(
       lower
     )
   ) {
     return 'danger';
   }
   if (
-    /\b(signal no\.?\s*1|orange rainfall|extreme caution|heavy rain|thunderstorm warning|flood|storm|typhoon|cyclone|lpa)\b/.test(
+    /\b(signal no\.?\s*1|orange rainfall|extreme caution|heavy rains?|heavy rainfall|thunderstorm warning|severe thunderstorm|intense rain|torrential|flood(?:s|ing)?|storms?|typhoons?|cyclones?|tropical depression|lpa|low pressure area|gale warning)\b/.test(
       lower
     )
   ) {
     return 'warning';
   }
-  if (/\b(yellow rainfall|heat index|rain|shower|advisory|caution|monsoon|habagat|amihan)\b/.test(lower)) {
+  if (
+    /\b(fair weather|generally fair|sunny skies|no rain|amihan weakens)\b/.test(lower) &&
+    !/\b(rains?|rainshowers?|showers?|rainfall|thunderstorms?|heat index|el ni[nñ]o|advisory|caution|rough seas)\b/.test(
+      lower
+    )
+  ) {
+    return 'normal';
+  }
+  if (
+    /\b(yellow rainfall|heat index|rains?|rainshowers?|showers?|rainfall|thunderstorms?|advisory|caution|monsoon|habagat|amihan|easterlies|rough seas|el ni[nñ]o)\b/.test(
+      lower
+    )
+  ) {
     return 'caution';
   }
   return 'normal';
@@ -653,7 +1144,7 @@ export function parseWeatherAdvisoryRss(xml: string, limit = 8): WeatherAdvisory
 
     // Must be weather/PAGASA/suspension relevant
     if (
-      !/\b(pagasa|weather|rain|rainfall|thunderstorm|typhoon|cyclone|lpa|heat\s*index|walang\s*pasok|suspend|suspension|monsoon|habagat|amihan|flood|forecast)\b/i.test(
+      !/\b(pagasa|weather|rains?|rainshowers?|rainfall|thunderstorms?|typhoons?|cyclones?|lpa|heat\s*index|walang\s*pasok|suspend|suspension|monsoon|habagat|amihan|flood|forecast)\b/i.test(
         title
       )
     ) {
@@ -701,7 +1192,8 @@ export function parseWeatherAdvisoryRss(xml: string, limit = 8): WeatherAdvisory
 }
 
 /**
- * Fetches live Open-Meteo campus weather + live PAGASA/PH weather advisories RSS.
+ * Fetches live UMak campus weather across resilient upstream providers
+ * (Open-Meteo -> MET Norway -> wttr.in) + live PAGASA/PH weather advisories RSS.
  * Uses a 5-minute in-memory cache with force-refresh cooldown for server routes.
  */
 export async function fetchLiveUmakWeather(options?: {
@@ -716,25 +1208,66 @@ export async function fetchLiveUmakWeather(options?: {
     return cachedWeather;
   }
 
-  const [forecastRes, rssRes] = await Promise.all([
+  const [openMeteoRes, rssRes] = await Promise.all([
     fetch(OPEN_METEO_FORECAST_URL, {
-      headers: { Accept: 'application/json', 'User-Agent': 'UMakOne/2.5 (Campus Weather)' },
-      signal: AbortSignal.timeout(7000),
+      headers: { Accept: 'application/json', 'User-Agent': 'UMakOne/2.6 (Campus Weather)' },
+      signal: AbortSignal.timeout(5500),
     })
       .then(async (r) => (r.ok ? ((await r.json()) as OpenMeteoForecastResponse) : null))
       .catch(() => null),
     fetch(WEATHER_ADVISORY_RSS_URL, {
-      headers: { Accept: 'application/rss+xml, text/xml', 'User-Agent': 'UMakOne/2.5' },
-      signal: AbortSignal.timeout(7000),
+      headers: { Accept: 'application/rss+xml, text/xml', 'User-Agent': 'UMakOne/2.6' },
+      signal: AbortSignal.timeout(6500),
     })
       .then(async (r) => (r.ok ? await r.text() : null))
       .catch(() => null),
   ]);
 
   const advisories = rssRes ? parseWeatherAdvisoryRss(rssRes, 8) : [];
-  const parsed = forecastRes
-    ? parseOpenMeteoToUmakWeather(forecastRes, 'open-meteo-live', 'Open-Meteo · Live UMak Weather')
+
+  let parsed: UmakWeatherPayload | null = openMeteoRes
+    ? parseOpenMeteoToUmakWeather(
+        openMeteoRes,
+        'open-meteo-live',
+        'Open-Meteo · Live UMak Weather'
+      )
     : null;
+
+  if (!parsed) {
+    const metNoRes = await fetch(MET_NO_FORECAST_URL, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'UMakOneCampusApp/2.6 (https://umakone.vercel.app)',
+      },
+      signal: AbortSignal.timeout(6500),
+    })
+      .then(async (r) => (r.ok ? ((await r.json()) as MetNoCompactResponse) : null))
+      .catch(() => null);
+
+    if (metNoRes) {
+      parsed = parseMetNoToUmakWeather(
+        metNoRes,
+        'met-no-live',
+        'MET Norway · Live UMak Weather'
+      );
+    }
+  }
+
+  if (!parsed) {
+    const wttrRes = await fetch(WTTR_FORECAST_URL, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'UMakOneCampusApp/2.6 (https://umakone.vercel.app)',
+      },
+      signal: AbortSignal.timeout(6500),
+    })
+      .then(async (r) => (r.ok ? ((await r.json()) as WttrJsonResponse) : null))
+      .catch(() => null);
+
+    if (wttrRes) {
+      parsed = parseWttrToUmakWeather(wttrRes, 'wttr-live', 'wttr.in · Live UMak Weather');
+    }
+  }
 
   if (parsed) {
     const payload: UmakWeatherPayload = {
@@ -753,7 +1286,12 @@ export async function fetchLiveUmakWeather(options?: {
   if (cachedWeather) {
     return {
       ...cachedWeather,
+      source: 'cached-fallback',
       advisories: advisories.length > 0 ? advisories : cachedWeather.advisories,
+      advisoriesUpdatedAt:
+        advisories.length > 0
+          ? new Date().toISOString()
+          : cachedWeather.advisoriesUpdatedAt,
     };
   }
 
@@ -761,21 +1299,36 @@ export async function fetchLiveUmakWeather(options?: {
 }
 
 /**
- * Direct browser fallback using Open-Meteo CORS-enabled JSON API when /api/weather is unreachable.
+ * Direct browser fallback when /api/weather is unreachable.
+ * Tries Open-Meteo CORS API first, then wttr.in JSON API.
  */
 export async function fetchOpenMeteoBrowserDirect(): Promise<UmakWeatherPayload | null> {
   try {
     const res = await fetch(OPEN_METEO_FORECAST_URL, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) return null;
-    const raw = (await res.json()) as OpenMeteoForecastResponse;
-    return parseOpenMeteoToUmakWeather(
-      raw,
-      'open-meteo-client',
-      'Open-Meteo · Live UMak Weather'
-    );
+    if (res.ok) {
+      const raw = (await res.json()) as OpenMeteoForecastResponse;
+      const parsed = parseOpenMeteoToUmakWeather(
+        raw,
+        'open-meteo-client',
+        'Open-Meteo · Live UMak Weather'
+      );
+      if (parsed) return parsed;
+    }
+  } catch {
+    // fall through to wttr.in browser direct
+  }
+
+  try {
+    const wttrRes = await fetch(WTTR_FORECAST_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!wttrRes.ok) return null;
+    const raw = (await wttrRes.json()) as WttrJsonResponse;
+    return parseWttrToUmakWeather(raw, 'wttr-live', 'wttr.in · Live UMak Weather');
   } catch {
     return null;
   }

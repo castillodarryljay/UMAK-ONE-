@@ -45,7 +45,13 @@ function formatSyncTime(iso?: string | null): string | null {
   if (!iso) return null;
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return null;
-  return dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return (
+    dt.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'Asia/Manila',
+    }) + ' PHT'
+  );
 }
 
 export const NewsScreen: React.FC<NewsScreenProps> = ({

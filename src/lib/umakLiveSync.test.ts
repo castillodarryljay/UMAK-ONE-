@@ -7,6 +7,7 @@ import {
   parseRssXmlToNews,
   parseWordPressPostsToNews,
   stripHtmlToPlainText,
+  truncateCleanly,
 } from './umakLiveSync';
 
 test('isSafeUmakFeedUrl allows official umak.edu.ph and Google News RSS while blocking unsafe schemes and private hosts', () => {
@@ -21,15 +22,26 @@ test('isSafeUmakFeedUrl allows official umak.edu.ph and Google News RSS while bl
   assert.equal(isSafeUmakFeedUrl('https://evil-umak.edu.ph.attacker.com/x'), false);
 });
 
-test('stripHtmlToPlainText and cleanUmakHeadline sanitize HTML tags, entities, and trailing site suffixes', () => {
+test('stripHtmlToPlainText and cleanUmakHeadline sanitize HTML tags, entities, emojis, and trailing site suffixes', () => {
   assert.equal(
     stripHtmlToPlainText('<p>Online <strong>Enrollment</strong> &amp; Fees &#8211; 2026</p>'),
     'Online Enrollment & Fees – 2026'
   );
   assert.equal(
+    stripHtmlToPlainText('Research Congress &#128218; Call &#x2728;'),
+    'Research Congress 📚 Call ✨'
+  );
+  assert.equal(
     cleanUmakHeadline('College Admission Requirements - University of Makati'),
     'College Admission Requirements'
   );
+});
+
+test('truncateCleanly slices by Unicode code points without producing broken surrogate characters', () => {
+  const sample = `Call for Papers for the 8th UMak Research Congress ${'📚'.repeat(12)} open to all students`;
+  const truncated = truncateCleanly(sample, 55);
+  assert.ok(!truncated.includes('\uFFFD'));
+  assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(truncated), false);
 });
 
 test('classifyUmakNewsCategory routes admissions, academic, announcements, and campus life accurately', () => {
@@ -74,7 +86,7 @@ test('parseWordPressPostsToNews parses valid WP REST posts, skips unsafe links, 
   assert.equal(parsed[1].title, 'Token, Tuition, and Miscellaneous Fees');
 });
 
-test('parseRssXmlToNews extracts live site:www.umak.edu.ph posts cleanly and skips journal PDFs and .docx drafts', () => {
+test('parseRssXmlToNews extracts live site:www.umak.edu.ph posts cleanly and skips journal PDFs, directory pages, and .docx drafts', () => {
   const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel>
       <item>
@@ -82,6 +94,12 @@ test('parseRssXmlToNews extracts live site:www.umak.edu.ph posts cleanly and ski
         <link>https://news.google.com/rss/articles/admission123</link>
         <pubDate>Fri, 07 Aug 2026 07:00:00 GMT</pubDate>
         <description>&lt;a href="https://news.google.com/rss/articles/admission123"&gt;College Admission Requirements&lt;/a&gt; University of Makati</description>
+        <source url="https://www.umak.edu.ph">University of Makati</source>
+      </item>
+      <item>
+        <title>Campus Map - University of Makati</title>
+        <link>https://news.google.com/rss/articles/map123</link>
+        <pubDate>Tue, 01 Dec 2026 18:00:00 GMT</pubDate>
         <source url="https://www.umak.edu.ph">University of Makati</source>
       </item>
       <item>
@@ -101,6 +119,7 @@ test('parseRssXmlToNews extracts live site:www.umak.edu.ph posts cleanly and ski
   const parsed = parseRssXmlToNews(sampleXml, {
     defaultSourceLabel: 'umak.edu.ph',
     requireUmakSource: true,
+    skipStaticDirectoryPages: true,
   });
 
   assert.equal(parsed.length, 1);
@@ -109,4 +128,27 @@ test('parseRssXmlToNews extracts live site:www.umak.edu.ph posts cleanly and ski
   assert.equal(parsed[0].sourceLabel, 'umak.edu.ph');
   assert.equal(parsed[0].featured, true);
   assert.ok(parsed[0].summary.includes('umak.edu.ph'));
+});
+
+test('parseRssXmlToNews filters Facebook noise and retains verified University of Makati press coverage', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel>
+      <item>
+        <title>University of Makati hosts AI summit - Manila Bulletin</title>
+        <link>https://news.google.com/rss/articles/mb123</link>
+        <pubDate>Thu, 12 Nov 2026 08:00:00 GMT</pubDate>
+        <source url="https://mb.com.ph">Manila Bulletin</source>
+      </item>
+      <item>
+        <title>University of Makati campus post - Facebook</title>
+        <link>https://news.google.com/rss/articles/fb999</link>
+        <pubDate>Fri, 13 Nov 2026 08:00:00 GMT</pubDate>
+        <source url="https://www.facebook.com">Facebook</source>
+      </item>
+    </channel></rss>`;
+
+  const parsed = parseRssXmlToNews(xml, { requireUmakMention: true });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].title, 'University of Makati hosts AI summit');
+  assert.equal(parsed[0].sourceLabel, 'Manila Bulletin');
 });

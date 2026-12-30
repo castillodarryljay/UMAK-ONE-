@@ -5,8 +5,8 @@ import {
 } from '../lib/umakWeather';
 
 const WEATHER_STORAGE_KEY = 'umak-one-weather-cache-v1';
-const AUTO_POLL_MS = 10 * 60 * 1000;
-const RESUME_COOLDOWN_MS = 5 * 60 * 1000;
+const AUTO_POLL_MS = 5 * 60 * 1000;
+const RESUME_COOLDOWN_MS = 2 * 60 * 1000;
 
 function readCachedWeather(): UmakWeatherPayload | null {
   if (typeof window === 'undefined') return null;

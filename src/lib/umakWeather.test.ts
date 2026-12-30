@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildActiveWeatherAdvisory,
+  classifyAdvisorySeverity,
   classifyHeatIndexLevel,
+  computeHeatIndexC,
   describeWmoWeatherCode,
   formatManilaHourLabel,
   isSafeWeatherAdvisoryUrl,
+  parseMetNoToUmakWeather,
   parseOpenMeteoToUmakWeather,
   parseWeatherAdvisoryRss,
+  parseWttrToUmakWeather,
 } from './umakWeather';
 
 test('describeWmoWeatherCode maps clear, rain, drizzle, and thunderstorm codes', () => {
@@ -28,6 +32,15 @@ test('classifyHeatIndexLevel follows official PAGASA heat index thresholds', () 
   assert.equal(classifyHeatIndexLevel(42).level, 'danger');
   assert.equal(classifyHeatIndexLevel(51.9).level, 'danger');
   assert.equal(classifyHeatIndexLevel(52).level, 'extreme-danger');
+});
+
+test('computeHeatIndexC matches NOAA/PAGASA heat index equation for warm humid Manila conditions', () => {
+  const hi1 = computeHeatIndexC(31.0, 57.4);
+  assert.ok(hi1 >= 33 && hi1 <= 35, `expected ~33.7C, got ${hi1}`);
+  const hi2 = computeHeatIndexC(34.0, 72);
+  assert.ok(hi2 >= 42, `expected Danger >= 42C, got ${hi2}`);
+  const cool = computeHeatIndexC(22.0, 60);
+  assert.ok(cool < 24, `expected cool feel, got ${cool}`);
 });
 
 test('formatManilaHourLabel formats ISO local timestamps into 12-hour PHT labels', () => {
@@ -94,6 +107,145 @@ test('parseOpenMeteoToUmakWeather normalizes live snapshot, 12h hourly, 5d daily
   assert.equal(payload.advisory.severity, 'warning');
 });
 
+test('parseMetNoToUmakWeather converts UTC timestamps to PHT, m/s to km/h, and computes PAGASA Heat Index', () => {
+  const nowMs = Date.parse('2026-12-30T09:10:00Z'); // 17:10 PHT
+  const payload = parseMetNoToUmakWeather(
+    {
+      properties: {
+        meta: { updated_at: '2026-12-30T08:26:34Z' },
+        timeseries: [
+          {
+            time: '2026-12-30T09:00:00Z',
+            data: {
+              instant: {
+                details: {
+                  air_temperature: 31.0,
+                  relative_humidity: 57.4,
+                  cloud_area_fraction: 25,
+                  wind_speed: 5.0,
+                },
+              },
+              next_1_hours: {
+                summary: { symbol_code: 'fair_day' },
+                details: { precipitation_amount: 0 },
+              },
+            },
+          },
+          {
+            time: '2026-12-30T10:00:00Z',
+            data: {
+              instant: {
+                details: {
+                  air_temperature: 29.5,
+                  relative_humidity: 64,
+                  cloud_area_fraction: 15,
+                  wind_speed: 4.5,
+                },
+              },
+              next_1_hours: {
+                summary: { symbol_code: 'clearsky_night' },
+                details: { precipitation_amount: 0 },
+              },
+            },
+          },
+          {
+            time: '2026-12-31T06:00:00Z',
+            data: {
+              instant: {
+                details: {
+                  air_temperature: 32.0,
+                  relative_humidity: 68,
+                  cloud_area_fraction: 50,
+                  wind_speed: 4.0,
+                },
+              },
+              next_1_hours: {
+                summary: { symbol_code: 'lightrainshowers_day' },
+                details: { precipitation_amount: 1.2 },
+              },
+            },
+          },
+        ],
+      },
+    },
+    'met-no-live',
+    'MET Norway · Live UMak Weather',
+    nowMs
+  );
+
+  assert.ok(payload);
+  assert.equal(payload.source, 'met-no-live');
+  assert.equal(payload.current.time, '2026-12-30T17:00');
+  assert.equal(payload.current.isDay, true);
+  assert.equal(payload.current.windSpeedKmh, 18);
+  assert.ok(payload.current.heatIndexC >= 33);
+  assert.equal(payload.advisory.heatLevel, 'extreme-caution');
+  assert.equal(payload.hourly[0].hourLabel, 'Now');
+  assert.equal(payload.hourly[1].hourLabel, '6 PM');
+  assert.equal(payload.daily.length, 2);
+  assert.equal(payload.daily[0].dayLabel, 'Today');
+  assert.equal(payload.daily[1].iconKind, 'rain');
+});
+
+test('parseWttrToUmakWeather normalizes wttr.in JSON cleanly as secondary backup', () => {
+  const nowMs = Date.parse('2026-12-30T09:10:00Z'); // 2026-12-30T17:10 PHT
+  const payload = parseWttrToUmakWeather(
+    {
+      current_condition: [
+        {
+          temp_C: '30',
+          FeelsLikeC: '33',
+          humidity: '62',
+          precipMM: '0.0',
+          cloudcover: '50',
+          windspeedKmph: '15',
+          weatherCode: '176',
+          uvIndex: '4',
+        },
+      ],
+      weather: [
+        {
+          date: '2026-12-30',
+          maxtempC: '31',
+          mintempC: '26',
+          uvIndex: '9',
+          hourly: [
+            {
+              time: '1500',
+              tempC: '31',
+              FeelsLikeC: '34',
+              precipMM: '0.0',
+              chanceofrain: '20',
+              weatherCode: '116',
+              windspeedKmph: '14',
+            },
+            {
+              time: '1800',
+              tempC: '29',
+              FeelsLikeC: '32',
+              precipMM: '0.2',
+              chanceofrain: '45',
+              weatherCode: '176',
+              windspeedKmph: '15',
+            },
+          ],
+        },
+      ],
+    },
+    'wttr-live',
+    'wttr.in · Live UMak Weather',
+    nowMs
+  );
+
+  assert.ok(payload);
+  assert.equal(payload.source, 'wttr-live');
+  assert.equal(payload.current.temperatureC, 30);
+  assert.equal(payload.current.heatIndexC, 33);
+  assert.equal(payload.current.iconKind, 'rain');
+  assert.equal(payload.hourly[0].hourLabel, 'Now');
+  assert.equal(payload.daily[0].dayLabel, 'Today');
+});
+
 test('buildActiveWeatherAdvisory prioritizes active thunderstorms over heat caution', () => {
   const advisory = buildActiveWeatherAdvisory(
     {
@@ -124,6 +276,27 @@ test('isSafeWeatherAdvisoryUrl blocks unsafe schemes and local/private hosts', (
   assert.equal(isSafeWeatherAdvisoryUrl('javascript:alert(1)'), false);
   assert.equal(isSafeWeatherAdvisoryUrl('http://localhost:3000/api/weather'), false);
   assert.equal(isSafeWeatherAdvisoryUrl('http://192.168.1.1/status'), false);
+});
+
+test('classifyAdvisorySeverity handles rainshowers, thunderstorms, heavy rains, and fair weather accurately', () => {
+  assert.equal(
+    classifyAdvisorySeverity('Fair weather expected across PH on Wednesday as amihan weakens'),
+    'normal'
+  );
+  assert.equal(
+    classifyAdvisorySeverity(
+      'Partly cloudy to cloudy skies with isolated rainshowers, thunderstorms to affect Metro Manila'
+    ),
+    'caution'
+  );
+  assert.equal(
+    classifyAdvisorySeverity('Light to heavy rains forecast in NCR, 5 Luzon areas due to amihan'),
+    'warning'
+  );
+  assert.equal(
+    classifyAdvisorySeverity('Class suspension announced in Makati due to red rainfall warning'),
+    'danger'
+  );
 });
 
 test('parseWeatherAdvisoryRss filters noise, deduplicates, classifies severity, and sorts newest first', () => {
